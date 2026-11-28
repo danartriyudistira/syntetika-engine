@@ -289,17 +289,35 @@ public sealed partial class PianoRollView : UserControl
     private double _scrollBeats;
     private const double MinPpb = 6, MaxPpb = 400;
 
+    /// <summary>Horizontal zoom changed (wheel, chips, resize, restored view). The clip
+    /// editor's readout follows this; the value is the main-thread UI state.</summary>
+    internal event Action? ZoomChanged;
+
     internal double PixelsPerBeat => _pixelsPerBeat;
     internal double ScrollBeats => _scrollBeats;
     internal double BeatToX(double b) => (b - _scrollBeats) * _pixelsPerBeat;
     internal double XToBeat(double x) => x / Math.Max(1e-6, _pixelsPerBeat) + _scrollBeats;
     internal void EnsurePpb(double viewportW)
     {
-        if (_pixelsPerBeat <= 0 && viewportW > 0)
+        if (viewportW > 0)
         {
-            _pixelsPerBeat = Math.Clamp(viewportW / _lengthBeats, MinPpb, MaxPpb);
-            // The fit happens mid-render: tell the snap chip after it, not during.
-            Dispatcher.UIThread.Post(NotifyGrid);
+            double fit = FitPixelsPerBeat(viewportW);
+            if (_pixelsPerBeat <= 0)
+            {
+                _pixelsPerBeat = fit;
+                // The fit happens mid-render: tell the snap chip after it, not during.
+                Dispatcher.UIThread.Post(NotifyGrid);
+                RaiseZoomChanged();
+            }
+            else if (_pixelsPerBeat < fit - 1e-9)
+            {
+                // The viewport grew past the clip: 100% is the floor, so stay fitted instead
+                // of showing empty space beside a clip that used to fill the editor.
+                _pixelsPerBeat = fit;
+                _scrollBeats = Math.Clamp(_scrollBeats, 0, ClipZoomMath.MaxScroll(fit, viewportW, _lengthBeats));
+                Dispatcher.UIThread.Post(SyncScroll);
+                RaiseZoomChanged();
+            }
         }
         // A newly opened multi-clip set too long to fit: start at the active clip.
         if (_pendingScrollTo is { } to && _pixelsPerBeat > 0 && viewportW > 0)
@@ -311,10 +329,26 @@ public sealed partial class PianoRollView : UserControl
         }
     }
 
-    private double MaxScrollBeats
+    private double MaxScrollBeats => ClipZoomMath.MaxScroll(_pixelsPerBeat, _gridControl.Bounds.Width, _lengthBeats);
+
+    /// <summary>Pixels per beat at which the clip exactly fills the viewport.</summary>
+    internal double FitPixelsPerBeat(double viewportW)
+        => ClipZoomMath.FitPixelsPerBeat(viewportW, _lengthBeats, MinPpb, MaxPpb);
+
+    /// <summary>Horizontal zoom relative to fit: 100 = the whole clip is visible.</summary>
+    internal double HorizontalZoomPercent
     {
-        get { double vp = _gridControl.Bounds.Width; double vpBeats = _pixelsPerBeat > 0 ? vp / _pixelsPerBeat : _lengthBeats; return Math.Max(0, _lengthBeats - vpBeats); }
+        get
+        {
+            double vp = _gridControl.Bounds.Width;
+            return _pixelsPerBeat > 0 && vp > 0 ? ClipZoomMath.Percent(_pixelsPerBeat, FitPixelsPerBeat(vp)) : 100;
+        }
     }
+
+    internal bool CanZoomOut => _pixelsPerBeat > 0 && _gridControl.Bounds.Width > 0
+        && _pixelsPerBeat > FitPixelsPerBeat(_gridControl.Bounds.Width) + 1e-9;
+
+    internal bool CanZoomIn => _pixelsPerBeat > 0 && _pixelsPerBeat < MaxPpb - 1e-9;
 
     internal void SetScrollBeats(double b)
     {
@@ -337,13 +371,38 @@ public sealed partial class PianoRollView : UserControl
 
     internal void ZoomAt(double factor, double beatAnchor)
     {
-        EnsurePpb(_gridControl.Bounds.Width);
-        double old = _pixelsPerBeat;
-        _pixelsPerBeat = Math.Clamp(_pixelsPerBeat * factor, MinPpb, MaxPpb);
-        if (Math.Abs(_pixelsPerBeat - old) < 1e-9) return;
-        _scrollBeats = Math.Clamp(beatAnchor - (beatAnchor - _scrollBeats) * (old / _pixelsPerBeat), 0, MaxScrollBeats);
-        SyncScroll(); Invalidate(); SaveView();
+        double vp = _gridControl.Bounds.Width;
+        EnsurePpb(vp);
+        var (ppb, scroll) = ClipZoomMath.Zoom(_pixelsPerBeat, _scrollBeats, factor, beatAnchor,
+            vp, _lengthBeats, MinPpb, MaxPpb);
+        if (Math.Abs(ppb - _pixelsPerBeat) < 1e-9 && Math.Abs(scroll - _scrollBeats) < 1e-9) return;
+        _pixelsPerBeat = ppb;
+        _scrollBeats = scroll;
+        SyncScroll(); Invalidate(); SaveView(); NotifyGrid(); RaiseZoomChanged();
     }
+
+    /// <summary>Zooms around the viewport centre (the −/+ chips; the wheel keeps its cursor).</summary>
+    internal void ZoomHorizontal(double factor)
+    {
+        double vp = _gridControl.Bounds.Width;
+        if (vp <= 0) return;
+        EnsurePpb(vp);
+        ZoomAt(factor, XToBeat(vp / 2));
+    }
+
+    /// <summary>Fit width: the whole clip fills the viewport at 100%, scrolled to its start.</summary>
+    internal void FitWidth()
+    {
+        double vp = _gridControl.Bounds.Width;
+        if (vp <= 0 || _lengthBeats <= 0) return;
+        var (ppb, scroll) = ClipZoomMath.Fit(vp, _lengthBeats, MinPpb, MaxPpb);
+        if (Math.Abs(ppb - _pixelsPerBeat) < 1e-9 && Math.Abs(scroll - _scrollBeats) < 1e-9) return;
+        _pixelsPerBeat = ppb;
+        _scrollBeats = scroll;
+        SyncScroll(); Invalidate(); SaveView(); NotifyGrid(); RaiseZoomChanged();
+    }
+
+    private void RaiseZoomChanged() => Dispatcher.UIThread.Post(() => ZoomChanged?.Invoke());
 
     private void SyncScroll()
     {
@@ -919,6 +978,7 @@ public sealed partial class PianoRollView : UserControl
             _scrollBeats = 0;
             _pendingVOffset = null; _pendingCenter = true;
         }
+        RaiseZoomChanged();
         Invalidate();
         if (!keepKitRows) RefitPadsOnClipLoad(saved ? vs.PadRowH : null);   // another clip: a folded kit fits (or takes its zoom) again
         Changed?.Invoke();

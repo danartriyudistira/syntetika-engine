@@ -17,6 +17,24 @@ internal static class ClipEditorTests
 
     public static IEnumerable<(bool ok, string label)> Run()
     {
+        // ---- ClipZoomMath (the visible −/+ / percentage chips) -----------------------
+        double fit = ClipZoomMath.FitPixelsPerBeat(800, 16, 6, 400);
+        yield return (Near(fit, 50) && Near(ClipZoomMath.Percent(fit, fit), 100), "zoom: fit is 100%");
+        var (z1, s1) = ClipZoomMath.Zoom(fit, 0, ClipZoomMath.Step, 0, 800, 16, 6, 400);
+        yield return (Near(z1, 62.5) && Near(ClipZoomMath.Percent(z1, fit), 125) && Near(s1, 0),
+            "zoom: + steps 25% around a beat");
+        var (z0, s0) = ClipZoomMath.Zoom(z1, 0, 1 / ClipZoomMath.Step, 0, 800, 16, 6, 400);
+        yield return (Near(z0, fit) && Near(s0, 0), "zoom: − returns to fit");
+        var (zMin, sMin) = ClipZoomMath.Zoom(fit, 0, 0.5, 4, 800, 16, 6, 400);
+        yield return (Near(zMin, fit) && Near(sMin, 0), "zoom: never goes below fit");
+        var (z2, s2) = ClipZoomMath.Zoom(fit, 0, 2, 6, 800, 16, 6, 400);
+        yield return (Near(6 * fit, (6 - s2) * z2, 1e-6) && s2 > 0,
+            "zoom: the anchor beat stays under the cursor");
+        var (zMax, _) = ClipZoomMath.Zoom(400, 0, 4, 0, 800, 16, 6, 400);
+        yield return (Near(zMax, 400), "zoom: stops at the maximum");
+        var (shortFit, shortScroll) = ClipZoomMath.Fit(800, 1, 6, 400);
+        yield return (Near(shortFit, 400) && Near(shortScroll, 0), "zoom: a short clip fits at the maximum");
+
         // ---- ClipTimeMap ------------------------------------------------------------
         // Warped clip at beat 32, 8 beats long, full warp 8 beats, untrimmed.
         var warped = new ClipTimeMap(32, 8, ClipContentDomain.WarpBeats, 8, 0, 8, false, false);

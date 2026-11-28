@@ -3,6 +3,19 @@
 Base revisions are listed in [ATTRIBUTION.md](ATTRIBUTION.md). This is a summary; the exact
 diffs are in `patches/`.
 
+## Clip editor zoom controls
+
+- Both clip editors now show a visible **− / percentage / +** cluster in the header; **100%**
+  means the whole clip fits the editor width and clicking the percentage fits width again.
+  The MIDI editor keeps **Fit notes (⇧F)** for rows; the audio editor gets a **Fit** chip.
+- The wheel gestures are unchanged (⌘/Ctrl + scroll zooms, ⌘⌥ + scroll / ⌥+pinch / dragging
+  the keys zoom rows). The chips use the same maths as the wheel (`ClipZoomMath`), so the
+  anchor, clamp and readout cannot drift.
+- The piano roll's zoom-out floor is now fit-width; a saved view below it is clamped on open.
+  The percentage and its −/+ controls hide first when the header is narrow; −/+ stay.
+- Tests: `--clipeditor` covers fit = 100%, ±1.25 steps, the fit floor, the top clamp, the
+  anchor staying under the cursor and a short clip fitting at the maximum.
+
 ## Syntetika-named user folders
 
 - Default project and sample folders are now **`Syntetika Projects`** (`~/Documents`) and

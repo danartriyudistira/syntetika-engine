@@ -34,6 +34,7 @@ public sealed class AudioClipEditorView : UserControl
     public int ClipIndex { get; }
 
     private readonly WaveformView _wave = new();
+    private readonly ZoomCluster _zoom = new(showFit: true);
     private readonly TextBlock _startText = Mono("");
     private readonly TextBlock _lengthText = Mono("");
     private readonly TextBlock _pitchText = Mono("");
@@ -220,14 +221,28 @@ public sealed class AudioClipEditorView : UserControl
         // and envelope points land on the lines drawn in the wave.
         var (snap, chip) = SnapChip.Create(EditorKind.PianoRoll, () => _wave.DrawnGrid);
         _wave.GridChanged += chip.Refresh;
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { snap, HeaderDivider(), _fileText } };
+
+        // Visible horizontal zoom: − / percentage / + and Fit (100% = the whole clip).
+        _zoom.ZoomOut += () => _wave.ZoomBy(1 / ClipZoomMath.Step);
+        _zoom.ZoomIn += () => _wave.ZoomBy(ClipZoomMath.Step);
+        _zoom.FitWidth += _wave.FitWidth;
+
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _zoom, snap, HeaderDivider(), _fileText } };
         var name = engine.GetClipName(trackId, clipIndex);
         var header = Header(clipColor, string.IsNullOrWhiteSpace(name) ? Loc.F("common.audio_n", trackId) : name, "AUDIO", tabs, _envTargetDrop, right, inspector, _inspectorFlow);
         DockPanel.SetDock(header, Dock.Top);
         Content = new DockPanel { Background = NotaPalette.Gutter, Children = { header, grid } };
 
+        SizeChanged += (_, e) =>
+        {
+            double w = e.NewSize.Width;
+            _zoom.ShowReadout = w >= 620;    // clicking it still fits when the number is hidden
+            _zoom.ShowFit = w >= 800;
+            _fileText.IsVisible = w >= 1000; // format is also in the inspector
+        };
         PaintHint();
         Reload();
+        SyncWaveScroll();
     }
 
     /// <summary>The snap grid of the axis the wave draws (for the status line of ⌘1–⌘5).</summary>
@@ -293,6 +308,8 @@ public sealed class AudioClipEditorView : UserControl
         _hScroll.Maximum = _wave.MaxScrollFrac;
         _hScroll.ViewportSize = 1.0 / _wave.Zoom;
         _hScroll.Value = Math.Clamp(_wave.ScrollFrac, 0, _wave.MaxScrollFrac);
+        _zoom.SetState(_wave.ZoomPercent, _wave.CanZoomOut, _wave.CanZoomIn,
+            zoomed || _wave.ScrollFrac > 1e-6);
     }
 
     // Re-reads clip geometry + peaks + sample metadata and refreshes the inspector.
@@ -942,7 +959,33 @@ public sealed class AudioClipEditorView : UserControl
         public double Zoom => _zoom;
         public double ScrollFrac => _scrollFrac;
         public double MaxScrollFrac => Math.Max(0, 1.0 - 1.0 / _zoom);
+        public double ZoomPercent => _zoom * 100.0;
+        public bool CanZoomOut => _zoom > 1.001;
+        public bool CanZoomIn => _zoom < MaxZoom - 1e-6;
         public void SetScroll(double frac) { _scrollFrac = Math.Clamp(frac, 0, MaxScrollFrac); Redraw(); }
+
+        /// <summary>Zooms around the viewport centre (the −/+ chips; the wheel keeps its cursor).</summary>
+        public void ZoomBy(double factor)
+        {
+            double w = Math.Max(1, Bounds.Width);
+            double anchor = XToFracView(w / 2, w);
+            double old = _zoom;
+            _zoom = Math.Clamp(_zoom * factor, 1.0, MaxZoom);
+            if (Math.Abs(_zoom - old) < 1e-9) return;
+            _scrollFrac = Math.Clamp(anchor - (anchor - _scrollFrac) * (old / _zoom), 0, MaxScrollFrac);
+            ViewChanged?.Invoke();
+            Redraw();
+        }
+
+        /// <summary>Fit width: the whole clip fills the viewport again (100%).</summary>
+        public void FitWidth()
+        {
+            if (Math.Abs(_zoom - 1.0) < 1e-9 && _scrollFrac < 1e-9) return;
+            _zoom = 1.0;
+            _scrollFrac = 0;
+            ViewChanged?.Invoke();
+            Redraw();
+        }
 
         // Reverse: the clip is drawn MIRRORED, so the screen always reads left-to-right in
         // playing order — a reversed clip's audible head (the region's end) sits on the left.

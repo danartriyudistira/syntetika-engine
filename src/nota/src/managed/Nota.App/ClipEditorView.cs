@@ -37,6 +37,7 @@ public sealed class ClipEditorView : UserControl
     private readonly ClipPropsView _props;
     private readonly MidiToolsView _tools;
     private readonly ToggleButton _toolsToggle;
+    private readonly ZoomCluster _zoom;
     private MidiRandomWindow? _random;
     private Action<int> _setTab = _ => { };
     private bool _envMode;
@@ -74,10 +75,20 @@ public sealed class ClipEditorView : UserControl
 
         var tabs = Segments(new[] { Loc.T("clip_editor.notes"), Loc.T("clip_editor.envelopes") }, 0, i => ShowTab(i == 1), out _setTab);
         if (_envOverlay is null) Inactive.Set(tabs, true);   // session slots carry no clip envelope
+
+        // Horizontal zoom is visible now: − / percentage / +, with the percentage as fit-width.
+        // Vertical rows keep their gestures and the Fit notes chip next to it.
+        _zoom = new ZoomCluster(showFit: false);
+        _zoom.ZoomOut += () => roll.ZoomHorizontal(1 / ClipZoomMath.Step);
+        _zoom.ZoomIn += () => roll.ZoomHorizontal(ClipZoomMath.Step);
+        _zoom.FitWidth += roll.FitWidth;
+        roll.ZoomChanged += UpdateZoom;
+        UpdateZoom();
+
         var right = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 12,
-            Children = { AuditionControl(), NoteColourControl(), FitControl(roll), SnapControl(roll), HeaderDivider(), ScaleControls(), HeaderDivider(), _toolsToggle, randomButton },
+            Children = { AuditionControl(), NoteColourControl(), _zoom, FitControl(roll), SnapControl(roll), HeaderDivider(), ScaleControls(), HeaderDivider(), _toolsToggle, randomButton },
         };
         // The gesture hint fills the header's free space: one line when there is room, two in
         // a narrower editor (the header holds two caption lines), trimmed only past that, and
@@ -94,6 +105,7 @@ public sealed class ClipEditorView : UserControl
         DockPanel.SetDock(header, Dock.Top);
         DockPanel.SetDock(_props, Dock.Top);
         Content = new DockPanel { Background = NotaPalette.Gutter, Children = { header, _props, body } };
+        SizeChanged += (_, e) => UpdateZoomChrome(e.NewSize.Width);
         roll.ActiveClipChanged += OnActiveClipChanged;
         if (roll.Clips.IsMulti) OnActiveClipChanged();   // envelopes on the active clip's place on the axis
     }
@@ -170,7 +182,23 @@ public sealed class ClipEditorView : UserControl
         return b;
     }
 
-    // Fit to notes (⇧F): rows zoom so every note of the clip is in view.
+    private void UpdateZoom()
+    {
+        double percent = Roll.HorizontalZoomPercent;
+        _zoom.SetState(percent, Roll.CanZoomOut, Roll.CanZoomIn, percent > 100.5);
+    }
+
+    // Narrow header: the percentage goes first (−/+ stay), then the widest scale chip. The
+    // delete-out-of-scale action also lives in the command palette, so hiding its chip never
+    // makes it unreachable.
+    private void UpdateZoomChrome(double width)
+    {
+        _zoom.ShowReadout = width >= 760;
+        _dropOutOfScale.IsVisible = width >= 1200;
+    }
+
+    // Fit to notes (⇧F): rows zoom so every note of the clip is in view. The zoom cluster's
+    // percentage is the horizontal fit; keep the two labels distinct ("Fit notes").
     private static Control FitControl(PianoRollView roll)
     {
         var b = new Button { Content = Loc.T("clip_editor.fit"), Padding = new Thickness(10, 0), Classes = { "chip", "flat" } };
