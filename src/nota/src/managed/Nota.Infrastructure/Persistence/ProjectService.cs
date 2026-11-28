@@ -903,6 +903,14 @@ public sealed class ProjectService
                 if (c.Notes.Length > 0) engine.SetClipNotes(id, ci, ToNotes(engine, c.Notes));
                 if (c.Loop is bool clipLoop)                          // per-clip loop (v37)
                     engine.SetClipLoop(id, ci, clipLoop, c.LoopLengthBeats ?? 0);
+                else if (c.Notes.Length > 0)                          // older file: loop the content
+                {
+                    double end = 0.0;
+                    foreach (var n in c.Notes) end = System.Math.Max(end, n.Start + n.Length);
+                    double period = System.Math.Ceiling(end - 1e-6);
+                    if (period > 0.0 && period < c.LengthBeats - 0.25)
+                        engine.SetClipLoop(id, ci, true, period);
+                }
                 if (c.VelocityEnvelope is { Length: > 0 } ve)   // MIDI clip envelopes (v10)
                     engine.SetMidiClipEnvelope(id, ci, MidiClipEnvelope.Velocity, System.Array.ConvertAll(ve, p => p.ToPoint()));
                 if (c.VolumeEnvelope is { Length: > 0 } vo)

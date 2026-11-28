@@ -111,5 +111,5 @@ Persyaratan: Windows 10/11 x64. Tanpa .NET/VC++/FFmpeg terpasang pun jalan.
 
 ```
 193338753c29b9c5480d319313fda8b7e2dbf9271aa2cffdab815ffc556a859f  Syntetika-Engine-Setup-1.0.1-x64.exe
-6b841b73f08cef2eadddfe210f59d43de48f3c51d893d7af43896a39fa10b535  Syntetika-Engine-1.0.1-arm64.dmg
+a65fba505a36c26f554b6fabafe13a4fc7ad8f4ac8e4de5d90e83e1e586304b1  Syntetika-Engine-1.0.1-arm64.dmg
 ```

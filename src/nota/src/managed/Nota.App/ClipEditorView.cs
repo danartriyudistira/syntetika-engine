@@ -69,10 +69,10 @@ public sealed class ClipEditorView : UserControl
                         ? (engine.GetClipLoop(a.TrackId, a.ClipIndex), engine.GetClipLoopLength(a.TrackId, a.ClipIndex))
                         : (true, lengthBeats);
                 },
-                on =>
+                (on, period) =>
                 {
                     var a = roll.ActiveClip;
-                    if (a.ClipIndex >= 0) engine.SetClipLoop(a.TrackId, a.ClipIndex, on);
+                    if (a.ClipIndex >= 0) engine.SetClipLoop(a.TrackId, a.ClipIndex, on, period);
                 });
         }
         _props = new ClipPropsView(roll, startBeat, ModeControl(roll, setTrackMode), loopAccess);

@@ -21,7 +21,7 @@ using Nota.Application.Localization;
 namespace Nota.App;
 
 /// <summary>The active arrangement clip's loop state, read/written through the engine.</summary>
-public sealed record ClipLoopAccess(Func<(bool On, double Length)> Read, Action<bool> Set);
+public sealed record ClipLoopAccess(Func<(bool On, double Length)> Read, Action<bool, double> Set);
 
 public sealed class ClipPropsView : UserControl
 {
@@ -44,6 +44,19 @@ public sealed class ClipPropsView : UserControl
     private int _transpose;
     private double _strength = 0.8;
     private readonly ClipLoopAccess? _loopAccess;
+    private readonly TextBox _loopBox = new()
+    {
+        Width = 46, Height = 26, MinHeight = 0, FontSize = NotaType.Caption,
+        Padding = new Thickness(4, 0), TextAlignment = TextAlignment.Center,
+        VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        Classes = { "field" },
+    };
+    private readonly TextBlock _loopUnit = new()
+    {
+        Text = Loc.T("clip_props.beats"), FontSize = NotaType.Body,
+        Foreground = NotaPalette.TextSecondary, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+    };
+    private bool _loopCommitting;
     private Action _loopSync = () => { };
 
     /// <param name="mode">The Clip | Track switch (specs/059) leading the Clip group; none for
@@ -59,11 +72,24 @@ public sealed class ClipPropsView : UserControl
 
         // Clip — a per-clip loop for arrangement MIDI; Session slots keep their own switch in
         // the Session inspector, so there it stays greyed with the read-only length.
+        _loopBox.LostFocus += (_, _) => CommitLoopLength();
+        _loopBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Enter) { CommitLoopLength(); e.Handled = true; }
+            else if (e.Key == Avalonia.Input.Key.Escape) { _loopCommitting = true; OnRollChanged(); _loopCommitting = false; e.Handled = true; }
+        };
+        var loopTrailing = new StackPanel
+        {
+            Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            Children = { _loopBox, _loopUnit },
+        };
         var loop = SwitchRow(Loc.T("common.loop"),
             () => _loopAccess?.Read().On ?? true,
             ToggleLoop,
             out var syncLoop,
-            _loopText, StripField);
+            loopTrailing, StripField);
+        _loopBox.IsEnabled = _loopAccess is not null;
         _loopSync = syncLoop;
         if (_loopAccess is null)
         {
@@ -143,12 +169,28 @@ public sealed class ClipPropsView : UserControl
     private void ToggleLoop()
     {
         if (_loopAccess is null) return;
-        _loopAccess.Set(!_loopAccess.Read().On);
+        _loopAccess.Set(!_loopAccess.Read().On, 0);
         OnRollChanged();
     }
 
     /// <summary>The active clip changed (multi-clip editor): follow its loop state.</summary>
     public void SyncLoop() => OnRollChanged();
+
+    // The loop period, typed in beats: a long clip can repeat a short pattern without
+    // re-creating it. Enter / leaving the field applies it; Escape restores the read-out.
+    private void CommitLoopLength()
+    {
+        if (_loopAccess is null || _loopCommitting) return;
+        var text = (_loopBox.Text ?? "").Trim().Replace(',', '.');
+        if (!double.TryParse(text, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double beats) || beats <= 0)
+        {
+            _loopCommitting = true; OnRollChanged(); _loopCommitting = false;
+            return;
+        }
+        _loopAccess.Set(_loopAccess.Read().On, beats);
+        OnRollChanged();
+    }
 
     private void OnRollChanged()
     {
@@ -158,7 +200,9 @@ public sealed class ClipPropsView : UserControl
         // never set), not the timeline length: that is what the loop switch turns on/off.
         double? storedPeriod = _loopAccess?.Read().Length;
         double loopLen = storedPeriod is > 0 ? storedPeriod.Value : len;
-        _loopText.Text = string.Format(NotaNum.Culture, "{0:0.##} {1}", loopLen, Math.Abs(loopLen - 1) < 1e-9 ? Loc.T("clip_props.beat") : Loc.T("clip_props.beats"));
+        if (!_loopBox.IsKeyboardFocusWithin)
+            _loopBox.Text = string.Format(NotaNum.Culture, "{0:0.##}", loopLen);
+        _loopUnit.Text = Math.Abs(loopLen - 1) < 1e-9 ? Loc.T("clip_props.beat") : Loc.T("clip_props.beats");
         _loopSync();
         PaintSelection();
     }

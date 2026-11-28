@@ -11,6 +11,9 @@ diffs are in `patches/`.
 - The note at a pass boundary is released at the seam and retriggered by the next pass, so
   nothing hangs. The period, the switch and the extended length save with the project, undo
   as one step, and are copied by track/clip duplication.
+- The **loop length is editable** in the clip strip (type beats, Enter): a long clip can
+  repeat a short pattern without re-creating it. Older projects loop their content length on
+  load when the clip is longer than its notes.
 - Editing a note past the period grows the period to the content (so the new note is audible)
   instead of silently dropping it. Session slots keep their own Loop switch in the Session
   inspector.
