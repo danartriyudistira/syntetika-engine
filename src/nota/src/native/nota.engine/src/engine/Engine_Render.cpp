@@ -1614,24 +1614,51 @@ int Engine::gatherInstrumentNotes(
             const double seamEnd = mapped ? blockStart + seamEndSamples_ - transport_.playheadSamples() : seamEndSamples_;
             const TempoMap* tmap = transport_.tempoMap();
             const double tsr = transport_.sampleRate(), tplay = transport_.playheadSamples();
+            // Per-clip loop: while the clip is longer than its period, the notes repeat every
+            // period. Only the passes touching this block are walked.
+            const double loopPeriod = clip.loopPeriod();
+            const bool repeats = clip.looping();
+            int firstPass = 0, lastPass = 0;
+            if (repeats) {
+                double blockBeat0, blockBeat1;
+                if (mapped) {
+                    blockBeat0 = transport_.beatAtSamples(blockStart) - clip.startBeat;
+                    blockBeat1 = transport_.beatAtSamples(blockStart + frames) - clip.startBeat;
+                } else {
+                    blockBeat0 = (blockStart - clipStart) / std::max(1e-9, spb);
+                    blockBeat1 = (blockStart + frames - clipStart) / std::max(1e-9, spb);
+                }
+                const int passes = static_cast<int>(std::ceil(clip.lengthBeats / loopPeriod - 1e-9));
+                firstPass = std::clamp(static_cast<int>(std::floor((blockBeat0 - loopPeriod) / loopPeriod)), 0, std::max(0, passes - 1));
+                lastPass = std::clamp(static_cast<int>(std::floor(blockBeat1 / loopPeriod)), 0, std::max(0, passes - 1));
+            }
             const auto gatherClip = [&]<bool shifted, bool isMapped>() {
                 const auto at = [&](double clipBeat) {
                     if constexpr (isMapped) return renderSampleAtBeat(clip.startBeat + clipBeat, blockStart, spb);
                     else return clipStart + clipBeat * spb;
                 };
+                for (int pass = firstPass; pass <= lastPass; ++pass) {
+                const double base = pass * loopPeriod;
                 for (const Note& note : clip.notes) {
                     // FR-018: track offset + the note's articulation offset, applied once (specs/085).
                     double shiftS = 0.0;
                     if constexpr (shifted)
                         shiftS = artTable ? trackShiftS + articulationOffsetMs(artTable, note.articulation) * msToS : trackShiftS;
-                    // Clip length gates note starts (M4-2): notes outside don't play. A note that
-                    // starts before the clip (a count-in pickup recorded into a take at 1.1, #56)
-                    // sounds from the clip start for the part that reaches into it.
-                    if (note.startBeat >= clip.lengthBeats || note.startBeat + note.lengthBeats <= 0.0) continue;
-                    const double nominalOn = at(std::max(0.0, note.startBeat));
-                    // A trimmed clip cuts the tail: a note that runs past the clip's (possibly
-                    // shortened) end stops at the boundary instead of sounding its full length.
-                    double nominalOff = at(note.startBeat + note.lengthBeats);
+                    // The loop period gates note starts: anything past one pass is outside the
+                    // content. A note that starts before the clip (a count-in pickup recorded
+                    // into a take at 1.1, #56) sounds from the clip start on the first pass.
+                    if (note.startBeat < 0.0) {
+                        if (pass > 0) continue;
+                    } else if (note.startBeat >= loopPeriod - 1e-9) continue;
+                    if (note.startBeat + note.lengthBeats <= 0.0) continue;
+                    const double onBeat = base + std::max(0.0, note.startBeat);
+                    if (onBeat >= clip.lengthBeats - 1e-9) continue;
+                    // A pass cuts a note at its seam (and a trimmed clip at its end), so the
+                    // next pass retriggers it cleanly instead of leaving it hanging.
+                    const double offBeat = std::min({base + note.startBeat + note.lengthBeats,
+                                                     base + loopPeriod, clip.lengthBeats});
+                    const double nominalOn = at(onBeat);
+                    double nominalOff = at(offBeat);
                     if (nominalOff > clipEnd) nominalOff = clipEnd;
                     const double onS = shifted ? nominalOn + shiftS : nominalOn;
                     const double offS = shifted ? nominalOff + shiftS : nominalOff;
@@ -1653,9 +1680,10 @@ int Engine::gatherInstrumentNotes(
                         evs[n++] = {static_cast<int32_t>(offS - blockStart), false, note.pitch, 0.0f};
                     // Recorded MPE: the note's curve while it sounds in this block.
                     if (xev && note.expr && clipActive)
-                        noteExprEvents(note, at(note.startBeat) + shiftS - blockStart,
+                        noteExprEvents(note, at(onBeat) + shiftS - blockStart,
                             offS - blockStart, frames, spb,
-                            xev, *xn, kMaxBlockExpr, tmap, tsr, tplay, clip.startBeat + note.startBeat, shiftS); // curve timed from the true start
+                            xev, *xn, kMaxBlockExpr, tmap, tsr, tplay, clip.startBeat + onBeat, shiftS); // curve timed from the true start
+                }
                 }
             };
             const bool unshifted = !artTable && trackShiftS == 0.0;
@@ -2036,7 +2064,12 @@ void Engine::renderInstrumentRaw(
             for (int32_t i = 0; i < frames; ++i) {
                 const double p = blockStart + i;
                 if (p < clipStart || p >= clipEnd) continue;
-                const double beat = mappedEnv ? transport_.beatAtSamples(elapsed + i) - clip.startBeat : (p - clipStart) / spb;
+                double beat = mappedEnv ? transport_.beatAtSamples(elapsed + i) - clip.startBeat : (p - clipStart) / spb;
+                // The clip volume envelope is part of the loop: repeat it every period.
+                if (clip.looping()) {
+                    const double per = clip.loopPeriod();
+                    beat -= std::floor(beat / per) * per;
+                }
                 const float g = std::clamp(clip.volumeEnvelope.valueAt(beat), 0.0f, 1.0f);
                 dst[i * 2] *= g;
                 dst[i * 2 + 1] *= g;

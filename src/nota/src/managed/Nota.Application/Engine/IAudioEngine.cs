@@ -272,6 +272,13 @@ public interface IAudioEngine : IDisposable
     /// <summary>Clip deactivate (key 0): an inactive clip stays on the timeline but plays
     /// nothing (audio or MIDI). Works on audio and instrument tracks.</summary>
     void SetClipActive(int trackId, int clipIndex, bool active);
+    /// <summary>Per-clip loop (Arrangement MIDI): while the clip is longer than the period,
+    /// its notes and clip envelopes repeat every <paramref name="loopLengthBeats"/>. 0 keeps
+    /// the stored period (the clip's length when it has none).</summary>
+    void SetClipLoop(int trackId, int clipIndex, bool loop, double loopLengthBeats = 0);
+    bool GetClipLoop(int trackId, int clipIndex);
+    /// <summary>The clip's loop period in beats (its length when unset).</summary>
+    double GetClipLoopLength(int trackId, int clipIndex);
     /// <summary>Sets an audio clip's varispeed transpose in semitones (runtime).</summary>
     void SetClipPitch(int trackId, int clipIndex, float semitones);
     /// <summary>Reverses an audio clip (non-destructive): the played region is read

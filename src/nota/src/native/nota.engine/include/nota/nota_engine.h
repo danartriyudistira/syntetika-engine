@@ -1636,6 +1636,12 @@ NOTA_API NotaResult nota_clip_set_reverse(NotaEngine* engine, int32_t track_id, 
 /* Clip deactivate (key 0): active=0 keeps the clip on the timeline but plays nothing
  * (audio or MIDI). Works on audio and instrument tracks. */
 NOTA_API NotaResult nota_clip_set_active(NotaEngine* engine, int32_t track_id, int32_t clip_index, int32_t active);
+/* Arrangement MIDI clip loop: while the clip is longer than loop_length_beats, its notes and
+ * clip envelopes repeat every period. loop_length_beats <= 0 keeps the stored period (the
+ * clip's length when it has none). get_loop_length returns the period in beats. */
+NOTA_API NotaResult nota_clip_set_loop(NotaEngine* engine, int32_t track_id, int32_t clip_index, int32_t loop, double loop_length_beats);
+NOTA_API int32_t nota_clip_get_loop(NotaEngine* engine, int32_t track_id, int32_t clip_index);
+NOTA_API double nota_clip_get_loop_length(NotaEngine* engine, int32_t track_id, int32_t clip_index);
 /* Warp (time-stretch to tempo). set_warp toggles + picks the mode (rebuilds the
  * stretch cache); set_warp_length sets a warped clip's target length in beats. */
 NOTA_API NotaResult nota_clip_set_warp(NotaEngine* engine, int32_t track_id, int32_t clip_index, int32_t enabled, int32_t mode);

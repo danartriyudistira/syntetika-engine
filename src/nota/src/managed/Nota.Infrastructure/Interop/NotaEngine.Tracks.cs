@@ -154,6 +154,15 @@ public sealed partial class NotaEngine
     public void SetClipActive(int trackId, int clipIndex, bool active)
     { ThrowIfDisposed(); Check(NativeMethods.ClipSetActive(_handle, trackId, clipIndex, active ? 1 : 0)); }
 
+    public void SetClipLoop(int trackId, int clipIndex, bool loop, double loopLengthBeats = 0)
+    { ThrowIfDisposed(); Check(NativeMethods.ClipSetLoop(_handle, trackId, clipIndex, loop ? 1 : 0, loopLengthBeats)); }
+
+    public bool GetClipLoop(int trackId, int clipIndex)
+    { ThrowIfDisposed(); return NativeMethods.ClipGetLoop(_handle, trackId, clipIndex) != 0; }
+
+    public double GetClipLoopLength(int trackId, int clipIndex)
+    { ThrowIfDisposed(); return NativeMethods.ClipGetLoopLength(_handle, trackId, clipIndex); }
+
     /// <summary>Sets an audio clip's varispeed transpose in semitones (runtime).</summary>
     public void SetClipPitch(int trackId, int clipIndex, float semitones)
     { ThrowIfDisposed(); Check(NativeMethods.ClipSetPitch(_handle, trackId, clipIndex, semitones)); }

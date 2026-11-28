@@ -120,6 +120,15 @@ internal static partial class NativeMethods
     [LibraryImport(Lib, EntryPoint = "nota_clip_set_active")]
     internal static partial NotaResult ClipSetActive(IntPtr engine, int trackId, int clipIndex, int active);
 
+    [LibraryImport(Lib, EntryPoint = "nota_clip_set_loop")]
+    internal static partial NotaResult ClipSetLoop(IntPtr engine, int trackId, int clipIndex, int loop, double loopLengthBeats);
+
+    [LibraryImport(Lib, EntryPoint = "nota_clip_get_loop")]
+    internal static partial int ClipGetLoop(IntPtr engine, int trackId, int clipIndex);
+
+    [LibraryImport(Lib, EntryPoint = "nota_clip_get_loop_length")]
+    internal static partial double ClipGetLoopLength(IntPtr engine, int trackId, int clipIndex);
+
     [LibraryImport(Lib, EntryPoint = "nota_clip_set_pitch")]
     internal static partial NotaResult ClipSetPitch(IntPtr engine, int trackId, int clipIndex, float semitones);
 

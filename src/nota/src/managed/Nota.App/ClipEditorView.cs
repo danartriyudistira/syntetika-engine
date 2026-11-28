@@ -58,7 +58,24 @@ public sealed class ClipEditorView : UserControl
         // a tab because its whole point is watching the roll change while you turn a knob.
         // Docked, the tools panel picks its columns from the width and the roll takes the
         // rest (specs/055).
-        _props = new ClipPropsView(roll, startBeat, ModeControl(roll, setTrackMode));
+        ClipLoopAccess? loopAccess = null;
+        if (engine is not null && clipIndex >= 0)
+        {
+            loopAccess = new ClipLoopAccess(
+                () =>
+                {
+                    var a = roll.ActiveClip;
+                    return a.ClipIndex >= 0
+                        ? (engine.GetClipLoop(a.TrackId, a.ClipIndex), engine.GetClipLoopLength(a.TrackId, a.ClipIndex))
+                        : (true, lengthBeats);
+                },
+                on =>
+                {
+                    var a = roll.ActiveClip;
+                    if (a.ClipIndex >= 0) engine.SetClipLoop(a.TrackId, a.ClipIndex, on);
+                });
+        }
+        _props = new ClipPropsView(roll, startBeat, ModeControl(roll, setTrackMode), loopAccess);
         _tools = new MidiToolsView(roll) { IsVisible = false };
         DockPanel.SetDock(_tools, Dock.Right);
         var body = new DockPanel { Children = { _tools, roll } };
@@ -140,6 +157,7 @@ public sealed class ClipEditorView : UserControl
         _nameText.Text = HeaderName(ClipName(a.TrackId, a.ClipIndex, Loc.F("clip_editor.track_clip", a.TrackId)));
         _colorBar.Background = Roll.TrackBrush;
         _props.SetStart(a.StartBeat);
+        _props.SyncLoop();   // the other clip may loop with a different period
         _envOverlay = new EnvOverlay(Roll, _engine, a.TrackId, a.ClipIndex, a.LengthBeats)
         {
             Offset = Roll.Clips.EditorStart(Roll.Clips.Active),

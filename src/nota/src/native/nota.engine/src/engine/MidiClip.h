@@ -59,8 +59,18 @@ struct Note {
 struct MidiClip {
     std::string name;         // user-facing clip name (empty = default)
     double startBeat = 0.0;   // timeline position of the clip
-    double lengthBeats = 4.0; // clip length (for looping later; unused in M2)
+    double lengthBeats = 4.0; // clip length on the timeline
+    // Per-clip loop (Arrangement MIDI): while the clip is longer than its loop length, the
+    // notes and the clip envelopes repeat every loopLengthBeats. 0 = one pass over
+    // lengthBeats. Older projects have no flag: loop on with a period of the clip's length,
+    // which plays exactly as before until the clip is dragged longer.
+    bool loop = true;
+    double loopLengthBeats = 0.0;
     bool active = true;       // clip deactivate (key 0): false = stays but silent
+    /// The repetition period: the stored loop length, or the clip length when unset.
+    double loopPeriod() const { return loopLengthBeats > 0.0 ? loopLengthBeats : lengthBeats; }
+    /// True while the notes repeat (the clip is longer than one period).
+    bool looping() const { return loop && lengthBeats > loopPeriod() + 1e-9; }
     std::vector<Note> notes;
     // Clip envelopes (M9 follow-up): clip-local beats, value 0..1. Velocity scales
     // each note's velocity at note-on; volume scales the instrument output per

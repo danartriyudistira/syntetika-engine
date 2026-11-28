@@ -332,6 +332,14 @@ if (args.Length >= 1 && args[0] == "--midi-out")
     Console.WriteLine(failures == 0 ? "MIDI OUT PASSED" : $"MIDI OUT FAILED ({failures})");
     return failures == 0 ? 0 : 1;
 }
+// Arrangement MIDI clip loop alone: `--midi-loop`.
+if (args.Length >= 1 && args[0] == "--midi-loop")
+{
+    Console.WriteLine("-- MIDI clip loop --");
+    foreach (var (ok, label) in MidiLoopTests.Run()) Check(ok, label);
+    Console.WriteLine(failures == 0 ? "MIDI LOOP PASSED" : $"MIDI LOOP FAILED ({failures})");
+    return failures == 0 ? 0 : 1;
+}
 // Self-update alone: `--updater`.
 if (args.Length >= 1 && args[0] == "--updater")
 {
@@ -1205,6 +1213,9 @@ if (args.Length >= 1 && args[0] == "--midi-part")
 {
     Console.WriteLine("-- midi: random parts --");
     foreach (var (ok, label) in MidiPartTests.Run()) Check(ok, label);
+
+Console.WriteLine("-- MIDI clip loop --");
+foreach (var (ok, label) in MidiLoopTests.Run()) Check(ok, label);
     Console.WriteLine(failures == 0 ? "MIDI PART PASSED" : $"MIDI PART FAILED ({failures})");
     return failures == 0 ? 0 : 1;
 }
@@ -16355,6 +16366,9 @@ Console.WriteLine("-- drums: genre patterns --");
 foreach (var (ok, label) in DrumPatternTests.Run()) Check(ok, label);
 Console.WriteLine("-- midi: random parts --");
 foreach (var (ok, label) in MidiPartTests.Run()) Check(ok, label);
+
+Console.WriteLine("-- MIDI clip loop --");
+foreach (var (ok, label) in MidiLoopTests.Run()) Check(ok, label);
 Console.WriteLine("-- ai: transcription notes --");
 foreach (var (ok, label) in TranscriptionTests.Run()) Check(ok, label);
 Console.WriteLine("-- project: container --");

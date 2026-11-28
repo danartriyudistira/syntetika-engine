@@ -150,6 +150,38 @@ bool Engine::setClipActive(int32_t trackId, int32_t clipIndex, bool active) {
     return true;
 }
 
+// Per-clip loop (Arrangement MIDI). The notes and clip envelopes repeat every
+// `loopLengthBeats` while the clip is longer than that period.
+bool Engine::setClipLoop(int32_t trackId, int32_t clipIndex, bool loop, double loopLengthBeats) {
+    auto old = findTrackAuthoring(trackId);
+    if (!old || old->type() != TrackType::Instrument) return false;
+    if (clipIndex < 0 || clipIndex >= static_cast<int32_t>(old->midiClips.size())) return false;
+    auto nt = cloneTrack(*old);
+    MidiClip& c = nt->midiClips[clipIndex];
+    c.loop = loop;
+    if (std::isfinite(loopLengthBeats) && loopLengthBeats > 0.0)
+        c.loopLengthBeats = loopLengthBeats;
+    else if (c.loopLengthBeats <= 0.0)
+        c.loopLengthBeats = c.lengthBeats;   // first use: the clip's own length
+    republishWithTrack(trackId, nt);
+    return true;
+}
+
+bool Engine::getClipLoop(int32_t trackId, int32_t clipIndex) const {
+    auto t = findTrackAuthoring(trackId);
+    if (!t || t->type() != TrackType::Instrument) return false;
+    if (clipIndex < 0 || clipIndex >= static_cast<int32_t>(t->midiClips.size())) return false;
+    return t->midiClips[clipIndex].loop;
+}
+
+double Engine::getClipLoopLength(int32_t trackId, int32_t clipIndex) const {
+    auto t = findTrackAuthoring(trackId);
+    if (!t || t->type() != TrackType::Instrument) return 0.0;
+    if (clipIndex < 0 || clipIndex >= static_cast<int32_t>(t->midiClips.size())) return 0.0;
+    const MidiClip& c = t->midiClips[clipIndex];
+    return c.loopPeriod();
+}
+
 namespace {
 constexpr int32_t kWarpBuildChunk = 16384; // matches WarpStream::kMaxBlock (its out scratch cap)
 
@@ -3127,6 +3159,9 @@ bool Engine::trimClip(int32_t trackId, int32_t clipIndex, double newStartBeat, d
         c.shiftControllers(-delta); // and controllers (a point left of the new start still sets the value there)
         c.startBeat = newStartBeat;
         c.lengthBeats = newLengthBeats;
+        // A clip made before per-clip loop keeps its own length as the period; resizing the
+        // right edge must not follow it, or dragging longer would never repeat.
+        if (c.loopLengthBeats <= 0.0) c.loopLengthBeats = newLengthBeats;
     } else {
         if (!audioClipRef(*nt, clipIndex)) return false;
         AudioClip& c = (*audioClipRef(*nt, clipIndex));
@@ -4432,6 +4467,17 @@ int32_t Engine::pasteTracks(int32_t afterTrackId, int32_t* outIds, int32_t cap) 
     return count > 0 ? count : -1;
 }
 
+namespace {
+// A note written past the loop period would otherwise be silent: grow the period to the
+// content so the edit stays audible, leaving the clip's length alone.
+void growLoopToContent(MidiClip& clip) {
+    if (!clip.loop) return;
+    double end = 0.0;
+    for (const Note& n : clip.notes) end = std::max(end, n.startBeat + n.lengthBeats);
+    if (end > clip.loopLengthBeats) clip.loopLengthBeats = end;
+}
+} // namespace
+
 int32_t Engine::addMidiClip(int32_t trackId, double startBeat, double lengthBeats) {
     auto old = findTrackAuthoring(trackId);
     if (!old || old->type() != TrackType::Instrument) return -1;
@@ -4439,6 +4485,7 @@ int32_t Engine::addMidiClip(int32_t trackId, double startBeat, double lengthBeat
     MidiClip c;
     c.startBeat = startBeat;
     c.lengthBeats = lengthBeats;
+    c.loopLengthBeats = lengthBeats;   // one pass by default; dragging it longer repeats
     nt->midiClips.push_back(c);
     const int32_t idx = static_cast<int32_t>(nt->midiClips.size()) - 1;
     republishWithTrack(trackId, nt);
@@ -4453,6 +4500,7 @@ bool Engine::setClipNotes(int32_t trackId, int32_t clipIndex, const NotaNoteData
     clip.notes.clear();
     clip.notes.reserve(count);
     for (int32_t i = 0; i < count; ++i) { clip.notes.push_back(noteFromData(notes[i])); }
+    growLoopToContent(clip);
     republishWithTrack(trackId, nt);
     return true;
 }
@@ -4465,6 +4513,7 @@ bool Engine::setClipNotesLive(int32_t trackId, int32_t clipIndex, const NotaNote
     clip.notes.clear();
     clip.notes.reserve(count);
     for (int32_t i = 0; i < count; ++i) { clip.notes.push_back(noteFromData(notes[i])); }
+    growLoopToContent(clip);
     republishWithTrackRaw(trackId, nt); // no undo checkpoint — the UI seeds one per gesture
     return true;
 }

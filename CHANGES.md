@@ -3,6 +3,20 @@
 Base revisions are listed in [ATTRIBUTION.md](ATTRIBUTION.md). This is a summary; the exact
 diffs are in `patches/`.
 
+## Arrangement MIDI clip loop
+
+- The **Loop** switch in the MIDI clip inspector now works. A new clip loops over its own
+  length; drag the clip longer and its notes (and clip volume envelope) repeat every period.
+  Turn it off for the old one-pass behaviour (the rest of the clip is silent).
+- The note at a pass boundary is released at the seam and retriggered by the next pass, so
+  nothing hangs. The period, the switch and the extended length save with the project, undo
+  as one step, and are copied by track/clip duplication.
+- Editing a note past the period grows the period to the content (so the new note is audible)
+  instead of silently dropping it. Session slots keep their own Loop switch in the Session
+  inspector.
+- Tests: `--midi-loop` (default period, three passes over 12 beats, loop off, a 2-beat period,
+  seam cut/retrigger, save/load).
+
 ## Clip editor zoom controls
 
 - Both clip editors now show a visible **− / percentage / +** cluster in the header; **100%**

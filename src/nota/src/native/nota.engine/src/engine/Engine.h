@@ -836,6 +836,12 @@ class Engine {
     bool clipAdsr(int32_t trackId, int32_t clipIndex, NotaClipAdsr* out) const; // audio clip ADSR
     bool setClipAdsr(int32_t trackId, int32_t clipIndex, const NotaClipAdsr& adsr);
     bool setClipActive(int32_t trackId, int32_t clipIndex, bool active);    // clip deactivate (key 0): audio+MIDI
+    // Per-clip loop (Arrangement MIDI). `loopLengthBeats <= 0` keeps the stored period; when
+    // the clip had none, it becomes the clip length. Turning the loop on uses the clip's
+    // current length as the period (the UI passes it explicitly when it wants another).
+    bool setClipLoop(int32_t trackId, int32_t clipIndex, bool loop, double loopLengthBeats);
+    bool getClipLoop(int32_t trackId, int32_t clipIndex) const;
+    double getClipLoopLength(int32_t trackId, int32_t clipIndex) const;
     bool setClipPitch(int32_t trackId, int32_t clipIndex, float semitones); // audio clip varispeed transpose
     bool setClipReverse(int32_t trackId, int32_t clipIndex, bool reversed); // audio clip plays back-to-front
     bool setClipWarp(int32_t trackId, int32_t clipIndex, bool enabled, int32_t mode); // toggle/mode + rebuild cache

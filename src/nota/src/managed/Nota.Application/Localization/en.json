@@ -619,6 +619,7 @@
     "clip_props.beat": "beat",
     "clip_props.beats": "beats",
     "clip_props.clips_always_loop": "Clips always loop",
+    "clip_props.loop_repeats_the_clip": "Repeat the clip's notes every loop length while the clip is longer than one pass. Drag the clip longer to repeat.",
     "clip_props.double_click_add_or_delete": "Double-click — add or delete · edge — length · Shift — add to selection",
     "clip_props.no_notes_selected": "No notes selected",
     "clip_props.notes": "Notes",

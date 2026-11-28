@@ -580,6 +580,10 @@ public sealed class MidiClipDto
     public bool Active { get; set; } = true;   // clip deactivate / key 0 (v17); default true = plays
     public double StartBeat { get; set; }
     public double LengthBeats { get; set; }
+    /// <summary>Per-clip loop (v37+). Null in older files: the clip plays one pass.</summary>
+    public bool? Loop { get; set; }
+    /// <summary>The repetition period in beats (null: the clip length at creation).</summary>
+    public double? LoopLengthBeats { get; set; }
     public NoteDto[] Notes { get; set; } = System.Array.Empty<NoteDto>();
     public AutomationPointDto[]? VelocityEnvelope { get; set; }  // clip velocity envelope (v10)
     public AutomationPointDto[]? VolumeEnvelope { get; set; }    // clip volume envelope (v10)

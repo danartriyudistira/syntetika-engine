@@ -256,6 +256,8 @@ public sealed class ProjectService
                         Active = ci.IsActive,
                         StartBeat = ci.StartBeat,
                         LengthBeats = ci.LengthBeats,
+                        Loop = engine.GetClipLoop(ti.Id, c),
+                        LoopLengthBeats = engine.GetClipLoopLength(ti.Id, c),
                         Notes = ToDtos(engine, engine.GetClipNotes(ti.Id, c)),
                         VelocityEnvelope = vel.Length > 0 ? System.Array.ConvertAll(vel, p => new AutomationPointDto(p)) : null,
                         VolumeEnvelope = vol.Length > 0 ? System.Array.ConvertAll(vol, p => new AutomationPointDto(p)) : null,
@@ -899,6 +901,8 @@ public sealed class ProjectService
                 if (c.Name is { Length: > 0 } mcn) engine.SetClipName(id, ci, mcn);
                 if (!c.Active) engine.SetClipActive(id, ci, false);   // clip deactivate (v17)
                 if (c.Notes.Length > 0) engine.SetClipNotes(id, ci, ToNotes(engine, c.Notes));
+                if (c.Loop is bool clipLoop)                          // per-clip loop (v37)
+                    engine.SetClipLoop(id, ci, clipLoop, c.LoopLengthBeats ?? 0);
                 if (c.VelocityEnvelope is { Length: > 0 } ve)   // MIDI clip envelopes (v10)
                     engine.SetMidiClipEnvelope(id, ci, MidiClipEnvelope.Velocity, System.Array.ConvertAll(ve, p => p.ToPoint()));
                 if (c.VolumeEnvelope is { Length: > 0 } vo)

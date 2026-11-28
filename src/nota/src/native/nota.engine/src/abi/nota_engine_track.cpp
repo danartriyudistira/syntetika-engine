@@ -465,6 +465,16 @@ NotaResult nota_clip_set_active(NotaEngine* e, int32_t track_id, int32_t clip_in
     if (!e) return NOTA_ERR_INVALID_ARG;
     return ENG(e)->setClipActive(track_id, clip_index, active != 0) ? NOTA_OK : NOTA_ERR_INVALID_ARG;
 }
+NotaResult nota_clip_set_loop(NotaEngine* e, int32_t track_id, int32_t clip_index, int32_t loop, double loop_length_beats) {
+    if (!e) return NOTA_ERR_INVALID_ARG;
+    return ENG(e)->setClipLoop(track_id, clip_index, loop != 0, loop_length_beats) ? NOTA_OK : NOTA_ERR_INVALID_ARG;
+}
+int32_t nota_clip_get_loop(NotaEngine* e, int32_t track_id, int32_t clip_index) {
+    return e && ENG(e)->getClipLoop(track_id, clip_index) ? 1 : 0;
+}
+double nota_clip_get_loop_length(NotaEngine* e, int32_t track_id, int32_t clip_index) {
+    return e ? ENG(e)->getClipLoopLength(track_id, clip_index) : 0.0;
+}
 NotaResult nota_clip_set_pitch(NotaEngine* e, int32_t track_id, int32_t clip_index, float semitones) {
     if (!e) return NOTA_ERR_INVALID_ARG;
     return ENG(e)->setClipPitch(track_id, clip_index, semitones) ? NOTA_OK : NOTA_ERR_INVALID_ARG;

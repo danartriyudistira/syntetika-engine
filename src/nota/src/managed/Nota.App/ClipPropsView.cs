@@ -20,6 +20,9 @@ using Nota.Application.Localization;
 
 namespace Nota.App;
 
+/// <summary>The active arrangement clip's loop state, read/written through the engine.</summary>
+public sealed record ClipLoopAccess(Func<(bool On, double Length)> Read, Action<bool> Set);
+
 public sealed class ClipPropsView : UserControl
 {
     // Quantize steps (the app-wide Settings.QuantizeStep, independent of the snap grid and
@@ -40,21 +43,34 @@ public sealed class ClipPropsView : UserControl
     private readonly StackPanel _selFields = new() { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 12 };
     private int _transpose;
     private double _strength = 0.8;
+    private readonly ClipLoopAccess? _loopAccess;
+    private Action _loopSync = () => { };
 
     /// <param name="mode">The Clip | Track switch (specs/059) leading the Clip group; none for
     /// a Session slot.</param>
-    public ClipPropsView(PianoRollView roll, double startBeat, Control? mode = null)
+    /// <param name="loopAccess">The active arrangement clip's per-clip loop; null for a
+    /// Session slot (its inspector owns the loop) or an unavailable clip.</param>
+    public ClipPropsView(PianoRollView roll, double startBeat, Control? mode = null, ClipLoopAccess? loopAccess = null)
     {
         _roll = roll;
+        _loopAccess = loopAccess;
         _startText.Text = Position(startBeat);
         _gridText.Text = roll.Grids.Quantize.Label;
 
-        // Clip — clips always loop in this model; the switch waits for a per-clip loop, so it
-        // shows on, greyed (it can't be turned off yet), with the loop length beside it. An
-        // arrangement clip leads with its Clip | Track switch (specs/059).
-        var loop = SwitchRow(Loc.T("common.loop"), () => true, () => { }, out _, _loopText, StripField);
-        loop.IsEnabled = false;
-        ToolTip.SetTip(loop, Loc.T("clip_props.clips_always_loop"));
+        // Clip — a per-clip loop for arrangement MIDI; Session slots keep their own switch in
+        // the Session inspector, so there it stays greyed with the read-only length.
+        var loop = SwitchRow(Loc.T("common.loop"),
+            () => _loopAccess?.Read().On ?? true,
+            ToggleLoop,
+            out var syncLoop,
+            _loopText, StripField);
+        _loopSync = syncLoop;
+        if (_loopAccess is null)
+        {
+            loop.IsEnabled = false;
+            ToolTip.SetTip(loop, Loc.T("clip_props.clips_always_loop"));
+        }
+        else ToolTip.SetTip(loop, Loc.T("clip_props.loop_repeats_the_clip"));
         var clipItems = new System.Collections.Generic.List<Control>();
         if (mode is not null) clipItems.Add(mode);
         clipItems.Add(StripLabel(Loc.T("common.start"))); clipItems.Add(Sized(StripValue(_startText), 58));
@@ -124,11 +140,26 @@ public sealed class ClipPropsView : UserControl
         OnRollChanged();
     }
 
+    private void ToggleLoop()
+    {
+        if (_loopAccess is null) return;
+        _loopAccess.Set(!_loopAccess.Read().On);
+        OnRollChanged();
+    }
+
+    /// <summary>The active clip changed (multi-clip editor): follow its loop state.</summary>
+    public void SyncLoop() => OnRollChanged();
+
     private void OnRollChanged()
     {
         double len = _roll.ActiveLengthBeats;   // the active clip's own length, several clips open or one
         _lengthText.Text = Duration(len);
-        _loopText.Text = string.Format(NotaNum.Culture, "{0:0.##} {1}", len, Math.Abs(len - 1) < 1e-9 ? Loc.T("clip_props.beat") : Loc.T("clip_props.beats"));
+        // The loop read-out is the repetition period (the clip's own length when it was
+        // never set), not the timeline length: that is what the loop switch turns on/off.
+        double? storedPeriod = _loopAccess?.Read().Length;
+        double loopLen = storedPeriod is > 0 ? storedPeriod.Value : len;
+        _loopText.Text = string.Format(NotaNum.Culture, "{0:0.##} {1}", loopLen, Math.Abs(loopLen - 1) < 1e-9 ? Loc.T("clip_props.beat") : Loc.T("clip_props.beats"));
+        _loopSync();
         PaintSelection();
     }
 
