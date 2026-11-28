@@ -43,6 +43,20 @@ i5-10310U, UHD 620, RAM 16 GB single-channel, 1080p60:
 | Visual Output ditutup | ~345 MB, prioritas BelowNormal, render off |
 | Sesi panjang yang membesar > 1,2 GB saat tersembunyi | disimpan lalu dihentikan, mulai segar saat diminta |
 
+## Clip editor: zoom dan per-clip loop (rebuild macOS)
+
+DMG macOS 1.0.1 ini di-rebuild dari `main` dan menambahkan:
+
+- **Kontrol zoom terlihat** di clip editor MIDI dan audio: `− / 100% / +`, klik persentase
+  untuk fit width. MIDI mempertahankan **Fit notes (⇧F)**; audio punya chip **Fit**.
+  Gesture ⌘/Ctrl + scroll tetap sama. Zoom-out MIDI berhenti di fit width.
+- **Per-clip loop untuk MIDI Arrangement**: switch **Loop** di inspector sekarang berfungsi.
+  Clip baru loop sepanjang panjangnya; tarik clip lebih panjang dan note/envelope volume
+  berulang tiap periode. Note di seam dipotong lalu di-retrigger, periode dan switch tersimpan
+  di project, dan semuanya satu langkah undo. Loop off = satu pass seperti sebelumnya.
+  Batasan: CC/automation curve dan articulation change belum ikut berulang; audio clip dan
+  Session slot tidak berubah.
+
 ## macOS
 
 `Syntetika-Engine-1.0.1-arm64.dmg` — macOS 12+, Apple Silicon.
@@ -97,5 +111,5 @@ Persyaratan: Windows 10/11 x64. Tanpa .NET/VC++/FFmpeg terpasang pun jalan.
 
 ```
 193338753c29b9c5480d319313fda8b7e2dbf9271aa2cffdab815ffc556a859f  Syntetika-Engine-Setup-1.0.1-x64.exe
-79d2efe8a6d35f1b3b84c298ac1ea972aff4f530e0f6eb696ecbca94661ff3e7  Syntetika-Engine-1.0.1-arm64.dmg
+6b841b73f08cef2eadddfe210f59d43de48f3c51d893d7af43896a39fa10b535  Syntetika-Engine-1.0.1-arm64.dmg
 ```
