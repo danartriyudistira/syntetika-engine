@@ -44,10 +44,14 @@ struct TimeRegion {
 };
 
 // One Session deck: a contiguous span of global scene rows. Every deck shares the graph's
-// tracks/instruments/mixer; only the rows (and their slots) belong to it.
+// tracks/instruments/mixer; only the rows (and their slots) belong to it. Its arrangement is
+// a contiguous span of the one timeline (Syntetika): switching decks shows and edits that
+// span, while the clips stay ordinary track data — no second copy of the song.
 struct DeckInfo {
     std::string name;
     int32_t sceneCount = 0; // >= 1 in a valid layout; the sum equals Graph::sceneCount
+    double arrangementStartBeat = 0.0;
+    double arrangementLengthBeats = 0.0; // 0 = not laid out yet (legacy graph)
 };
 
 struct Graph {
@@ -90,6 +94,18 @@ int32_t graphDeckSceneCount(const Graph& g, int32_t deck);
 int32_t graphDeckSceneStart(const Graph& g, int32_t deck);
 std::string graphDeckName(const Graph& g, int32_t deck);
 int32_t graphDeckOfScene(const Graph& g, int32_t scene);
+// The deck's arrangement span on the one timeline (0/0 when not laid out yet).
+double graphDeckArrangementStart(const Graph& g, int32_t deck);
+double graphDeckArrangementLength(const Graph& g, int32_t deck);
+// The furthest arrangement end across every deck (0 when none has a span).
+double graphArrangementEnd(const Graph& g);
+// True while any deck still lacks an arrangement span (a legacy graph, or a deck just added).
+bool graphNeedsArrangements(const Graph& g);
+// Fills a deck's span when it has none. A graph with no spans at all hands the existing song
+// (songEndBeats) to `activeDeck`; every other deck gets an empty default-length span after it.
+// Spans start on bar boundaries (barBeats).
+void ensureGraphArrangements(Graph& g, int32_t activeDeck, double defaultLengthBeats, double barBeats,
+                             double songEndBeats);
 // The [start, start+count) rows of the deck owning `scene`; false for an out-of-range scene.
 bool graphDeckRange(const Graph& g, int32_t scene, int32_t* start, int32_t* count);
 // Fills a single "Deck 1" covering every scene when `decks` is empty, and repairs a partition

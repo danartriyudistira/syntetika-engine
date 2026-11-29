@@ -5,6 +5,7 @@
 // undo, and the project format (v36 + a v35 file loading as one deck).
 // Also runnable alone: `dotnet run --project tests/Nota.SmokeTest -- --decks`.
 
+using System.Text.Json.Nodes;
 using Nota.Application;
 using Nota.Infrastructure;
 using Nota.Infrastructure.Visuals;
@@ -13,6 +14,8 @@ namespace Nota.SmokeTest;
 
 internal static class SessionDeckTests
 {
+    private static bool Near(double x, double y, double tol = 1e-6) => Math.Abs(x - y) <= tol;
+
     public static IEnumerable<(bool Ok, string Label)> Run()
     {
         var transport = new TransportState(120.0, 1.0, false, false);
@@ -132,6 +135,8 @@ internal static class SessionDeckTests
         string dir = Path.Combine(Path.GetTempPath(), "nota-smoke-decks-" + Guid.NewGuid().ToString("N") + ".nota");
         try
         {
+            var savedStarts = new double[3];
+            var savedLengths = new double[3];
             using (var e = new NotaEngine())
             {
                 e.AddDeck();
@@ -139,6 +144,11 @@ internal static class SessionDeckTests
                 e.RenameDeck(0, "Intro");
                 e.RenameDeck(2, "Outro");
                 e.SetCurrentDeck(1);
+                for (int d = 0; d < 3; d++)
+                {
+                    savedStarts[d] = e.DeckArrangementStart(d);
+                    savedLengths[d] = e.DeckArrangementLength(d);
+                }
                 ProjectService.Save(ProjectService.Capture(e, transport, new List<string>()), dir, e);
             }
             using (var e = new NotaEngine())
@@ -146,10 +156,60 @@ internal static class SessionDeckTests
                 ProjectService.Apply(ProjectService.Load(dir), e, dir);
                 yield return (e.DeckCount == 3 && e.GetDeckName(0) == "Intro" && e.GetDeckName(2) == "Outro"
                               && e.CurrentDeck == 1,
-                    "save/load keeps the decks, their names and the open tab");
+                    $"save/load keeps the decks, their names and the open tab (count {e.DeckCount}, names {e.GetDeckName(0)}/{e.GetDeckName(2)}, current {e.CurrentDeck})");
                 yield return (e.DeckSceneCount(0) + e.DeckSceneCount(1) + e.DeckSceneCount(2) == e.SceneCount,
                     "the loaded deck counts add up to the scene count");
+                bool regionsOk = true;
+                for (int d = 0; d < 3; d++)
+                    regionsOk &= Math.Abs(e.DeckArrangementStart(d) - savedStarts[d]) < 1e-6
+                                 && Math.Abs(e.DeckArrangementLength(d) - savedLengths[d]) < 1e-6;
+                yield return (regionsOk, "save/load keeps every deck's arrangement span");
             }
+
+            // A v36 file has decks but no arrangement spans: the open deck owns the saved song.
+            string v36Dir = Path.Combine(Path.GetTempPath(), "nota-smoke-decks-v36-" + Guid.NewGuid().ToString("N") + ".nota");
+            try
+            {
+                int clipTrack;
+                using (var e = new NotaEngine())
+                {
+                    clipTrack = e.AddInstrumentTrack();
+                    e.AddMidiClip(clipTrack, 0.0, 4.0);
+                    e.AddMidiClip(clipTrack, 200.0, 4.0);   // beyond the default 128-beat span
+                    e.AddDeck(8);
+                    e.SetCurrentDeck(1);
+                    ProjectService.Save(ProjectService.Capture(e, transport, new List<string>()), v36Dir, e);
+                }
+                string manifest36 = Path.Combine(v36Dir, ProjectService.ManifestName);
+                var root = JsonNode.Parse(File.ReadAllText(manifest36))!.AsObject();
+                root["formatVersion"] = 36;
+                if (root["session"]?["decks"] is JsonArray decks36)
+                    foreach (var d in decks36)
+                        if (d is JsonObject o) { o.Remove("arrangementStart"); o.Remove("arrangementLength"); }
+                File.WriteAllText(manifest36, root.ToJsonString());
+
+                using (var e = new NotaEngine())
+                {
+                    ProjectService.Apply(ProjectService.Load(v36Dir), e, v36Dir);
+                    yield return (e.CurrentDeck == 1 && Near(e.DeckArrangementStart(1), 0)
+                                  && e.DeckArrangementLength(1) >= 204 - 1e-6
+                                  && e.DeckArrangementStart(0) >= e.DeckArrangementLength(1) - 1e-6,
+                        $"a v36 file hands the saved song to the deck that was open ({e.DeckArrangementLength(1)})");
+                    int loadedTrack = -1;
+                    for (int i = 0; i < e.TrackCount; i++)
+                        if (e.TryGetTrackInfo(i, out var ti) && ti.IsInstrument) { loadedTrack = ti.Id; break; }
+                    bool kept200 = false, kept0 = false;
+                    if (loadedTrack > 0)
+                        for (int c = 0; c < 16 && e.TryGetClipInfo(loadedTrack, c, out var ci); c++)
+                        {
+                            kept0 |= Near(ci.StartBeat, 0);
+                            kept200 |= Near(ci.StartBeat, 200);
+                        }
+                    yield return (loadedTrack > 0 && kept0 && kept200,
+                        "the v36 migration keeps the song's clips, including the long one");
+                }
+            }
+            finally { try { Directory.Delete(v36Dir, true); } catch (IOException) { } }
 
             // A v35 file has no deck member: one deck, audio and scenes unchanged.
             string manifest = Path.Combine(dir, ProjectService.ManifestName);

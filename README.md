@@ -8,7 +8,7 @@ Syntetika Engine is a live audio-visual workspace: Nota's Session view, with an 
 
 > **Syntetika Engine 1.0.2 is the latest release** for Windows x64 and macOS Apple Silicon —
 > layer/composition panels, the new S icon and Copy section to Session.
-> **1.0.3 is a pre-release** for testing the Arrangement's deck strip and deck clarity.
+> **1.0.3 is a pre-release** for testing per-deck arrangements in the Arrangement.
 > All 0.1.x releases are beta / pre-release and are not supported for daily use.
 > What works, known limits and the roadmap: [docs/04-status-dan-rencana.md](docs/04-status-dan-rencana.md).
 > Next macOS build priorities: [docs/07-macos-prioritas.md](docs/07-macos-prioritas.md).

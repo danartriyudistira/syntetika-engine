@@ -45,7 +45,8 @@ public sealed class ProjectService
     /// v33 (specs/086) adds the optional tempo map and curve handles.
     /// v34 (specs/099) makes tempo the master track's Tempo automation lane.
     /// v35 (specs/103) adds FollowBypass on Session slots.
-    public const int CurrentFormatVersion = 36;
+    /// v36 (Syntetika) adds Session decks; v37 adds each deck's arrangement span.
+    public const int CurrentFormatVersion = 37;
 
     /// <summary>Manifest file name inside the bundle folder.</summary>
     public const string ManifestName = "project.json";
@@ -1137,6 +1138,10 @@ public sealed class ProjectService
             engine.SetMasterVolumeAutomation(
                 doc.MasterVolumeAutomation.ConvertAll(p => p.ToPoint()).ToArray());
 
+        // v36 and older: spans were laid out before the clips loaded, so give the open deck the
+        // whole saved song now that its end is known. A v37 file keeps the spans it saved.
+        engine.RelayoutLegacyDecks();
+
         return warnings;
     }
 
@@ -1488,7 +1493,13 @@ public sealed class ProjectService
             CurrentDeck = engine.CurrentDeck,
         };
         for (int d = 0; d < engine.DeckCount; d++)
-            dto.Decks.Add(new DeckDto { Name = engine.GetDeckName(d), SceneCount = engine.DeckSceneCount(d) });
+            dto.Decks.Add(new DeckDto
+            {
+                Name = engine.GetDeckName(d),
+                SceneCount = engine.DeckSceneCount(d),
+                ArrangementStart = engine.DeckArrangementStart(d),
+                ArrangementLength = engine.DeckArrangementLength(d),
+            });
         for (int s = 0; s < engine.SceneCount; s++)
         {
             if (!engine.TryGetSceneProps(s, out var p)) continue;
@@ -1528,19 +1539,29 @@ public sealed class ProjectService
     {
         var names = new List<string>();
         var counts = new List<int>();
+        var starts = new List<double>();
+        var lengths = new List<double>();
         foreach (var deck in dto.Decks)
         {
             if (deck.SceneCount < 1) continue;
             names.Add(deck.Name ?? "");
             counts.Add(deck.SceneCount);
+            starts.Add(deck.ArrangementStart);
+            lengths.Add(deck.ArrangementLength);
         }
         bool valid = names.Count > 0 && counts.Sum() == engine.SceneCount;
         if (!valid)
         {
             names = new List<string> { "" };
             counts = new List<int> { engine.SceneCount };
+            starts.Clear();
+            lengths.Clear();
         }
-        engine.SetDecks(names.ToArray(), counts.ToArray(), valid ? dto.CurrentDeck : 0);
+        if (starts.Count > 0 && lengths.Exists(l => l > 0))
+            engine.SetDecks(names.ToArray(), counts.ToArray(), starts.ToArray(), lengths.ToArray(),
+                valid ? dto.CurrentDeck : 0);
+        else
+            engine.SetDecks(names.ToArray(), counts.ToArray(), valid ? dto.CurrentDeck : 0);
     }
 
     // A clip's controller curves (specs/020); null when it has none, so older files stay alike.

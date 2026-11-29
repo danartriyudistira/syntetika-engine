@@ -671,6 +671,14 @@ if (args.Length >= 1 && args[0] == "--section-to-session")
     Console.WriteLine(failures == 0 ? "SECTION TO SESSION PASSED" : $"SECTION TO SESSION FAILED ({failures})");
     return failures == 0 ? 0 : 1;
 }
+// One arrangement span per deck alone: `--deck-arrangements`. Also part of the full run.
+if (args.Length >= 1 && args[0] == "--deck-arrangements")
+{
+    Console.WriteLine("-- deck arrangements --");
+    foreach (var (ok, label) in DeckArrangementTests.Run()) Check(ok, label);
+    Console.WriteLine(failures == 0 ? "DECK ARRANGEMENTS PASSED" : $"DECK ARRANGEMENTS FAILED ({failures})");
+    return failures == 0 ? 0 : 1;
+}
 // Stereo Map measurements alone: `--stereomap`. Also part of the full run.
 if (args.Length >= 1 && args[0] == "--stereomap")
 {
@@ -16553,6 +16561,9 @@ foreach (var (ok, label) in RangeClipboardTests.Run()) Check(ok, label);
 
 Console.WriteLine("-- section to session --");
 foreach (var (ok, label) in SectionToSessionTests.Run()) Check(ok, label);
+
+Console.WriteLine("-- deck arrangements --");
+foreach (var (ok, label) in DeckArrangementTests.Run()) Check(ok, label);
 
 Console.WriteLine("-- pan law --");
 foreach (var (ok, label) in PanLawTests.Run()) Check(ok, label);

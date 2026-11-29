@@ -9,13 +9,16 @@ diffs are in `patches/`.
   (`#8CFF32`) on the product site's black ground. macOS `.icns`, Windows `.ico` and Linux PNG
   assets all come from `src/nota/assets/syntetika-icon.svg`.
 
-## Deck clarity (1.0.3)
+## Deck arrangements and clarity (1.0.3)
 
-- The Arrangement gained a deck strip: open deck, switch, add — and an explicit note that
-  the arrangement and sections are shared by every deck.
-- A new deck starts with eight empty scenes instead of one row.
+- Each deck owns a 32-bar arrangement span on the one timeline; switching decks shows that
+  deck's clips from local bar 1 and the transport keeps rolling. Sections/tempo stay shared.
+- Duplicate copies the deck's clips into its copy's span; Delete removes that span's clips.
+- The Arrangement gained a deck strip with tabs, + Deck and a rename/duplicate/delete menu.
+- A new deck starts with eight empty scenes and an empty arrangement span.
 - Copy section to Session groups scenes per deck with the Session's local numbering, and a
-  new scene lands at the end of the open deck (it previously went to the last deck).
+  new scene lands at the end of the open deck.
+- Project format v37 saves every deck's span.
 
 ## Section to Session (1.0.2)
 

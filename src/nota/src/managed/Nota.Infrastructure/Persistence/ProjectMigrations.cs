@@ -139,6 +139,9 @@ public static class ProjectMigrations
         // v35 -> v36 (Syntetika): Session decks. Absent/empty decks = one deck covering every
         // scene, which is exactly how a v35 project behaves — no-op, stamp version.
         new Migration(35, _ => { }),
+        // v36 -> v37 (Syntetika): each deck gains an arrangement span on the one timeline.
+        // Absent spans = the open deck owns the song already saved — no-op, stamp version.
+        new Migration(36, _ => { }),
     };
 
     private static void MigrateTempoPoints(JsonObject root)

@@ -127,6 +127,10 @@ public interface IAudioEngine : IDisposable
     void SetCurrentDeck(int deck);
     int DeckSceneStart(int deck);
     int DeckSceneCount(int deck);
+    /// <summary>The deck's arrangement span on the one timeline (global beats). The deck's local
+    /// bar 1 is its start; 0/0 before a legacy graph is laid out.</summary>
+    double DeckArrangementStart(int deck);
+    double DeckArrangementLength(int deck);
     string GetDeckName(int deck);
     void RenameDeck(int deck, string name);
     /// <summary>Appends an empty deck (one scene) and opens it; returns its index.</summary>
@@ -142,6 +146,12 @@ public interface IAudioEngine : IDisposable
     int InsertSceneInDeck(int deck, int atLocal);
     /// <summary>Load: replaces the deck partition (names + scene counts must sum to SceneCount).</summary>
     void SetDecks(string[] names, int[] counts, int current);
+    /// <summary>Load (v37): the partition plus each deck's arrangement span. Empty arrays apply
+    /// the legacy rule (the open deck owns the song already saved).</summary>
+    void SetDecks(string[] names, int[] counts, double[] starts, double[] lengths, int current);
+    /// <summary>Load (v36 or earlier): after the clips are in, hand the saved song to the open
+    /// deck and place the other decks after it. No-op for a v37 file.</summary>
+    void RelayoutLegacyDecks();
     /// <summary>0 empty, 1 filled, 2 queued, 3 playing, 4 recording, 5 record pending (the take
     /// starts capturing on the next launch quantum, specs/078).</summary>
     int SessionSlotState(int trackId, int scene);

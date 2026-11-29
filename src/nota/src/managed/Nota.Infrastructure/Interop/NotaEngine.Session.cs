@@ -222,6 +222,10 @@ public sealed partial class NotaEngine
 
     public int DeckSceneStart(int deck) { ThrowIfDisposed(); return NativeMethods.SessionDeckSceneStart(_handle, deck); }
     public int DeckSceneCount(int deck) { ThrowIfDisposed(); return NativeMethods.SessionDeckSceneCount(_handle, deck); }
+    public double DeckArrangementStart(int deck)
+    { ThrowIfDisposed(); return NativeMethods.SessionDeckArrangementStart(_handle, deck); }
+    public double DeckArrangementLength(int deck)
+    { ThrowIfDisposed(); return NativeMethods.SessionDeckArrangementLength(_handle, deck); }
     public string GetDeckName(int deck)
     { ThrowIfDisposed(); return ReadNativeString((b, c) => NativeMethods.SessionDeckName(_handle, deck, b, c)); }
 
@@ -247,12 +251,30 @@ public sealed partial class NotaEngine
     public int InsertSceneInDeck(int deck, int atLocal)
     { ThrowIfDisposed(); return NativeMethods.SessionInsertSceneInDeck(_handle, deck, atLocal); }
 
+    /// <summary>Load (v36 or earlier): after the clips are in, hand the saved song to the open
+    /// deck and place the other decks after it. No-op for a v37 file.</summary>
+    public void RelayoutLegacyDecks()
+    { ThrowIfDisposed(); NativeMethods.SessionRelayoutLegacyDecks(_handle); }
+
     /// <summary>Load: replaces the deck partition (names + scene counts must sum to SceneCount).</summary>
     public void SetDecks(string[] names, int[] counts, int current)
     {
         ThrowIfDisposed();
         if (names.Length != counts.Length || names.Length == 0) return;
         NativeMethods.SessionSetDecks(_handle, string.Join("\n", names), counts, counts.Length, current);
+    }
+
+    /// <summary>Load (v37): the partition plus each deck's arrangement span on the one timeline.
+    /// Empty arrays apply the legacy rule (the open deck owns the song already saved).</summary>
+    public void SetDecks(string[] names, int[] counts, double[] starts, double[] lengths, int current)
+    {
+        ThrowIfDisposed();
+        if (names.Length != counts.Length || names.Length == 0) return;
+        if (starts.Length == 0 || lengths.Length == 0)
+            NativeMethods.SessionSetDecks(_handle, string.Join("\n", names), counts, counts.Length, current);
+        else
+            NativeMethods.SessionSetDecksV2(_handle, string.Join("\n", names), counts, starts, lengths,
+                counts.Length, current);
     }
 
     public int InsertScene(int at) { ThrowIfDisposed(); return NativeMethods.SessionInsertScene(_handle, at); }

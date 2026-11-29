@@ -267,6 +267,12 @@ int32_t nota_session_deck_scene_start(const NotaEngine* e, int32_t deck) {
 int32_t nota_session_deck_scene_count(const NotaEngine* e, int32_t deck) {
     return e ? CENG(e)->deckSceneCount(deck) : 0;
 }
+double nota_session_deck_arrangement_start(const NotaEngine* e, int32_t deck) {
+    return e ? CENG(e)->deckArrangementStart(deck) : 0.0;
+}
+double nota_session_deck_arrangement_length(const NotaEngine* e, int32_t deck) {
+    return e ? CENG(e)->deckArrangementLength(deck) : 0.0;
+}
 int32_t nota_session_deck_name(const NotaEngine* e, int32_t deck, char* out, int32_t cap) {
     std::string v;
     if (!e || !CENG(e)->deckName(deck, v)) {
@@ -292,6 +298,9 @@ NotaResult nota_session_remove_deck(NotaEngine* e, int32_t deck) {
     if (!e) return NOTA_ERR_INVALID_ARG;
     return ENG(e)->removeDeck(deck) ? NOTA_OK : NOTA_ERR_INVALID_ARG;
 }
+void nota_session_relayout_legacy_decks(NotaEngine* e) {
+    if (e) ENG(e)->relayoutLegacyDeckArrangements();
+}
 int32_t nota_session_insert_scene_in_deck(NotaEngine* e, int32_t deck, int32_t at_local) {
     return e ? ENG(e)->insertSceneInDeck(deck, at_local) : -1;
 }
@@ -311,6 +320,32 @@ NotaResult nota_session_set_decks(NotaEngine* e, const char* names_joined, const
         c.push_back(counts[i]);
     }
     return ENG(e)->setDecks(n, c, current) ? NOTA_OK : NOTA_ERR_INVALID_ARG;
+}
+NotaResult nota_session_set_decks_v2(NotaEngine* e, const char* names_joined, const int32_t* counts,
+                                     const double* starts, const double* lengths, int32_t count, int32_t current) {
+    if (!e || !counts || count <= 0) return NOTA_ERR_INVALID_ARG;
+    std::vector<std::string> n;
+    std::vector<int32_t> c;
+    std::vector<double> s, l;
+    n.reserve(static_cast<size_t>(count));
+    c.reserve(static_cast<size_t>(count));
+    if (starts && lengths) {
+        s.reserve(static_cast<size_t>(count));
+        l.reserve(static_cast<size_t>(count));
+    }
+    std::string joined = names_joined ? names_joined : "";
+    size_t at = 0;
+    for (int32_t i = 0; i < count; ++i) {
+        const size_t end = joined.find('\n', at);
+        n.emplace_back(joined.substr(at, end == std::string::npos ? std::string::npos : end - at));
+        at = end == std::string::npos ? joined.size() : end + 1;
+        c.push_back(counts[i]);
+        if (starts && lengths) {
+            s.push_back(starts[i]);
+            l.push_back(lengths[i]);
+        }
+    }
+    return ENG(e)->setDecks(n, c, s, l, current) ? NOTA_OK : NOTA_ERR_INVALID_ARG;
 }
 int32_t nota_session_duplicate_scene(NotaEngine* e, int32_t scene) {
     return e ? ENG(e)->duplicateScene(scene) : -1;

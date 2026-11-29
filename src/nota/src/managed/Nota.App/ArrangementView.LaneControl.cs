@@ -568,6 +568,19 @@ public sealed partial class ArrangementView
                 // the whole group by the same delta.
                 double snappedStart = Math.Max(0, _o.SnapMagnetic(_grabOrigStart + (beat - _grabBeat), mods, _snapTargets));
                 double delta = snappedStart - _grabOrigStart;
+                // Keep the whole move inside the open deck's arrangement span. A clip that
+                // already sits outside it (legacy stray) is left alone rather than yanked in.
+                double regionStart = _o.DeckArrangementStartBeats, regionLen = _o.DeckArrangementLengthBeats;
+                if (regionLen > 0 && _groupMove.Count > 0)
+                {
+                    double minOrig = _groupMove.Min(m => m.origStart);
+                    double maxEnd = _groupMove.Max(m => m.origStart + m.vm.LengthBeats);
+                    if (minOrig >= regionStart - 1e-6 && maxEnd <= regionStart + regionLen + 1e-6)
+                    {
+                        double lo = regionStart - minOrig, hi = regionStart + regionLen - maxEnd;
+                        if (lo <= hi) delta = Math.Clamp(delta, lo, hi);
+                    }
+                }
                 foreach (var m in _groupMove) m.vm.StartBeat = Math.Max(0, m.origStart + delta);
                 // Vertical: how many rows to shift (instrument→instrument only).
                 int targetRow = Math.Max(0, _o.RowAtYClamped(pos.Y));
@@ -593,12 +606,18 @@ public sealed partial class ArrangementView
             {
                 case Drag.TrimR:
                     double newEnd = _o.SnapMagnetic(_origStart + _origLen + d, mods, _snapTargets);
+                    double spanStart = _o.DeckArrangementStartBeats, spanLen = _o.DeckArrangementLengthBeats;
+                    if (spanLen > 0 && _origStart >= spanStart - 1e-6 && _origStart < spanStart + spanLen)
+                        newEnd = Math.Min(newEnd, spanStart + spanLen);
                     _dragClip.LengthBeats = Math.Max(MinTrimLen(_origLen), newEnd - _dragClip.StartBeat);
                     double dEnd = _dragClip.StartBeat + _dragClip.LengthBeats - (_origStart + _origLen);
                     foreach (var p in _trimPartners) { p.Start = p.OrigStart; p.Len = Math.Max(MinTrimLen(p.OrigLen), p.OrigLen + dEnd); ShowTrim(p); }
                     break;
                 case Drag.TrimL:
                     double ns = Math.Clamp(_o.SnapMagnetic(_origStart + d, mods, _snapTargets), 0, _origStart + _origLen - MinTrimLen(_origLen));
+                    double leftStart = _o.DeckArrangementStartBeats, leftLen = _o.DeckArrangementLengthBeats;
+                    if (leftLen > 0 && _origStart >= leftStart - 1e-6 && _origStart < leftStart + leftLen)
+                        ns = Math.Max(ns, leftStart);
                     _dragClip.StartBeat = ns;
                     _dragClip.LengthBeats = (_origStart + _origLen) - ns;
                     double dStart = ns - _origStart;

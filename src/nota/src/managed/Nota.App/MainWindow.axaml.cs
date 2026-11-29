@@ -669,8 +669,14 @@ public partial class MainWindow : Window
         InitLocate();   // clip menus' Locate ▸ and the Files highlight (spec 092)
         Timeline.SessionChanged += () => { _session?.Refresh(); DropDeadEditors(); };   // M5-6; a removed track takes its editors (#530)
         // The Arrangement's deck strip and the Session's tabs are two views of one deck state.
-        // A switch/rename only changes the strip; the timeline itself is shared.
-        _session.DeckChanged += () => Timeline.RefreshDeckStrip();
+        // Each deck owns its arrangement span, so a switch reloads the lanes and closes an
+        // editor aimed at a clip from the deck being left.
+        _session.DeckChanged += () =>
+        {
+            ResetClipEditor();
+            Timeline.Refresh();
+            DropDeadEditors();
+        };
         Timeline.DeckSwitchRequested += index => _session?.SwitchDeckFromArrangement(index);
         Timeline.NewDeckRequested += () => _session?.AddDeckFromArrangement();
         Timeline.DeckRenameRequested += index => _session?.RenameDeckFromArrangement(index);

@@ -9,15 +9,18 @@ window shows.
 ### Added
 
 - **Deck strip in the Arrangement**: the open deck, its tabs and a **+ Deck** key now sit
-  above the Overview, with a visible note that the arrangement and sections are still shared
-  by every deck.
+  above the Overview. Each deck has its own arrangement; sections and tempo are shared.
 - **Deck tab menu in the Arrangement**: right-click a deck to rename, duplicate or delete it
   without going back to the Session.
+- **One arrangement span per deck**: switching decks shows that deck's clips from its local
+  bar 1 on the one timeline, and the transport keeps rolling. A new deck gets an empty
+  32-bar span; **Duplicate** copies the deck's clips into its copy's span; **Delete** removes
+  that span's clips. Sections stay global. Project format v37 saves every span.
 
 ### Changed
 
-- **A new deck starts with eight empty scenes**, the same shape a fresh project has, instead
-  of one lonely row. The status line says the arrangement and sections stay shared.
+- **A new deck starts with eight empty scenes and an empty 32-bar arrangement**, instead of
+  one lonely row. The status line says sections stay shared.
 
 ### Fixed
 

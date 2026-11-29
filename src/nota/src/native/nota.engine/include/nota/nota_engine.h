@@ -1552,6 +1552,8 @@ NOTA_API NotaResult nota_session_switch_deck(NotaEngine* engine, int32_t deck); 
 NOTA_API NotaResult nota_session_set_current_deck(NotaEngine* engine, int32_t deck); /* load/restore */
 NOTA_API int32_t    nota_session_deck_scene_start(const NotaEngine* engine, int32_t deck);
 NOTA_API int32_t    nota_session_deck_scene_count(const NotaEngine* engine, int32_t deck);
+NOTA_API double     nota_session_deck_arrangement_start(const NotaEngine* engine, int32_t deck);
+NOTA_API double     nota_session_deck_arrangement_length(const NotaEngine* engine, int32_t deck);
 NOTA_API int32_t    nota_session_deck_name(const NotaEngine* engine, int32_t deck, char* out, int32_t cap);
 NOTA_API NotaResult nota_session_rename_deck(NotaEngine* engine, int32_t deck, const char* name_utf8);
 NOTA_API int32_t    nota_session_add_deck(NotaEngine* engine);                       /* appends one row, opens it */
@@ -1559,10 +1561,18 @@ NOTA_API int32_t    nota_session_add_deck_scenes(NotaEngine* engine, int32_t sce
 NOTA_API int32_t    nota_session_duplicate_deck(NotaEngine* engine, int32_t deck);   /* copy after itself */
 NOTA_API NotaResult nota_session_remove_deck(NotaEngine* engine, int32_t deck);      /* last deck stays */
 NOTA_API int32_t    nota_session_insert_scene_in_deck(NotaEngine* engine, int32_t deck, int32_t at_local);
+/* Load (v36 or earlier): after its clips are in, hand the saved song to the open deck and put
+   the other decks after it. No-op for a v37 file. No undo step (a load baseline). */
+NOTA_API void       nota_session_relayout_legacy_decks(NotaEngine* engine);
 /* Load: replace the partition (names + scene counts; the counts must sum to sceneCount).
    `names_joined` holds the names separated by newlines (an empty name = "Deck N"). */
 NOTA_API NotaResult nota_session_set_decks(NotaEngine* engine, const char* names_joined,
                                            const int32_t* counts, int32_t count, int32_t current);
+/* v37 load: the same partition plus each deck's arrangement span (starts/lengths may be null,
+   which applies the legacy rule — the open deck owns the song already on the timeline). */
+NOTA_API NotaResult nota_session_set_decks_v2(NotaEngine* engine, const char* names_joined,
+                                              const int32_t* counts, const double* starts,
+                                              const double* lengths, int32_t count, int32_t current);
 /* Launch with a velocity 0..1 (scaled by the clip's velocity_amount); launch_slot uses 1. */
 NOTA_API NotaResult nota_session_launch_slot_vel(NotaEngine* engine, int32_t track_id, int32_t scene, float velocity);
 /* The launch button was released: stops a Gate / Repeat slot. No-op for other modes. */

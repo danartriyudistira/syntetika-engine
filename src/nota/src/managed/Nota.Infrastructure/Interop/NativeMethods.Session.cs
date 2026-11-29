@@ -182,6 +182,12 @@ internal static partial class NativeMethods
     [LibraryImport(Lib, EntryPoint = "nota_session_deck_scene_count")]
     internal static partial int SessionDeckSceneCount(IntPtr engine, int deck);
 
+    [LibraryImport(Lib, EntryPoint = "nota_session_deck_arrangement_start")]
+    internal static partial double SessionDeckArrangementStart(IntPtr engine, int deck);
+
+    [LibraryImport(Lib, EntryPoint = "nota_session_deck_arrangement_length")]
+    internal static partial double SessionDeckArrangementLength(IntPtr engine, int deck);
+
     [LibraryImport(Lib, EntryPoint = "nota_session_deck_name")]
     internal static partial int SessionDeckName(IntPtr engine, int deck, [Out] byte[] outBuf, int cap);
 
@@ -203,8 +209,15 @@ internal static partial class NativeMethods
     [LibraryImport(Lib, EntryPoint = "nota_session_insert_scene_in_deck")]
     internal static partial int SessionInsertSceneInDeck(IntPtr engine, int deck, int atLocal);
 
+    [LibraryImport(Lib, EntryPoint = "nota_session_relayout_legacy_decks")]
+    internal static partial void SessionRelayoutLegacyDecks(IntPtr engine);
+
     [LibraryImport(Lib, EntryPoint = "nota_session_set_decks", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial NotaResult SessionSetDecks(IntPtr engine, string namesJoined, [In] int[] counts, int count, int current);
+
+    [LibraryImport(Lib, EntryPoint = "nota_session_set_decks_v2", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial NotaResult SessionSetDecksV2(IntPtr engine, string namesJoined, [In] int[] counts,
+        [In] double[] starts, [In] double[] lengths, int count, int current);
 
     [LibraryImport(Lib, EntryPoint = "nota_session_duplicate_scene")]
     internal static partial int SessionDuplicateScene(IntPtr engine, int scene);

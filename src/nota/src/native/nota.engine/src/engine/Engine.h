@@ -608,15 +608,23 @@ class Engine {
     void setCurrentDeck(int32_t deck);                    // load/restore: clamp only
     int32_t deckSceneStart(int32_t deck) const;
     int32_t deckSceneCount(int32_t deck) const;
+    double deckArrangementStart(int32_t deck) const;
+    double deckArrangementLength(int32_t deck) const;
     bool deckName(int32_t deck, std::string& out) const;
     bool renameDeck(int32_t deck, const std::string& name); // one undo step
     int32_t addDeck(int32_t scenes = 1);                    // append an empty deck with `scenes` empty rows, one undo step
     int32_t duplicateDeck(int32_t deck);                    // copy after itself, one undo step
     bool removeDeck(int32_t deck);                          // drop its rows (last deck kept)
     int32_t insertSceneInDeck(int32_t deck, int32_t atLocal); // insert an empty row in a deck
-    // Load: replace the partition (names/counts must sum to sceneCount).
+    // Load (v36 or earlier): after the clips are in, hand the saved song to the open deck and
+    // place the other decks' empty spans after it. No-op for a v37 file.
+    void relayoutLegacyDeckArrangements();
+    // Load: replace the partition (names/counts must sum to sceneCount). Regions are optional:
+    // 0/0 leaves the legacy rule (the open deck owns the existing song).
     bool setDecks(const std::vector<std::string>& names, const std::vector<int32_t>& counts,
                   int32_t current);
+    bool setDecks(const std::vector<std::string>& names, const std::vector<int32_t>& counts,
+                  const std::vector<double>& starts, const std::vector<double>& lengths, int32_t current);
     bool addSessionMidiClip(int32_t trackId, int32_t scene, double lengthBeats);
     double sessionSlotLength(int32_t trackId, int32_t scene) const; // loop length in beats, 0 if none (M5-5)
     bool setSessionSlotLength(int32_t trackId, int32_t scene, double lengthBeats); // change loop length (M5-5)
@@ -2288,6 +2296,9 @@ class Engine {
     void serviceSessionFollow(); // poll(): scene follow + fixed-length capture
     std::atomic<bool> sessionFollow_{true};
     std::atomic<int32_t> currentDeck_{0}; // UI-only: which deck the Session grid shows
+    // True once spans came from a project file (v37+). A legacy file lays them out after its
+    // clips are loaded, so the open deck's span can cover the whole saved song.
+    bool deckSpansExplicit_ = false;
     double sessionRecordLen_ = 0.0; // fixed session record length, beats (0 = off)
     int32_t sceneFollowScene_ = -1; // last launched scene (for scene follow)
     double sceneFollowStart_ = 0.0; // beat it started at (quantized)
@@ -2328,6 +2339,9 @@ class Engine {
     static void replaceSlotContent(SessionSlot& dst, SessionSlot src);
     double roundedTakeBeats(double beats) const;
     double audioClipBeats(const AudioClip& c) const;
+    // The last beat of any clip or section in `g` (0 for an empty song). Used to size the
+    // open deck's arrangement span when a legacy graph first gains deck arrangements.
+    double arrangementEndBeat(const Graph& g) const;
     void syncSessionAudioSlot(Track& t, int32_t clipIndex) const;
     // Mix one audio clip (warp cache / resampled source, envelopes, ADSR, edge fades) into
     // `dst` for the block at blockStart samples on the clip's timeline. Adds; never clears.

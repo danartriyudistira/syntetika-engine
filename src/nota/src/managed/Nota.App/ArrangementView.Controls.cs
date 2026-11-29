@@ -180,6 +180,7 @@ public sealed partial class ArrangementView
             // (16px a bar); zoomed in far enough that a single bar has room, every bar is named.
             double barLength = _o.TempoAxis ? _o.TempoBarLength : _o._beatsPerBar;
             int firstBar = (int)Math.Floor(_o.XToBeat(0) / barLength);
+            int originBar = (int)Math.Floor(_o.DeckArrangementStartBeats / barLength);
             double barPx = _o.BeatToX((firstBar + 1) * barLength) - _o.BeatToX(firstBar * barLength);
             int labelEvery = barPx >= 40 ? 1 : 4;
             for (int bar = firstBar; ; bar++)
@@ -193,7 +194,9 @@ public sealed partial class ArrangementView
                 if (PhraseLines.StartsPhrase(bar, _o._phraseBars)) ctx.DrawLine(PhrasePen, new Point(x, 0), new Point(x, h));
                 else ctx.DrawLine(BarPen, new Point(x, h - 7), new Point(x, h));
                 if (bar % labelEvery != 0) continue;
-                var ft = new NotaFormattedText((bar + 1).ToString(), CultureInfo.InvariantCulture,
+                int local = bar - originBar + 1;
+                if (local < 1) continue;   // the gap before this deck's span has no local bar
+                var ft = new NotaFormattedText(local.ToString(), CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight, NotaFonts.Measure, NotaType.Axis, RulerText);
                 ctx.DrawText(ft, new Point(x + 3, 3));
             }

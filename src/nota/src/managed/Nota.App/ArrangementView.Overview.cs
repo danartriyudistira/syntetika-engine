@@ -101,9 +101,13 @@ public sealed partial class ArrangementView
     {
         if (_overviewRange is null) return;
         int bpb = Math.Max(1, _beatsPerBar);
-        int first = (int)Math.Floor(_scrollBeats / bpb) + 1;
-        int last = Math.Max(first, (int)Math.Ceiling((_scrollBeats + ViewportBeats) / bpb));
-        int total = Math.Max(last, (int)Math.Ceiling(OverviewSpan / bpb));
+        // The read-out speaks the open deck's local bars; the Overview strip stays global.
+        double origin = DeckArrangementStartBeats;
+        double deckLen = DeckArrangementLengthBeats;
+        int first = Math.Max(1, (int)Math.Floor((_scrollBeats - origin) / bpb) + 1);
+        int last = Math.Max(first, (int)Math.Ceiling((_scrollBeats + ViewportBeats - origin) / bpb));
+        int total = deckLen > 0 ? Math.Max(1, (int)Math.Ceiling(deckLen / bpb))
+                                : Math.Max(last, (int)Math.Ceiling(OverviewSpan / bpb));
         _overviewRange.Text = Loc.F("arrangement.overview.bar", first, last, total);
     }
 

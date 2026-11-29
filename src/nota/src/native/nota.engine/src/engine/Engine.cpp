@@ -1233,6 +1233,13 @@ void Engine::releaseVanishedClipNotes(const Graph& before, const Graph& after) {
 void Engine::publishRaw(std::shared_ptr<Graph> g, bool restored) {
     if (g && !restored) deriveTempoMap(*g); // specs/099: the master Tempo lane is the tempo
     if (g) ensureLiveWarps(*g);             // configure/unique realtime warp voice per clip
+    if (g && graphNeedsArrangements(*g)) {
+        // Legacy graphs and new decks: size the missing arrangement spans. Bar-aligned so the
+        // local ruler can start every deck on bar 1.
+        const double bar = std::max(1.0, static_cast<double>(transport_.beatsPerBar()));
+        ensureGraphArrangements(*g, currentDeck_.load(std::memory_order_relaxed), 32.0 * bar, bar,
+                                arrangementEndBeat(*g));
+    }
     // Fade flags are derived, not stored. A track this graph shares with the one still
     // playing is the audio thread's — leave it. Any other one an edit just cloned is
     // settled in place. A restored track (undo, redo, take retry) was published before and
@@ -1819,6 +1826,7 @@ void Engine::reset() {
     publishRaw(std::move(empty));
     panLawSnap_.store(true, std::memory_order_release); // a new project takes its law at once
     currentDeck_.store(0, std::memory_order_relaxed);
+    deckSpansExplicit_ = false;
     nextTrackId_ = 1;
     clearUndoHistory();
 }

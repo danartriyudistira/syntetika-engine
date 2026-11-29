@@ -613,6 +613,10 @@ public sealed class DeckDto
     public string? Name { get; set; }
     /// <summary>Scene rows this deck owns; the counts add up to the document's SceneCount.</summary>
     public int SceneCount { get; set; } = 1;
+    /// <summary>v37: this deck's arrangement span on the one timeline (global beats). 0/0 in
+    /// older files = the legacy rule, the open deck owns the song already saved.</summary>
+    public double ArrangementStart { get; set; }
+    public double ArrangementLength { get; set; }
 }
 
 public sealed class SceneDto

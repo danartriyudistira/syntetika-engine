@@ -4,6 +4,7 @@
 #include "Graph.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace nota {
 
@@ -69,6 +70,75 @@ bool graphDeckRange(const Graph& g, int32_t scene, int32_t* start, int32_t* coun
     return true;
 }
 
+double graphDeckArrangementStart(const Graph& g, int32_t deck) {
+    if (deck < 0 || deck >= static_cast<int32_t>(g.decks.size())) return 0.0;
+    return std::max(0.0, g.decks[deck].arrangementStartBeat);
+}
+
+double graphDeckArrangementLength(const Graph& g, int32_t deck) {
+    if (deck < 0 || deck >= static_cast<int32_t>(g.decks.size())) return 0.0;
+    return std::max(0.0, g.decks[deck].arrangementLengthBeats);
+}
+
+double graphArrangementEnd(const Graph& g) {
+    double end = 0.0;
+    for (const auto& d : g.decks)
+        if (d.arrangementLengthBeats > 0)
+            end = std::max(end, std::max(0.0, d.arrangementStartBeat) + d.arrangementLengthBeats);
+    return end;
+}
+
+bool graphNeedsArrangements(const Graph& g) {
+    if (g.decks.empty()) return true;
+    for (const auto& d : g.decks)
+        if (d.arrangementLengthBeats <= 0.0) return true;
+    return false;
+}
+
+void ensureGraphArrangements(Graph& g, int32_t activeDeck, double defaultLengthBeats, double barBeats,
+                             double songEndBeats) {
+    ensureGraphDecks(g);
+    const double bar = barBeats > 0.0 ? barBeats : 4.0;
+    auto ceilBar = [&](double beats) {
+        const double b = std::max(0.0, beats);
+        return std::max(bar, std::ceil(b / bar) * bar);
+    };
+    const double defaultLen = ceilBar(defaultLengthBeats <= 0.0 ? 32.0 * bar : defaultLengthBeats);
+
+    bool any = false;
+    for (const auto& d : g.decks)
+        if (d.arrangementLengthBeats > 0.0) any = true;
+
+    const int32_t n = static_cast<int32_t>(g.decks.size());
+    if (!any) {
+        // A graph from before deck arrangements: the song that is already on the timeline
+        // belongs to the deck the user is in. The other decks start empty, after it.
+        const int32_t active = std::clamp(activeDeck, 0, std::max(0, n - 1));
+        double next = 0.0;
+        for (int32_t i = 0; i < n; ++i) {
+            if (i != active) continue;
+            g.decks[i].arrangementStartBeat = 0.0;
+            g.decks[i].arrangementLengthBeats = ceilBar(std::max(songEndBeats, defaultLen));
+            next = g.decks[i].arrangementLengthBeats;
+        }
+        for (int32_t i = 0; i < n; ++i) {
+            if (i == active) continue;
+            g.decks[i].arrangementStartBeat = next;
+            g.decks[i].arrangementLengthBeats = defaultLen;
+            next += defaultLen;
+        }
+        return;
+    }
+
+    double next = graphArrangementEnd(g);
+    for (auto& d : g.decks) {
+        if (d.arrangementLengthBeats > 0.0) continue;
+        d.arrangementStartBeat = ceilBar(next);
+        d.arrangementLengthBeats = defaultLen;
+        next = d.arrangementStartBeat + defaultLen;
+    }
+}
+
 void ensureGraphDecks(Graph& g) {
     const int32_t scenes = std::max(0, g.sceneCount);
     if (g.decks.empty()) {
@@ -81,6 +151,8 @@ void ensureGraphDecks(Graph& g) {
     int32_t sum = 0;
     for (auto& d : g.decks) {
         d.sceneCount = std::max(0, d.sceneCount);
+        d.arrangementStartBeat = std::max(0.0, d.arrangementStartBeat);
+        d.arrangementLengthBeats = std::max(0.0, d.arrangementLengthBeats);
         sum += d.sceneCount;
     }
     // A damaged or hand-edited file: keep the known decks and let the last one absorb the

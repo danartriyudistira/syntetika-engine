@@ -38,6 +38,7 @@ public sealed partial class ArrangementView : UserControl
     // --- coordinate model / shared state ---
     private double _pixelsPerBeat = 28;
     private double _scrollBeats;
+    private int _deckShown = -1;   // the deck whose clip set the lanes currently show
     private double _playheadBeats;
     private double _displayPlayheadBeats; // paint/follow only; edits keep using _playheadBeats
     private double _totalBeats = 64;
@@ -592,6 +593,10 @@ public sealed partial class ArrangementView : UserControl
 
     public double PixelsPerBeat => _pixelsPerBeat;
     public double ScrollBeats => _scrollBeats;
+    /// <summary>The open deck's local bar 1, in beats on the one timeline.</summary>
+    internal double DeckArrangementStartBeats => _engine is { } e ? e.DeckArrangementStart(e.CurrentDeck) : 0;
+    /// <summary>How many beats the open deck's arrangement owns (0 = none).</summary>
+    internal double DeckArrangementLengthBeats => _engine is { } e ? e.DeckArrangementLength(e.CurrentDeck) : 0;
     public double PlayheadBeats => _playheadBeats;
     public int BeatsPerBar { get => _beatsPerBar; set { _beatsPerBar = value; Redraw(); } }
 
@@ -1123,6 +1128,36 @@ public sealed partial class ArrangementView : UserControl
     private void Refresh(bool rebuildHeaders, bool movedOnly)
     {
         if (rebuildHeaders) RefreshStarting?.Invoke();
+        // One timeline, one span per deck: the lanes show only the open deck's clips, and a
+        // switch lands the viewport on its local bar 1.
+        double arrStart = 0, arrEnd = double.MaxValue;
+        bool hasRegion = false;
+        var otherSpans = new List<(double Start, double End)>();
+        if (_engine is { } deckEngine)
+        {
+            int deck = deckEngine.CurrentDeck;
+            double len = deckEngine.DeckArrangementLength(deck);
+            if (len > 0)
+            {
+                arrStart = deckEngine.DeckArrangementStart(deck);
+                arrEnd = arrStart + len;
+                hasRegion = true;
+            }
+            for (int d = 0; d < deckEngine.DeckCount; d++)
+            {
+                if (d == deck) continue;
+                double dl = deckEngine.DeckArrangementLength(d);
+                if (dl > 0)
+                    otherSpans.Add((deckEngine.DeckArrangementStart(d), deckEngine.DeckArrangementStart(d) + dl));
+            }
+            if (deck != _deckShown)
+            {
+                _deckShown = deck;
+                _scrollBeats = hasRegion ? arrStart : 0;
+                Select(-1, -1);
+                if (HasTimeSelection) ClearTimeSelection();
+            }
+        }
         // Peak reuse (⑤): on a live refresh (no header rebuild) the audio content of existing
         // clips can't change — recording appends a separate take drawn elsewhere, and the live
         // MIDI-drag path only touches a MIDI clip. So carry each audio clip's already-fetched
@@ -1197,6 +1232,12 @@ public sealed partial class ArrangementView : UserControl
                 for (int c = 0; c < ti.ClipCount; c++)
                 {
                     if (!eng.TryGetClipInfo(ti.Id, c, out var ci)) continue;
+                    // Hide the clips another deck owns, but keep a stray clip (outside every
+                    // span) visible: it is still real data, not silently lost.
+                    bool ownDeck = !hasRegion
+                                   || (ci.StartBeat < arrEnd - 1e-6 && ci.StartBeat + ci.LengthBeats > arrStart + 1e-6);
+                    if (!ownDeck && otherSpans.Any(s => ci.StartBeat >= s.Start - 1e-6 && ci.StartBeat < s.End - 1e-6))
+                        continue;
                     var cvm = new ClipVM
                     {
                         ClipIndex = c,
@@ -1305,6 +1346,9 @@ public sealed partial class ArrangementView : UserControl
         foreach (var t in _tracks)
             foreach (var c in t.Clips)
                 end = Math.Max(end, c.StartBeat + c.LengthBeats);
+        // The open deck's span may be empty or extend past its last clip: the scroll range
+        // still has to reach its local bar 1 and its end.
+        end = Math.Max(end, DeckArrangementStartBeats + DeckArrangementLengthBeats);
         _totalBeats = Math.Max(64, Math.Ceiling(end / _beatsPerBar) * _beatsPerBar + 16);
     }
 
@@ -1426,6 +1470,9 @@ public sealed partial class ArrangementView : UserControl
         if (_engine is null) return;
         double bar = Math.Max(1, _beatsPerBar);
         double start = Math.Max(0, Math.Floor(beat / bar) * bar);
+        double regionStart = DeckArrangementStartBeats, regionLen = DeckArrangementLengthBeats;
+        if (regionLen > 0)
+            start = Math.Clamp(start, regionStart, Math.Max(regionStart, regionStart + regionLen - bar));
         int idx = _engine.AddMidiClip(trackId, start, bar);
         Refresh();
         if (idx >= 0) { SelTrackId = trackId; SelClipIndex = idx; UpdateHeaderSelection(); Redraw(); }
@@ -1516,6 +1563,8 @@ public sealed partial class ArrangementView : UserControl
     public bool PasteClipboardAt(int trackId, double atBeat)
     {
         if (_engine is null || trackId <= 0) return false;
+        double regionStart = DeckArrangementStartBeats, regionLen = DeckArrangementLengthBeats;
+        if (regionLen > 0) atBeat = Math.Clamp(atBeat, regionStart, regionStart + regionLen);
         if (ClipTransfer.FromSession) return PasteSessionSlot(atBeat, trackId);
         if (_engine.PasteClipBlock(atBeat, trackId) <= 0) return false;
         Refresh();
@@ -1531,6 +1580,8 @@ public sealed partial class ArrangementView : UserControl
     {
         if (_engine is null) return false;
         double at = Math.Max(0.0, _playheadBeats);
+        double regionStart = DeckArrangementStartBeats, regionLen = DeckArrangementLengthBeats;
+        if (regionLen > 0) at = Math.Clamp(at, regionStart, regionStart + regionLen);
         int dest = PasteTargetTrackId();
         if (ClipTransfer.FromSession) return PasteSessionSlot(at, dest);
         if (_engine.ClipboardBlockCount() == 0) return false;
