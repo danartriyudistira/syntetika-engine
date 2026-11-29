@@ -19,6 +19,8 @@ diffs are in `patches/`.
   Toggle-mode clips (a normal launch would stop them). It works before Session is opened, and
   folding a group no longer moves a track's openVJ layer. A take that is still being recorded
   keeps its own clock: Resync skips it (sound and picture) instead of punching a hole in it.
+  When the Session view is hidden, Resync no longer repaints its whole grid; the openVJ layer
+  map is reused instead of allocated per launch.
 
 ## Deck arrangements and clarity (1.0.3)
 

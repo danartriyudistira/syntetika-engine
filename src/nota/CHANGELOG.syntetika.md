@@ -20,7 +20,9 @@ window shows.
   and restarts its picture too, even for Toggle-mode clips (a normal launch would stop them).
   It works before the Session view has ever been opened, and folding a group no longer moves
   a track's openVJ layer. A take that is still being recorded keeps its own clock: Resync
-  skips it (sound and picture) instead of punching a hole in the take.
+  skips it (sound and picture) instead of punching a hole in the take. When the Session view
+  is hidden, Resync no longer repaints its whole grid; the openVJ layer map is reused instead
+  of allocated per launch.
 - **One arrangement per deck**: each deck owns its own clips, always starting at bar 1, while
   tracks/instruments/mixer stay shared. **Only the open deck's arrangement plays**; switching
   parks the outgoing arrangement and brings the target one in, so two decks never sound

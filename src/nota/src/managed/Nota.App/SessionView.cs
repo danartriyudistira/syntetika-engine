@@ -794,7 +794,9 @@ public sealed partial class SessionView : UserControl
                 if (scene >= start && scene < end)
                     SendSlotVisual(bridge, trackId, scene, immediate: true, restart: true);
         }
-        UpdateStates();
+        // The grid clocks already tick while it shows; when Resync comes from the transport
+        // bar in another view there is nothing to repaint, so skip the full grid tick.
+        if (IsVisible) UpdateStates();
         Say(Loc.Plural("session.resync.done", n));
         return true;
     }
