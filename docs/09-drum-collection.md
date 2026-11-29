@@ -20,13 +20,13 @@ tidak ada audio yang ikut di installer.
 
 | # | Kit | Keluarga | Karakter | Untuk | Status |
 |---|---|---|---|---|---|
-| 1 | Monolith | Rock-Hard IDM | Kick terdrive, snare retak, metal | Drop/peak, riff berat | belum |
-| 2 | Iron Lung | Rock-Hard IDM | Boom analog panjang, tom dalam, room | Breakdown, bagian rock | belum |
-| 3 | Concrete | Rock-Hard IDM | Kering, tight, tanpa room | Groove cepat, teknis | belum |
-| 4 | Furnace | Rock-Hard IDM | Saturasi maksimal, snare berisik | Klimaks, noise | belum |
-| 5 | Rivet | Rock-Hard IDM | Mekanis, metal pendek | Pattern 16th, drive | belum |
-| 6 | Hammer | Rock-Hard IDM | Backbeat rock, tom rendah, china | Bagian rock | belum |
-| 7 | Blackout | Rock-Hard IDM | Sub gelap, tape, metal sparse | Intro/tension | belum |
+| 1 | Monolith | Rock-Hard IDM | Kick terdrive, snare retak, metal | Drop/peak, riff berat | revisi 1 |
+| 2 | Iron Lung | Rock-Hard IDM | Boom analog panjang, tom dalam, room | Breakdown, bagian rock | revisi 1 |
+| 3 | Concrete | Rock-Hard IDM | Kering, tight, tanpa room | Groove cepat, teknis | revisi 1 |
+| 4 | Furnace | Rock-Hard IDM | Saturasi maksimal, snare berisik | Klimaks, noise | revisi 1 |
+| 5 | Rivet | Rock-Hard IDM | Mekanis, metal pendek | Pattern 16th, drive | revisi 1 |
+| 6 | Hammer | Rock-Hard IDM | Backbeat rock, tom rendah, china | Bagian rock | revisi 1 |
+| 7 | Blackout | Rock-Hard IDM | Sub gelap, tape, metal sparse | Intro/tension | revisi 1 |
 | 8 | Opacity | Glitch / IDM | Klik tight, zap, kering | Signature glitch | belum |
 | 9 | Vector | Glitch / IDM | Blip staccato, high-pass | Pattern cepat | belum |
 | 10 | Strobe | Glitch / IDM | Noise burst, gated | Aksen/transisi | belum |
@@ -40,6 +40,15 @@ tidak ada audio yang ikut di installer.
 | 18 | Linen | Soft Acoustic | Felt, airy, sangat lembut | Understatement | belum |
 | 19 | Paper | Soft Acoustic | Tekstur kertas, woodblock | Ghost note | belum |
 | 20 | Plush | Soft Acoustic | Hangat, roomy, ekor panjang | Outro, pad rhythm | belum |
+
+## Pass referensi (29 Nov)
+
+Tujuh kit rock-hard disetel ulang memakai **Limbo Slice — Monolith** sebagai referensi:
+stem drum dipisah dengan htdemucs, one-shot kick/snare diekstrak dan diukur (f0, T30,
+spectral centroid, band low/mid/high). Monolith v2: kick lebih tight dan click-forward,
+snare mid-forward, hat noise lebih gelap, anvil lebih pendek. Enam kit lain dibedakan lewat
+model kick/snare/hat, tuning, decay, drive, room dan tape — bukan sekadar angka kecil.
+Status "revisi 1" menunggu audisi telinga.
 
 ## Catatan teknis
 

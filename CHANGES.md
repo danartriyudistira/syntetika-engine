@@ -12,6 +12,11 @@ diffs are in `patches/`.
   the twenty). The 25 factory kits and 20 genre presets are unchanged.
 - The browser files the collection under Drum Rack and Nota Rhythm. Each kit keeps six pad
   names of its own, so a rack stays identifiable (no two kits share more than ten pads).
+- Sound design pass on the seven rock-hard kits against **Limbo Slice "Monolith"** (htdemucs
+  drum stem + one-shot extraction): Monolith now has a tight, click-forward kick (T30 ≈ 85 ms,
+  more mid presence), a mid-forward snare, darker noise hats and a shorter metal anvil; the
+  other six kits use different kick/snare/hat models, tuning, decay and kit drive/room/tape
+  instead of small parameter deltas.
 - Tests: 45 kits / 20 in the collection, 16 pads, GM notes, unique pad names, choke groups,
   pad overlap ≤ 12, every pad renders on level, all 45 kits audition as Drum Rack and Rhythm,
   and every base kit is recognised by `Identify()`.

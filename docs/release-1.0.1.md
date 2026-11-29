@@ -65,6 +65,9 @@ DMG macOS 1.0.1 dan installer Windows 1.0.1 di-rebuild dari `main` yang sama dan
 - Kit adalah **resep**, bukan audio: WAV di-render di mesin saat pertama dipakai (~35 MB untuk
   20 kit). Kit factory lama (25) dan genre preset (20) tidak berubah — total 45 kit.
 - Seluruh 720 pad kit diuji render di macOS: finite dan sesuai level.
+- **Pass referensi Limbo Slice "Monolith"**: tujuh kit rock-hard disetel ulang dari stem drum
+  (htdemucs) — Monolith v2 kick lebih tight/click-forward, snare mid-forward, hat lebih gelap;
+  enam kit lain dibedakan lewat model, tuning, decay, drive/room/tape.
 
 ## macOS
 
@@ -120,5 +123,5 @@ Persyaratan: Windows 10/11 x64. Tanpa .NET/VC++/FFmpeg terpasang pun jalan.
 
 ```
 4cf0e01dc3be94642d868bfa16033bc082a50858bbd6945df90a44df8122ab65  Syntetika-Engine-Setup-1.0.1-x64.exe
-aa84a0b7338b00ea7ba15cb6cfbaa2f41ff43b1ee3356479244df93d3349e8f7  Syntetika-Engine-1.0.1-arm64.dmg
+f69c053f0f3df7d7accec6ff191ad55d2937e9793f8acb64a59c132e296875c1  Syntetika-Engine-1.0.1-arm64.dmg
 ```
