@@ -735,7 +735,9 @@ public sealed partial class SessionView : UserControl
     /// on the next launch quantum, so their beats line up again.</summary>
     public bool ResyncSelection()
     {
-        // Resync is a clip action, never a scene launch: require a slot or group selection.
+        // Resync re-triggers the selected clips as clips — it never launches the scene row.
+        if (_sel.Kind == SelKind.Scene)
+            return ResyncSlots(SlotsForScene(_sel.Scene), _sel);
         if (_sel.Kind != SelKind.Slot)
         {
             Say(Loc.T("session.resync.select_clip"));
@@ -760,6 +762,15 @@ public sealed partial class SessionView : UserControl
     /// <summary>Resync one column (a track or the group's tracks) at a scene — the context
     /// menu's action; it never touches the current scene selection.</summary>
     private bool ResyncSlot(Column c, int scene) => ResyncSlots(SlotsForColumn(c, scene), _sel);
+
+    /// <summary>The scene menu's Resync: every filled clip in that row, each from its start.</summary>
+    private bool ResyncScene(int scene) => ResyncSlots(SlotsForScene(scene), _sel);
+
+    /// <summary>The filled slots in one scene row — a scene selection resyncs these as clips,
+    /// not as a scene launch (no empty track stops, no selection move).</summary>
+    private (int trackId, int scene)[] SlotsForScene(int scene)
+        => NavCols.SelectMany(c => c.Kind == ColKind.Group ? c.Children : new List<int> { c.TrackId })
+                  .Distinct().Where(t => SlotFilled(t, scene)).Select(t => (t, scene)).ToArray();
 
     private (int trackId, int scene)[] SlotsForColumn(Column c, int scene)
     {

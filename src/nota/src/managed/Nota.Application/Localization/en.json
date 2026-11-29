@@ -4570,7 +4570,7 @@
     "session.toolbar.more_session_controls": "More session controls",
     "session.toolbar.quant": "Quant",
     "session.resync.done": { "one": "Resynced {0} clip", "other": "Resynced {0} clips" },
-    "session.resync.nothing": "Select a filled clip or group first.",
+    "session.resync.nothing": "Select a filled clip, group or scene first.",
     "session.resync.select_clip": "Resync works on a clip or group, not a scene.",
     "session.toolbar.resync": "Resync",
     "session.toolbar.resync_selected": "Re-trigger the selected clips together on the next launch quantum",
