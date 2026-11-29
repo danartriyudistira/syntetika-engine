@@ -1232,10 +1232,12 @@ public sealed partial class ArrangementView : UserControl
                 for (int c = 0; c < ti.ClipCount; c++)
                 {
                     if (!eng.TryGetClipInfo(ti.Id, c, out var ci)) continue;
-                    // Hide the clips another deck owns, but keep a stray clip (outside every
-                    // span) visible: it is still real data, not silently lost.
+                    // A clip belongs to the deck its START falls in — not to every deck its
+                    // tail overlaps. A long take that starts on deck 1 must not surface on
+                    // deck 2 just because it runs past deck 2's first bar. Stray clips (start
+                    // outside every span) stay visible, so real data is never hidden silently.
                     bool ownDeck = !hasRegion
-                                   || (ci.StartBeat < arrEnd - 1e-6 && ci.StartBeat + ci.LengthBeats > arrStart + 1e-6);
+                                   || (ci.StartBeat >= arrStart - 1e-6 && ci.StartBeat < arrEnd - 1e-6);
                     if (!ownDeck && otherSpans.Any(s => ci.StartBeat >= s.Start - 1e-6 && ci.StartBeat < s.End - 1e-6))
                         continue;
                     var cvm = new ClipVM
