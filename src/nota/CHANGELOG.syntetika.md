@@ -16,7 +16,10 @@ window shows.
   scene right-click menus. Like Resolume's Resync, it is a **hard restart of what is playing**:
   every playing Session clip jumps to position 0 together, without waiting for the next launch
   quantum, so their loop clocks line up again. The selection is untouched; stopped tracks and
-  empty slots are skipped and no unrelated track stops.
+  empty slots are skipped and no unrelated track stops. Resync keeps each clip's launch gain
+  and restarts its picture too, even for Toggle-mode clips (a normal launch would stop them).
+  It works before the Session view has ever been opened, and folding a group no longer moves
+  a track's openVJ layer.
 - **One arrangement per deck**: each deck owns its own clips, always starting at bar 1, while
   tracks/instruments/mixer stay shared. **Only the open deck's arrangement plays**; switching
   parks the outgoing arrangement and brings the target one in, so two decks never sound

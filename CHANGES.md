@@ -15,7 +15,9 @@ diffs are in `patches/`.
   is a Resolume-style hard restart of what is playing: every playing Session clip jumps to
   position 0 together, without waiting for the next quantum, so their loop clocks align.
   The selection is untouched; stopped tracks and empty slots are skipped and no unrelated
-  track stops.
+  track stops. Resync keeps each clip's launch gain and restarts its picture too, even for
+  Toggle-mode clips (a normal launch would stop them). It works before Session is opened, and
+  folding a group no longer moves a track's openVJ layer.
 
 ## Deck arrangements and clarity (1.0.3)
 

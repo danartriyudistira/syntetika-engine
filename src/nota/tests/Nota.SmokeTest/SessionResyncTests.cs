@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Egor Khindikaynen (Nota). See LICENSES/ for license terms.
 //
-// Session Resync: re-trigger the selected filled slots together at the launch quantum, so
-// their loop clocks line up again. Also runnable alone:
+// Session Resync: restart the playing (or selected) filled slots from 0 together, so their
+// loop clocks line up again. Also runnable alone:
 // `dotnet run --project tests/Nota.SmokeTest -- --session-resync`.
 
 using Nota.Application;
@@ -59,6 +59,11 @@ internal static class SessionResyncTests
         yield return (queued2 == 1 && e.SessionPlayingSlot(empty) == -1 && e.SessionPlayingSlot(a) == 0,
             "an empty slot is skipped and no other track stops");
 
+        // A filled slot that is not playing is not a resync target either.
+        int idle = e.AddInstrumentTrack();
+        e.AddSessionMidiClip(idle, 0, 8.0);
+        e.SetSessionNotes(idle, 0, new[] { new NotaNote(64, 0.0, 1.0, 0.8f) });
+
         // The toolbar's Resync acts on what is playing, without a selection: offset the two
         // clips again, then restart every sounding slot together from 0.
         e.SetLaunchQuant(0);
@@ -74,7 +79,7 @@ internal static class SessionResyncTests
         yield return (restarted == 2, $"playing resync restarts both sounding clips ({restarted})");
         yield return (Math.Abs(na - nb) < 0.08,
             $"playing resync lines both loop clocks up ({na:0.###} / {nb:0.###})");
-        yield return (e.SessionPlayingSlot(empty) == -1,
-            "playing resync leaves a stopped, empty track alone");
+        yield return (e.SessionPlayingSlot(empty) == -1 && e.SessionPlayingSlot(idle) == -1,
+            "playing resync leaves stopped tracks alone (empty and filled)");
     }
 }

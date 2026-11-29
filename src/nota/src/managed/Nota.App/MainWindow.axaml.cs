@@ -1095,7 +1095,6 @@ public partial class MainWindow : Window
     {
         if (_session is null) return;
         _session.ResyncPlaying();
-        _session.UpdateStates();
     }
 
     // One beat of tap tempo, from the TAP cell or the palette. The tempo follows from the

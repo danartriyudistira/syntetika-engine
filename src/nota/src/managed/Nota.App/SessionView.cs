@@ -75,6 +75,10 @@ public sealed partial class SessionView : UserControl
     }
 
     private readonly List<Column> _cols = new();
+    // Playable tracks in engine order (audio + instrument): the same order VisualBridge uses
+    // for openVJ layers. Kept independent of group folds, so closing a group never moves a
+    // track's layer (and the transport Resync can map a layer before Session is first opened).
+    private readonly List<int> _layerTracks = new();
     private readonly List<SceneCell> _sceneCells = new();
     private int _sceneCount;
     // Global row range of the open deck; the grid keeps a cell per global row and hides the rest.
@@ -274,6 +278,7 @@ public sealed partial class SessionView : UserControl
         _cellsRow.Children.Clear();
         _footerRow.Children.Clear();
         _cols.Clear();
+        _layerTracks.Clear();
         _sceneCells.Clear();
         _sceneCount = _engine.SceneCount;
         int deck = Math.Clamp(_engine.CurrentDeck, 0, Math.Max(0, _engine.DeckCount - 1));
@@ -311,6 +316,8 @@ public sealed partial class SessionView : UserControl
         int n = _engine.TrackCount;
         var infos = new List<NotaTrackInfo>();
         for (int i = 0; i < n; i++) if (_engine.TryGetTrackInfo(i, out var ti)) infos.Add(ti);
+        foreach (var ti in infos)
+            if (ti.Type is 0 or 1) _layerTracks.Add(ti.Id);
         var byId = infos.ToDictionary(t => t.Id);
 
         bool Hidden(NotaTrackInfo t)
@@ -518,19 +525,31 @@ public sealed partial class SessionView : UserControl
     /// <summary>Whether a Session slot holds a clip (audio, MIDI or a take).</summary>
     internal bool SlotFilled(int trackId, int scene) => _engine.SessionSlotState(trackId, scene) != 0;
 
-    /// <summary>The first track column that can carry a visual, or 0.</summary>
-    internal int FirstPlayableTrackId() => _cols.FirstOrDefault(c => c.Kind == ColKind.Track)?.TrackId ?? 0;
+    /// <summary>The first playable track in engine order (the top openVJ layer's track), or 0.</summary>
+    internal int FirstPlayableTrackId() => LayerTracks().FirstOrDefault();
 
     /// <summary>The openVJ layer for a track (Syntetika Engine tab / launch mapping).</summary>
     internal int VisualLayerFor(int trackId) => VisualLayer(trackId);
 
+    /// <summary>Playable tracks in engine order. Before the grid is first built (the transport
+    /// Resync works from any view) this reads the engine instead of the columns.</summary>
+    private List<int> LayerTracks()
+    {
+        if (_layerTracks.Count > 0) return _layerTracks;
+        var tracks = new List<int>();
+        for (int i = 0; i < _engine.TrackCount; i++)
+            if (_engine.TryGetTrackInfo(i, out var ti) && ti.Type is 0 or 1) tracks.Add(ti.Id);
+        return tracks;
+    }
+
     private int VisualLayer(int trackId)
     {
         // openVJ layer 0 is the bottom of the mix; NotA's first track is the top row, so the
-        // order is reversed. Group columns are not layers (their children are).
-        var cols = _cols.Where(c => c.Kind == ColKind.Track).ToList();
-        int i = cols.FindIndex(c => c.TrackId == trackId);
-        return i < 0 ? 0 : Math.Max(0, cols.Count - 1 - i);
+        // order is reversed. Groups/returns are not layers, and a folded group keeps its
+        // children's layers (the same engine order VisualBridge publishes).
+        var tracks = LayerTracks();
+        int i = tracks.IndexOf(trackId);
+        return i < 0 ? 0 : Math.Max(0, tracks.Count - 1 - i);
     }
 
     /// <summary>Syntetika Engine: mirror a clip launch in the visual engine.</summary>
@@ -541,12 +560,14 @@ public sealed partial class SessionView : UserControl
         else SendSlotVisual(bridge, c.TrackId, scene, immediate);
     }
 
-    private void SendSlotVisual(VisualBridge bridge, int trackId, int scene, bool immediate = false)
+    private void SendSlotVisual(VisualBridge bridge, int trackId, int scene, bool immediate = false,
+                                bool restart = false)
     {
         int layer = VisualLayer(trackId);
         // Toggle on a playing slot stops it: the audio stop uses the global quantum, and so
-        // must the visual. Launches use the clip's own Quantize when it overrides the global.
-        bool toggleStop = _engine.TryGetSessionClipProps(trackId, scene, out var p)
+        // must the visual. A resync is a restart, not a toggle click, so it never stops.
+        bool toggleStop = !restart
+                          && _engine.TryGetSessionClipProps(trackId, scene, out var p)
                           && p.LaunchMode == (int)SessionLaunchMode.Toggle
                           && _engine.SessionSlotState(trackId, scene) == 3;
         if (toggleStop) bridge.StopLayer(layer, immediate ? _engine.PositionBeats : bridge.NextQuantumBeat());
@@ -563,9 +584,9 @@ public sealed partial class SessionView : UserControl
 
     private int TrackForVisualLayer(int layer)
     {
-        var cols = _cols.Where(c => c.Kind == ColKind.Track).ToList();
-        int index = cols.Count - 1 - layer;
-        return index >= 0 && index < cols.Count ? cols[index].TrackId : 0;
+        var tracks = LayerTracks();
+        int index = tracks.Count - 1 - layer;
+        return index >= 0 && index < tracks.Count ? tracks[index] : 0;
     }
 
     /// <summary>The track an openVJ layer belongs to (0 when the layer has no track column).</summary>
@@ -745,12 +766,21 @@ public sealed partial class SessionView : UserControl
             if (scene >= 0) playing.Add((ti.Id, scene));
         }
         if (playing.Count == 0) { Say(Loc.T("session.resync.nothing")); return false; }
-        foreach (var (trackId, scene) in playing)
-            if (scene >= _deckStart && scene < _deckEnd && ColumnFor(trackId) is { } c)
-                LaunchSlotVisual(c, scene, immediate: true);
         int n = _engine.ResyncPlayingSlots();
-        UpdateStates();
         if (n <= 0) { Say(Loc.T("session.resync.nothing")); return false; }
+        // Restart the pictures on the same clip: a Toggle-mode clip is playing, so the normal
+        // launch path would stop it; resync forces a launch. openVJ shows one deck at a time,
+        // so a clip from another deck keeps playing but has no column here to relaunch.
+        if (VisualBridge.Current is { } bridge)
+        {
+            int deck = Math.Clamp(_engine.CurrentDeck, 0, Math.Max(0, _engine.DeckCount - 1));
+            int start = _engine.DeckSceneStart(deck);
+            int end = start + _engine.DeckSceneCount(deck);
+            foreach (var (trackId, scene) in playing)
+                if (scene >= start && scene < end)
+                    SendSlotVisual(bridge, trackId, scene, immediate: true, restart: true);
+        }
+        UpdateStates();
         Say(Loc.Plural("session.resync.done", n));
         return true;
     }
