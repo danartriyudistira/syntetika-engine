@@ -57,6 +57,15 @@ DMG macOS 1.0.1 dan installer Windows 1.0.1 di-rebuild dari `main` yang sama dan
   Batasan: CC/automation curve dan articulation change belum ikut berulang; audio clip dan
   Session slot tidak berubah.
 
+## Koleksi drum Syntetika
+
+- **20 kit Drum Rack kurasi** di folder **Syntetika** pada browser (Instr → Drum Rack → Syntetika).
+- Tiga karakter: **Rock-Hard IDM**, **Glitch/IDM**, dan **Soft Acoustic**; 16 pad per kit
+  mengikuti GM 36–51, tiga hat berbagi choke group.
+- Kit adalah **resep**, bukan audio: WAV di-render di mesin saat pertama dipakai (~35 MB untuk
+  20 kit). Kit factory lama (25) dan genre preset (20) tidak berubah — total 45 kit.
+- Seluruh 720 pad kit diuji render di macOS: finite dan sesuai level.
+
 ## macOS
 
 `Syntetika-Engine-1.0.1-arm64.dmg` — macOS 12+, Apple Silicon.
@@ -111,5 +120,5 @@ Persyaratan: Windows 10/11 x64. Tanpa .NET/VC++/FFmpeg terpasang pun jalan.
 
 ```
 4cf0e01dc3be94642d868bfa16033bc082a50858bbd6945df90a44df8122ab65  Syntetika-Engine-Setup-1.0.1-x64.exe
-a65fba505a36c26f554b6fabafe13a4fc7ad8f4ac8e4de5d90e83e1e586304b1  Syntetika-Engine-1.0.1-arm64.dmg
+aa84a0b7338b00ea7ba15cb6cfbaa2f41ff43b1ee3356479244df93d3349e8f7  Syntetika-Engine-1.0.1-arm64.dmg
 ```

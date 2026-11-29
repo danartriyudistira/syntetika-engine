@@ -11,7 +11,7 @@ hanya ikut ter-build diam-diam.
 | Rilis macOS terakhir | **1.0.1** (stable, Apple Silicon) |
 | Rilis Windows terakhir | **1.0.1** (stable) |
 | Sumber di `main` | sudah memuat perubahan 0.1.8–1.0.1 (engine + managed dipakai bersama) |
-| Binary macOS | **1.0.1** — MIDI out, I/O baru, timing + offset, hot-plug, export loop, visual on-demand, clip zoom + per-clip loop (editable length) |
+| Binary macOS | **1.0.1** — MIDI out, I/O baru, timing + offset, hot-plug, export loop, visual on-demand, clip zoom + per-clip loop (editable length), 20 Syntetika drum kits |
 
 Artinya: item P0 di bawah sudah ikut di build **1.0.1** dan diverifikasi dengan destination
 CoreMIDI virtual (mesin build tidak punya synth/IAC fisik). Daftar ini tetap disimpan sebagai
