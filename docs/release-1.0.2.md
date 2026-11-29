@@ -1,8 +1,8 @@
-# Syntetika Engine 1.0.2 — pre-release · layer & composition panels (macOS arm64)
+# Syntetika Engine 1.0.2 — pre-release · layer, composition & section-to-Session (macOS arm64)
 
-Rilis ini ditandai **Pre-release** di GitHub. Panel **Layer** dan **Composition** serta ikon
-baru tersedia untuk uji coba macOS arm64; **1.0.1 tetap rilis stabil terbaru**. Installer
-Windows x64 menyusul setelah build di PC Windows.
+Rilis ini ditandai **Pre-release** di GitHub. Panel **Layer** dan **Composition**, ikon baru,
+serta **Copy section to Session** tersedia untuk uji coba macOS arm64; **1.0.1 tetap rilis
+stabil terbaru**. Installer Windows x64 menyusul setelah build di PC Windows.
 
 ## Yang baru
 
@@ -14,6 +14,10 @@ Windows x64 menyusul setelah build di PC Windows.
   diurutkan, di-bypass, diatur mix dan parameternya.
 - **Composition panel** — pilih **Master**; tab OpenVJ menampilkan **Visual master**,
   **Crossfader**, **Curve** dan rantai efek composition.
+- **Copy section to Session** — klik kanan section di lane Sections, pilih **Copy section to
+  Session**, lalu scene tujuan atau **New scene**. Semua clip dalam rentang section masuk ke
+  satu scene, dipotong di batas section dan loop tepat sepanjang section. Beberapa clip MIDI
+  di satu track digabung; clip audio mempertahankan offset-nya. Satu langkah undo.
 - Klik slot biasa tetap membuka panel **Clip**.
 - Edit Layer/Composition masuk ke undo/redo dan tersimpan di `visuals/composition.json`.
 
@@ -42,7 +46,7 @@ Hanya Apple Silicon; belum ada build Intel.
 ## Checksums
 
 ```
-5bd02a6cf4156793d43fd24779513c7de15adbcc6e2cf9c03ba217c63f14c3c4  Syntetika-Engine-1.0.2-arm64.dmg
+b2ba322b7065c73937253dbf5a3ad4fb8ef7daebf5da6f7a1a1a559c17667736  Syntetika-Engine-1.0.2-arm64.dmg
 ```
 
 Windows x64 masih memakai installer 1.0.1 sampai build Windows berikutnya.

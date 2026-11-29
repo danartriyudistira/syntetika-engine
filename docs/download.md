@@ -12,7 +12,7 @@ The latest installers are on GitHub. **Syntetika Engine 1.0.1 is the latest stab
 | Windows | `Syntetika-Engine-Setup-1.0.1-x64.exe` (110 MB) — Windows 10/11 x64 |
 
 macOS 1.0.1 SHA-256: `f5806ada9525cc0ad268b87da285cc6c2c7ba98f050523cc52410dbc1dd4dc64`
-macOS 1.0.2 pre-release SHA-256: `5bd02a6cf4156793d43fd24779513c7de15adbcc6e2cf9c03ba217c63f14c3c4`
+macOS 1.0.2 pre-release SHA-256: `b2ba322b7065c73937253dbf5a3ad4fb8ef7daebf5da6f7a1a1a559c17667736`
 
 Windows SHA-256: `4cf0e01dc3be94642d868bfa16033bc082a50858bbd6945df90a44df8122ab65`
 
