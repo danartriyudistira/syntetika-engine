@@ -6,11 +6,11 @@ The latest installers are on GitHub. **Syntetika Engine 1.0.1 is the latest rele
 
 | | |
 |---|---|
-| Latest macOS | **1.0.1** (`Syntetika-Engine-1.0.1-arm64.dmg`, 112 MB — macOS 12+, Apple Silicon) |
+| Latest macOS | **1.0.1** (`Syntetika-Engine-1.0.1-arm64.dmg`, 113 MB — macOS 12+, Apple Silicon) |
 | Latest Windows | **1.0.1** |
 | Windows | `Syntetika-Engine-Setup-1.0.1-x64.exe` (110 MB) — Windows 10/11 x64 |
 
-macOS SHA-256: `2293235c11e97407f0e2b6d6d322ab05999c6ec1ba198f3f36fbb49be4b9f2ae`
+macOS SHA-256: `f5806ada9525cc0ad268b87da285cc6c2c7ba98f050523cc52410dbc1dd4dc64`
 
 Windows SHA-256: `4cf0e01dc3be94642d868bfa16033bc082a50858bbd6945df90a44df8122ab65`
 
