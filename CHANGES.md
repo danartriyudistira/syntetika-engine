@@ -13,7 +13,8 @@ diffs are in `patches/`.
 
 - A **Resync** button in the Session toolbar (and the slot/scene context menus) re-triggers the
   selected clip, group or scene together at the next launch quantum, so their loop clocks
-  align. Empty slots are skipped; no unrelated track stops.
+  align. Empty slots are skipped; no unrelated track stops. A clip from another deck keeps
+  its selection (the open deck follows the clip, not scene 1).
 
 ## Deck arrangements and clarity (1.0.3)
 

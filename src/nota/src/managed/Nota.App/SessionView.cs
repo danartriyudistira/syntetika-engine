@@ -735,11 +735,26 @@ public sealed partial class SessionView : UserControl
     /// on the next launch quantum, so their beats line up again.</summary>
     public bool ResyncSelection()
     {
+        // A selection made from openVJ can point at a scene in another deck. Align the open
+        // deck first; otherwise the next refresh would clamp the selection back to scene 1.
+        int scene = _sel.Scene;
+        if (scene < _deckStart || scene >= _deckEnd)
+        {
+            int deck = -1;
+            for (int d = 0; d < _engine.DeckCount; d++)
+                if (scene >= _engine.DeckSceneStart(d) && scene < _engine.DeckSceneStart(d) + _engine.DeckSceneCount(d))
+                { deck = d; break; }
+            if (deck >= 0) SwitchDeck(deck);
+        }
+        var keep = _sel;
         var slots = SelectedSlots();
         if (slots.Length == 0) { Say(Loc.T("session.resync.nothing")); return false; }
-        foreach (var (trackId, scene) in slots)
-            if (ColumnFor(trackId) is { } c) LaunchSlotVisual(c, scene);
+        // Keep the selected clip selected: resync is a playback action, not a selection move.
+        foreach (var (trackId, slotScene) in slots)
+            if (ColumnFor(trackId) is { } c) LaunchSlotVisual(c, slotScene);
         int n = _engine.ResyncSessionSlots(slots);
+        if (!_sel.Equals(keep) && keep.Scene >= _deckStart && keep.Scene < _deckEnd)
+            Select(keep);
         UpdateStates();
         if (n <= 0) { Say(Loc.T("session.resync.nothing")); return false; }
         Say(Loc.Plural("session.resync.done", n));
