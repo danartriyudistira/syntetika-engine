@@ -12,18 +12,17 @@ window shows.
   above the Overview. Each deck has its own arrangement and sections; tempo is shared.
 - **Deck tab menu in the Arrangement**: right-click a deck to rename, duplicate or delete it
   without going back to the Session.
-- **One arrangement span per deck**: switching decks shows that deck's clips from its local
-  bar 1 on the one timeline, and the transport keeps rolling. **Only the open deck's
-  arrangement plays** — the outgoing deck's clips (and a long clip's tail) go silent at the
-  switch. A long audio clip still plays its full length while its deck is active. A new deck gets an empty
-  32-bar span; **Duplicate** copies the deck's clips into its copy's span; **Delete** removes
-  that span's clips. **Sections belong to the open deck**, so a new deck starts with an empty
-  section lane. Sections from an older file stay with the first deck, so a new deck starts
-  clean. Project format v38 saves every span and section owner.
+- **One arrangement per deck**: each deck owns its own clips, always starting at bar 1, while
+  tracks/instruments/mixer stay shared. **Only the open deck's arrangement plays**; switching
+  parks the outgoing arrangement and brings the target one in, so two decks never sound
+  together and a long audio clip keeps its full length. **Duplicate** copies the deck's clips;
+  **Delete** removes them. **Sections belong to the open deck**, so a new deck starts with an
+  empty section lane. Sections from an older file stay with the first deck. Project format
+  v39 saves each deck's arrangement (parked in the shared clip arrays).
 
 ### Changed
 
-- **A new deck starts with eight empty scenes, an empty 32-bar arrangement and no sections**,
+- **A new deck starts with eight empty scenes, an empty arrangement and no sections**,
   instead of one lonely row.
 - **No empty Sections lane**: the lane is drawn only when the open deck has sections. Add the
   first one from the ruler or the empty area's right-click menu.

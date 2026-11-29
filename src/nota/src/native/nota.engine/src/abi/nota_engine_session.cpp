@@ -273,6 +273,9 @@ double nota_session_deck_arrangement_start(const NotaEngine* e, int32_t deck) {
 double nota_session_deck_arrangement_length(const NotaEngine* e, int32_t deck) {
     return e ? CENG(e)->deckArrangementLength(deck) : 0.0;
 }
+double nota_session_deck_arrangement_offset(const NotaEngine* e, int32_t deck) {
+    return e ? CENG(e)->deckArrangementOffset(deck) : 0.0;
+}
 int32_t nota_session_deck_name(const NotaEngine* e, int32_t deck, char* out, int32_t cap) {
     std::string v;
     if (!e || !CENG(e)->deckName(deck, v)) {
@@ -320,6 +323,26 @@ NotaResult nota_session_set_decks(NotaEngine* e, const char* names_joined, const
         c.push_back(counts[i]);
     }
     return ENG(e)->setDecks(n, c, current) ? NOTA_OK : NOTA_ERR_INVALID_ARG;
+}
+NotaResult nota_session_set_deck_offsets(NotaEngine* e, const char* names_joined, const int32_t* counts,
+                                         const double* offsets, int32_t count, int32_t current) {
+    if (!e || !counts || count <= 0) return NOTA_ERR_INVALID_ARG;
+    std::vector<std::string> n;
+    std::vector<int32_t> c;
+    std::vector<double> o;
+    n.reserve(static_cast<size_t>(count));
+    c.reserve(static_cast<size_t>(count));
+    if (offsets) o.reserve(static_cast<size_t>(count));
+    std::string joined = names_joined ? names_joined : "";
+    size_t at = 0;
+    for (int32_t i = 0; i < count; ++i) {
+        const size_t end = joined.find('\n', at);
+        n.emplace_back(joined.substr(at, end == std::string::npos ? std::string::npos : end - at));
+        at = end == std::string::npos ? joined.size() : end + 1;
+        c.push_back(counts[i]);
+        if (offsets) o.push_back(offsets[i]);
+    }
+    return ENG(e)->setDeckOffsets(n, c, o, current) ? NOTA_OK : NOTA_ERR_INVALID_ARG;
 }
 NotaResult nota_session_set_decks_v2(NotaEngine* e, const char* names_joined, const int32_t* counts,
                                      const double* starts, const double* lengths, int32_t count, int32_t current) {

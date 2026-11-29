@@ -46,8 +46,9 @@ public sealed class ProjectService
     /// v34 (specs/099) makes tempo the master track's Tempo automation lane.
     /// v35 (specs/103) adds FollowBypass on Session slots.
     /// v36 (Syntetika) adds Session decks; v37 adds each deck's arrangement span; v38 gives
-    /// each section a deck.
-    public const int CurrentFormatVersion = 38;
+    /// each section a deck; v39 gives each deck its own arrangement (parked in the shared
+    /// clip arrays).
+    public const int CurrentFormatVersion = 39;
 
     /// <summary>Manifest file name inside the bundle folder.</summary>
     public const string ManifestName = "project.json";
@@ -1509,6 +1510,7 @@ public sealed class ProjectService
                 SceneCount = engine.DeckSceneCount(d),
                 ArrangementStart = engine.DeckArrangementStart(d),
                 ArrangementLength = engine.DeckArrangementLength(d),
+                ArrangementOffset = engine.DeckArrangementOffset(d),
             });
         for (int s = 0; s < engine.SceneCount; s++)
         {
@@ -1551,6 +1553,7 @@ public sealed class ProjectService
         var counts = new List<int>();
         var starts = new List<double>();
         var lengths = new List<double>();
+        var offsets = new List<double>();
         foreach (var deck in dto.Decks)
         {
             if (deck.SceneCount < 1) continue;
@@ -1558,6 +1561,7 @@ public sealed class ProjectService
             counts.Add(deck.SceneCount);
             starts.Add(deck.ArrangementStart);
             lengths.Add(deck.ArrangementLength);
+            offsets.Add(deck.ArrangementOffset);
         }
         bool valid = names.Count > 0 && counts.Sum() == engine.SceneCount;
         if (!valid)
@@ -1566,8 +1570,11 @@ public sealed class ProjectService
             counts = new List<int> { engine.SceneCount };
             starts.Clear();
             lengths.Clear();
+            offsets.Clear();
         }
-        if (starts.Count > 0 && lengths.Exists(l => l > 0))
+        if (offsets.Exists(o => o > 0))
+            engine.SetDeckOffsets(names.ToArray(), counts.ToArray(), offsets.ToArray(), valid ? dto.CurrentDeck : 0);
+        else if (starts.Count > 0 && lengths.Exists(l => l > 0))
             engine.SetDecks(names.ToArray(), counts.ToArray(), starts.ToArray(), lengths.ToArray(),
                 valid ? dto.CurrentDeck : 0);
         else

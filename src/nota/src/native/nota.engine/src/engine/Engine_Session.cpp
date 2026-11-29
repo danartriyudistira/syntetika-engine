@@ -1423,19 +1423,33 @@ bool Engine::switchDeck(int32_t deck) {
     // The grid doesn't change under a take (like removeDeck): switching during a take would
     // move what the take is writing into. Refuse; the UI says why.
     if (recording_.load(std::memory_order_relaxed)) return false;
-    currentDeck_.store(deck, std::memory_order_relaxed);
-    // The outgoing deck's arrangement voices must not hold into the new song. The notes are
-    // filtered by deck from the next block on; release what they already started.
+    const int32_t cur = currentDeck_.load(std::memory_order_relaxed);
+    if (deck == cur) return true;
+    auto g = std::make_shared<Graph>();
+    inheritGraphLevel(*g, *authoring_);
+    ensureDeckOffsets(*g);
+    const double curOff = graphDeckArrangementOffset(*g, cur);
+    const double tgtOff = graphDeckArrangementOffset(*g, deck);
+    g->tracks.reserve(authoring_->tracks.size());
+    for (auto& t : authoring_->tracks) {
+        auto nt = cloneTrack(*t);
+        shiftArrangementBucket(*nt, 0.0, curOff);      // park the open deck
+        shiftArrangementBucket(*nt, tgtOff, 0.0);      // bring the target to bar 1
+        g->tracks.push_back(nt);
+    }
+    g->currentDeck = deck;
     for (auto& t : authoring_->tracks)
         if (t->instrument) t->instrument->allNotesOff();
-    // Transport keeps rolling; the playhead lands on the new deck's local bar 1.
-    const double start = graphDeckArrangementStart(*authoring_, deck);
-    if (graphDeckArrangementLength(*authoring_, deck) > 0.0) seekBeats(start);
+    publishRaw(std::move(g));
+    // Transport keeps rolling; the new deck always starts at beat 0.
+    seekBeats(0.0);
     return true;
 }
 
 void Engine::setCurrentDeck(int32_t deck) {
-    currentDeck_.store(std::clamp(deck, 0, graphDeckCount(*authoring_) - 1), std::memory_order_relaxed);
+    const int32_t next = std::clamp(deck, 0, graphDeckCount(*authoring_) - 1);
+    currentDeck_.store(next, std::memory_order_relaxed);
+    if (authoring_) authoring_->currentDeck = next; // keep the next snapshot consistent
 }
 
 void Engine::clampCurrentDeck() {
@@ -1453,42 +1467,147 @@ int32_t Engine::deckSceneStart(int32_t deck) const { return graphDeckSceneStart(
 
 int32_t Engine::deckSceneCount(int32_t deck) const { return graphDeckSceneCount(*authoring_, deck); }
 
+void Engine::shiftArrangementBucket(Track& t, double from, double to) {
+    const double delta = to - from;
+    if (std::abs(delta) < 1e-9) return;
+    const double lo = from, hi = from + kDeckParkedStride;
+    auto inBucket = [&](double beat) { return beat >= lo - 1e-6 && beat < hi - 1e-6; };
+    for (auto& c : t.clips) if (inBucket(c.startBeat)) c.startBeat += delta;
+    for (auto& c : t.midiClips) if (inBucket(c.startBeat)) c.startBeat += delta;
+    for (auto& k : t.takes) {
+        const double start = k.beatAtFrame(k.sourceOffsetFrames);
+        if (inBucket(start)) k.originBeat += delta;
+    }
+    for (auto& lane : t.automation)
+        for (auto& p : lane.points)
+            if (inBucket(p.beat)) p.beat += delta;
+    std::sort(t.clips.begin(), t.clips.end(), [](const AudioClip& a, const AudioClip& b) { return a.startBeat < b.startBeat; });
+    std::sort(t.midiClips.begin(), t.midiClips.end(), [](const MidiClip& a, const MidiClip& b) { return a.startBeat < b.startBeat; });
+}
+
+void Engine::clearArrangementBucket(Track& t, double at) {
+    const double lo = at, hi = at + kDeckParkedStride;
+    auto inBucket = [&](double beat) { return beat >= lo - 1e-6 && beat < hi - 1e-6; };
+    t.clips.erase(std::remove_if(t.clips.begin(), t.clips.end(),
+                      [&](const AudioClip& c) { return inBucket(c.startBeat); }),
+        t.clips.end());
+    t.midiClips.erase(std::remove_if(t.midiClips.begin(), t.midiClips.end(),
+                          [&](const MidiClip& c) { return inBucket(c.startBeat); }),
+        t.midiClips.end());
+    t.takes.erase(std::remove_if(t.takes.begin(), t.takes.end(),
+                      [&](const AudioTake& k) { return inBucket(k.beatAtFrame(k.sourceOffsetFrames)); }),
+        t.takes.end());
+    for (auto& lane : t.automation)
+        lane.points.erase(std::remove_if(lane.points.begin(), lane.points.end(),
+                              [&](const AutomationPoint& p) { return inBucket(p.beat); }),
+            lane.points.end());
+}
+
+void Engine::copyArrangementBucket(const Track& src, Track& dst, double from, double to) {
+    const double delta = to - from;
+    const double lo = from, hi = from + kDeckParkedStride;
+    auto inBucket = [&](double beat) { return beat >= lo - 1e-6 && beat < hi - 1e-6; };
+    const double spb = transport_.samplesPerBeat(), devSR = transport_.sampleRate();
+    for (auto c : src.midiClips) {
+        if (!inBucket(c.startBeat)) continue;
+        c.startBeat += delta;
+        dst.midiClips.push_back(std::move(c));
+    }
+    for (auto c : src.clips) {
+        if (!inBucket(c.startBeat)) continue;
+        c.startBeat += delta;
+        if (warpNeedsBuild(c)) configureClipWarp(c, spb, devSR);
+        dst.clips.push_back(std::move(c));
+    }
+    std::sort(dst.midiClips.begin(), dst.midiClips.end(), [](const MidiClip& a, const MidiClip& b) { return a.startBeat < b.startBeat; });
+    std::sort(dst.clips.begin(), dst.clips.end(), [](const AudioClip& a, const AudioClip& b) { return a.startBeat < b.startBeat; });
+}
+
+void Engine::materializeDeckInGraph(Graph& g, int32_t target) {
+    ensureDeckOffsets(g);
+    const int32_t cur = std::clamp(g.currentDeck, 0, static_cast<int32_t>(g.decks.size()) - 1);
+    target = std::clamp(target, 0, static_cast<int32_t>(g.decks.size()) - 1);
+    if (target == cur) { g.currentDeck = target; return; }
+    const double curOff = g.decks[cur].arrangementOffset;
+    const double tgtOff = g.decks[target].arrangementOffset;
+    for (auto& t : g.tracks) {
+        shiftArrangementBucket(*t, 0.0, curOff);
+        shiftArrangementBucket(*t, tgtOff, 0.0);
+    }
+    g.currentDeck = target;
+}
+
 void Engine::relayoutLegacyDeckArrangements() {
     if (deckSpansExplicit_ || !authoring_) return;
     auto g = std::make_shared<Graph>(*authoring_);
-    ensureGraphDecks(*g);
-    const double bar = std::max(1.0, static_cast<double>(transport_.beatsPerBar()));
-    const double defaultLen = 32.0 * bar;
-    const double cover = std::ceil(std::max(arrangementEndBeat(*g), defaultLen) / bar) * bar;
+    ensureDeckOffsets(*g);
     const int32_t n = static_cast<int32_t>(g->decks.size());
-    const int32_t active = std::clamp(currentDeck_.load(std::memory_order_relaxed), 0, std::max(0, n - 1));
-    double next = cover;
-    for (int32_t i = 0; i < n; ++i) {
-        if (i == active) {
-            g->decks[i].arrangementStartBeat = 0.0;
-            g->decks[i].arrangementLengthBeats = cover;
-        } else {
-            g->decks[i].arrangementStartBeat = next;
-            g->decks[i].arrangementLengthBeats = defaultLen;
-            next += defaultLen;
-        }
+    const int32_t active = std::clamp(g->currentDeck, 0, std::max(0, n - 1));
+    struct OldRegion {
+        double start = 0.0;
+        double end = 0.0;
+        double newBase = 0.0;
+    };
+    std::vector<OldRegion> regions(g->decks.size());
+    bool any = false;
+    for (int32_t d = 0; d < n; ++d) {
+        const double start = std::max(0.0, g->decks[d].arrangementStartBeat);
+        const double len = std::max(0.0, g->decks[d].arrangementLengthBeats);
+        regions[d] = {start, start + len, d == active ? 0.0 : g->decks[d].arrangementOffset};
+        if (len > 0.0) any = true;
     }
+    auto findRegion = [&](double beat) -> const OldRegion* {
+        for (const auto& r : regions)
+            if (r.end > r.start && beat >= r.start - 1e-6 && beat < r.end - 1e-6) return &r;
+        return nullptr;
+    };
+    if (any) {
+        for (auto& t : g->tracks) {
+            auto remap = [&](double& start) {
+                if (const OldRegion* r = findRegion(start)) start = r->newBase + (start - r->start);
+            };
+            for (auto& c : t->clips) remap(c.startBeat);
+            for (auto& c : t->midiClips) remap(c.startBeat);
+            for (auto& k : t->takes) {
+                const double s0 = k.beatAtFrame(k.sourceOffsetFrames);
+                if (const OldRegion* r = findRegion(s0)) k.originBeat += r->newBase - r->start;
+            }
+            for (auto& lane : t->automation)
+                for (auto& p : lane.points) remap(p.beat);
+            std::sort(t->clips.begin(), t->clips.end(),
+                      [](const AudioClip& a, const AudioClip& b) { return a.startBeat < b.startBeat; });
+            std::sort(t->midiClips.begin(), t->midiClips.end(),
+                      [](const MidiClip& a, const MidiClip& b) { return a.startBeat < b.startBeat; });
+        }
+        for (auto& sec : g->sections) {
+            if (sec.deck < 0 || sec.deck >= n) continue;
+            const auto& r = regions[sec.deck];
+            if (r.end > r.start) sec.startBeat = std::max(0.0, sec.startBeat + r.newBase - r.start);
+        }
+        std::stable_sort(g->sections.begin(), g->sections.end(),
+                         [](const Section& a, const Section& b) { return a.startBeat < b.startBeat; });
+    }
+    for (auto& d : g->decks) {
+        d.arrangementStartBeat = 0.0;
+        d.arrangementLengthBeats = 0.0;
+    }
+    g->currentDeck = active;
     deckSpansExplicit_ = true;
     publishRaw(std::move(g));
 }
 
 double Engine::deckArrangementStart(int32_t deck) const {
-    if (authoring_->decks.empty()) return deck == 0 ? 0.0 : 0.0;
-    return graphDeckArrangementStart(*authoring_, deck);
+    (void)deck;
+    return 0.0; // every deck's arrangement starts at bar 1
 }
 
 double Engine::deckArrangementLength(int32_t deck) const {
-    if (authoring_->decks.empty()) {
-        // A fresh graph has not been published with its decks yet: report the default span the
-        // first publish is about to lay out.
-        return deck == 0 ? 32.0 * std::max(1.0, static_cast<double>(transport_.beatsPerBar())) : 0.0;
-    }
-    return graphDeckArrangementLength(*authoring_, deck);
+    (void)deck;
+    return 0.0; // no fixed span: a deck's arrangement is as long as its clips
+}
+
+double Engine::deckArrangementOffset(int32_t deck) const {
+    return graphDeckArrangementOffset(*authoring_, deck);
 }
 
 bool Engine::deckName(int32_t deck, std::string& out) const {
@@ -1517,10 +1636,11 @@ int32_t Engine::addDeck(int32_t scenes) {
     g->scenes.resize(total + rows); // the new rows start empty (default SceneInfo)
     decks.push_back(DeckInfo{defaultDeckName(index), rows});
     g->decks = std::move(decks);
+    ensureDeckOffsets(*g);
+    // The old open deck's clips move to their parking offset; the new deck starts empty at 0.
+    materializeDeckInGraph(*g, index);
     publish(std::move(g));
-    currentDeck_.store(index, std::memory_order_relaxed);
-    if (graphDeckArrangementLength(*authoring_, index) > 0.0)
-        seekBeats(graphDeckArrangementStart(*authoring_, index));
+    seekBeats(0.0);
     return index;
 }
 
@@ -1543,6 +1663,9 @@ int32_t Engine::duplicateDeck(int32_t deck) {
     DeckInfo copy = decks[deck];
     if (copy.name.empty()) copy.name = defaultDeckName(deck);
     copy.name += " copy";
+    copy.arrangementOffset = 0.0; // a fresh parking offset, never the source's
+    copy.arrangementStartBeat = 0.0;
+    copy.arrangementLengthBeats = 0.0;
     g->decks = decks;
     g->decks.insert(g->decks.begin() + deck + 1, std::move(copy));
     g->tracks.reserve(authoring_->tracks.size());
@@ -1554,45 +1677,30 @@ int32_t Engine::duplicateDeck(int32_t deck) {
         slots.insert(slots.begin() + at, rowCopy.begin(), rowCopy.end());
         g->tracks.push_back(nt);
     }
-    // The copy also gets its own arrangement space after every existing span, with the
-    // source deck's clips shifted into it. Takes and automation lanes stay with the source
-    // for now; clips and notes are what a song is made of.
-    const double bar = std::max(1.0, static_cast<double>(transport_.beatsPerBar()));
-    const double defaultLen = 32.0 * bar;
-    const double from = std::max(0.0, decks[deck].arrangementStartBeat);
-    const double len = decks[deck].arrangementLengthBeats > 0.0 ? decks[deck].arrangementLengthBeats : defaultLen;
-    const double newStart = std::ceil(std::max(0.0, graphArrangementEnd(*authoring_)) / bar) * bar;
-    const double delta = newStart - from;
-    const double fromEnd = from + len;
-    const double spb = transport_.samplesPerBeat(), devSR = transport_.sampleRate();
-    constexpr double eps = 1e-6;
-    auto inSource = [&](double beat) { return beat >= from - eps && beat < fromEnd - eps; };
-    g->decks[deck + 1].arrangementStartBeat = newStart;
-    g->decks[deck + 1].arrangementLengthBeats = len;
-    for (size_t i = 0; i < authoring_->tracks.size() && i < g->tracks.size(); ++i) {
-        const Track& src = *authoring_->tracks[i];
-        Track& dst = *g->tracks[i];
-        for (auto c : src.midiClips) {
-            if (!inSource(c.startBeat)) continue;
-            c.startBeat += delta;
-            dst.midiClips.push_back(std::move(c));
+    // The copy gets its own parking offset and a copy of the source deck's clips there,
+    // then becomes the open deck. Takes and automation lanes stay with the source for now.
+    for (auto& sec : g->sections)
+        if (sec.deck > deck) ++sec.deck;
+    std::vector<Section> copiedSections;
+    for (const auto& sec : authoring_->sections)
+        if (sec.deck == deck) {
+            Section c = sec;
+            c.deck = deck + 1;
+            copiedSections.push_back(std::move(c));
         }
-        for (auto c : src.clips) {
-            if (!inSource(c.startBeat)) continue;
-            c.startBeat += delta;
-            if (warpNeedsBuild(c)) configureClipWarp(c, spb, devSR);
-            dst.clips.push_back(std::move(c));
-        }
-        std::sort(dst.midiClips.begin(), dst.midiClips.end(),
-                  [](const MidiClip& a, const MidiClip& b) { return a.startBeat < b.startBeat; });
-        std::sort(dst.clips.begin(), dst.clips.end(),
-                  [](const AudioClip& a, const AudioClip& b) { return a.startBeat < b.startBeat; });
-    }
+    g->sections.insert(g->sections.end(), copiedSections.begin(), copiedSections.end());
+    std::stable_sort(g->sections.begin(), g->sections.end(),
+                     [](const Section& a, const Section& b) { return a.startBeat < b.startBeat; });
+    ensureDeckOffsets(*g);
+    const double srcBase = deck == currentDeck_.load(std::memory_order_relaxed)
+        ? 0.0 : g->decks[deck].arrangementOffset;
+    const double newOff = g->decks[deck + 1].arrangementOffset;
+    for (size_t i = 0; i < authoring_->tracks.size() && i < g->tracks.size(); ++i)
+        copyArrangementBucket(*authoring_->tracks[i], *g->tracks[i], srcBase, newOff);
+    materializeDeckInGraph(*g, deck + 1);
     publish(std::move(g));
     remapPlayers([at, n](int32_t x) { return x >= at ? x + n : x; });
-    currentDeck_.store(deck + 1, std::memory_order_relaxed);
-    if (graphDeckArrangementLength(*authoring_, deck + 1) > 0.0)
-        seekBeats(graphDeckArrangementStart(*authoring_, deck + 1));
+    seekBeats(0.0);
     return deck + 1;
 }
 
@@ -1618,6 +1726,12 @@ bool Engine::removeDeck(int32_t deck) {
     }
     if (sceneFollowScene_ >= start && sceneFollowScene_ < end) sceneFollowScene_ = -1;
 
+    const int32_t curBefore = currentDeck_.load(std::memory_order_relaxed);
+    const bool removedCurrent = curBefore == deck;
+    const int32_t newCur = curBefore == deck ? std::max(0, deck - 1)
+                          : curBefore > deck ? curBefore - 1 : curBefore;
+    const double removedBase = removedCurrent ? 0.0 : std::max(0.0, decks[deck].arrangementOffset);
+
     auto g = std::make_shared<Graph>();
     inheritGraphLevel(*g, *authoring_);
     g->sceneCount = total - n;
@@ -1625,32 +1739,25 @@ bool Engine::removeDeck(int32_t deck) {
     g->scenes.erase(g->scenes.begin() + start, g->scenes.begin() + end);
     g->decks = decks;
     g->decks.erase(g->decks.begin() + deck);
-    const double arrStart = std::max(0.0, decks[deck].arrangementStartBeat);
-    const double arrLen = decks[deck].arrangementLengthBeats;
+    // Sections of the removed deck go; the later decks' ownership shifts down with them.
+    g->sections.erase(std::remove_if(g->sections.begin(), g->sections.end(),
+                          [&](const Section& sec) { return sec.deck == deck; }),
+        g->sections.end());
+    for (auto& sec : g->sections)
+        if (sec.deck > deck) --sec.deck;
     g->tracks.reserve(authoring_->tracks.size());
     for (auto& t : authoring_->tracks) {
         auto nt = cloneTrack(*t);
         auto& slots = nt->sessionSlots;
         if (static_cast<int32_t>(slots.size()) < total) slots.resize(total);
         slots.erase(slots.begin() + start, slots.begin() + end);
-        // The deck's song goes with its rows. The clip lists are sorted by start; erase keeps
-        // the order of the rest. Takes stay (they are shared sample passes, not played alone).
-        const bool hasRegion = arrLen > 0.0;
-        const double arrEnd = arrStart + arrLen;
-        auto inRegion = [&](double beat) {
-            return hasRegion && beat >= arrStart - 1e-6 && beat < arrEnd - 1e-6;
-        };
-        nt->midiClips.erase(std::remove_if(nt->midiClips.begin(), nt->midiClips.end(),
-                               [&](const MidiClip& c) { return inRegion(c.startBeat); }),
-            nt->midiClips.end());
-        nt->clips.erase(std::remove_if(nt->clips.begin(), nt->clips.end(),
-                           [&](const AudioClip& c) { return inRegion(c.startBeat); }),
-            nt->clips.end());
-        for (auto& lane : nt->automation)
-            lane.points.erase(std::remove_if(lane.points.begin(), lane.points.end(),
-                                  [&](const AutomationPoint& p) { return inRegion(p.beat); }),
-                lane.points.end());
+        clearArrangementBucket(*nt, removedBase);
         g->tracks.push_back(nt);
+    }
+    g->currentDeck = std::clamp(newCur, 0, static_cast<int32_t>(g->decks.size()) - 1);
+    if (removedCurrent) {
+        const double nowOff = g->decks[g->currentDeck].arrangementOffset;
+        for (auto& t : g->tracks) shiftArrangementBucket(*t, nowOff, 0.0);
     }
     publish(std::move(g));
     remapPlayers([start, end, n](int32_t x) {
@@ -1658,16 +1765,7 @@ bool Engine::removeDeck(int32_t deck) {
         if (x >= start && x < end) return -1;
         return x >= end ? x - n : x;
     });
-    int32_t cur = currentDeck_.load(std::memory_order_relaxed);
-    const bool removedCurrent = cur == deck;
-    if (cur == deck) cur = std::max(0, deck - 1);
-    else if (cur > deck) --cur;
-    currentDeck_.store(std::clamp(cur, 0, deckCount() - 1), std::memory_order_relaxed);
-    if (removedCurrent) {
-        const int32_t now = currentDeck_.load(std::memory_order_relaxed);
-        if (graphDeckArrangementLength(*authoring_, now) > 0.0)
-            seekBeats(graphDeckArrangementStart(*authoring_, now));
-    }
+    if (removedCurrent) seekBeats(0.0);
     return true;
 }
 
@@ -1704,12 +1802,36 @@ bool Engine::setDecks(const std::vector<std::string>& names, const std::vector<i
         if (!lengths.empty()) d.arrangementLengthBeats = std::max(0.0, lengths[i]);
         g->decks.push_back(std::move(d));
     }
-    // The open deck decides which deck owns a legacy song when the file has no regions.
-    // Set it against the graph being published, not the outgoing one (whose deck count may differ).
-    deckSpansExplicit_ = !starts.empty() && !lengths.empty()
-                         && std::any_of(lengths.begin(), lengths.end(), [](double l) { return l > 0.0; });
-    currentDeck_.store(std::clamp(current, 0, static_cast<int32_t>(g->decks.size()) - 1),
-        std::memory_order_relaxed);
+    // v38 file: regions, not offsets. The post-load migration turns them into deck
+    // arrangements (the open deck at 0, the others parked).
+    deckSpansExplicit_ = false;
+    g->currentDeck = std::clamp(current, 0, static_cast<int32_t>(g->decks.size()) - 1);
+    publish(std::move(g));
+    return true;
+}
+
+bool Engine::setDeckOffsets(const std::vector<std::string>& names, const std::vector<int32_t>& counts,
+                            const std::vector<double>& offsets, int32_t current) {
+    if (names.empty() || names.size() != counts.size()) return false;
+    if (!offsets.empty() && offsets.size() != names.size()) return false;
+    int32_t sum = 0;
+    for (int32_t c : counts) {
+        if (c < 1) return false;
+        sum += c;
+    }
+    if (sum != authoring_->sceneCount) return false;
+    auto g = std::make_shared<Graph>(*authoring_);
+    g->decks.clear();
+    for (size_t i = 0; i < names.size(); ++i) {
+        DeckInfo d;
+        d.name = names[i].empty() ? defaultDeckName(static_cast<int32_t>(i)) : names[i];
+        d.sceneCount = counts[i];
+        if (!offsets.empty()) d.arrangementOffset = std::max(0.0, offsets[i]);
+        g->decks.push_back(std::move(d));
+    }
+    ensureDeckOffsets(*g);
+    deckSpansExplicit_ = true;
+    g->currentDeck = std::clamp(current, 0, static_cast<int32_t>(g->decks.size()) - 1);
     publish(std::move(g));
     return true;
 }

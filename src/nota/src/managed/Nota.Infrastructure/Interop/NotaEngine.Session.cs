@@ -226,6 +226,8 @@ public sealed partial class NotaEngine
     { ThrowIfDisposed(); return NativeMethods.SessionDeckArrangementStart(_handle, deck); }
     public double DeckArrangementLength(int deck)
     { ThrowIfDisposed(); return NativeMethods.SessionDeckArrangementLength(_handle, deck); }
+    public double DeckArrangementOffset(int deck)
+    { ThrowIfDisposed(); return NativeMethods.SessionDeckArrangementOffset(_handle, deck); }
     public string GetDeckName(int deck)
     { ThrowIfDisposed(); return ReadNativeString((b, c) => NativeMethods.SessionDeckName(_handle, deck, b, c)); }
 
@@ -275,6 +277,19 @@ public sealed partial class NotaEngine
         else
             NativeMethods.SessionSetDecksV2(_handle, string.Join("\n", names), counts, starts, lengths,
                 counts.Length, current);
+    }
+
+    /// <summary>Load (v39): the partition plus each deck's parking offset. Empty offsets assign
+    /// fresh ones.</summary>
+    public void SetDeckOffsets(string[] names, int[] counts, double[] offsets, int current)
+    {
+        ThrowIfDisposed();
+        if (names.Length != counts.Length || names.Length == 0) return;
+        if (offsets.Length == counts.Length)
+            NativeMethods.SessionSetDeckOffsets(_handle, string.Join("\n", names), counts, offsets,
+                counts.Length, current);
+        else
+            NativeMethods.SessionSetDecks(_handle, string.Join("\n", names), counts, counts.Length, current);
     }
 
     public int InsertScene(int at) { ThrowIfDisposed(); return NativeMethods.SessionInsertScene(_handle, at); }

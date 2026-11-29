@@ -1233,13 +1233,7 @@ void Engine::releaseVanishedClipNotes(const Graph& before, const Graph& after) {
 void Engine::publishRaw(std::shared_ptr<Graph> g, bool restored) {
     if (g && !restored) deriveTempoMap(*g); // specs/099: the master Tempo lane is the tempo
     if (g) ensureLiveWarps(*g);             // configure/unique realtime warp voice per clip
-    if (g && graphNeedsArrangements(*g)) {
-        // Legacy graphs and new decks: size the missing arrangement spans. Bar-aligned so the
-        // local ruler can start every deck on bar 1.
-        const double bar = std::max(1.0, static_cast<double>(transport_.beatsPerBar()));
-        ensureGraphArrangements(*g, currentDeck_.load(std::memory_order_relaxed), 32.0 * bar, bar,
-                                arrangementEndBeat(*g));
-    }
+    if (g) ensureDeckOffsets(*g); // every deck needs a unique parking offset
     // Fade flags are derived, not stored. A track this graph shares with the one still
     // playing is the audio thread's — leave it. Any other one an edit just cloned is
     // settled in place. A restored track (undo, redo, take retry) was published before and
@@ -1303,6 +1297,12 @@ void Engine::publishRaw(std::shared_ptr<Graph> g, bool restored) {
         }
     }
     if (g && authoring_ && transport_.uiIsPlaying()) releaseVanishedClipNotes(*authoring_, *g);
+    if (g) {
+        const int32_t decks = graphDeckCount(*g);
+        if (g->currentDeck < 0) g->currentDeck = currentDeck_.load(std::memory_order_relaxed);
+        g->currentDeck = std::clamp(g->currentDeck, 0, std::max(0, decks - 1));
+        currentDeck_.store(g->currentDeck, std::memory_order_relaxed);
+    }
     authoring_ = g;
     if (g) ensureRenderScratch(g->tracks.size());
     // Fresh track objects only: the audio thread never sees them change. Before any CC target
@@ -1822,6 +1822,7 @@ void Engine::reset() {
     // Publish an empty graph (no undo checkpoint — a load is a fresh baseline)
     // and reset the id counter and history. A fresh master effect chain comes with it.
     auto empty = std::make_shared<Graph>();
+    empty->currentDeck = 0;
     empty->masterTrack = std::make_shared<Track>(kMasterTrackId, TrackType::Audio);
     publishRaw(std::move(empty));
     panLawSnap_.store(true, std::memory_order_release); // a new project takes its law at once

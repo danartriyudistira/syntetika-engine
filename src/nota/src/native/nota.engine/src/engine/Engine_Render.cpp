@@ -3017,14 +3017,9 @@ void Engine::publishTrackTapRings(int32_t frames) {
 }
 
 ActiveDeckSpan Engine::activeDeckSpan(const Graph& g) const {
-    ActiveDeckSpan d;
-    const int32_t idx = currentDeck_.load(std::memory_order_relaxed);
-    const double len = graphDeckArrangementLength(g, idx);
-    if (len > 0.0) {
-        d.start = graphDeckArrangementStart(g, idx);
-        d.end = d.start + len;
-    }
-    return d;
+    (void)g;
+    // The open deck's clips live at 0; every other deck is parked at >= kDeckParkedStride.
+    return ActiveDeckSpan{0.0, kDeckParkedStride};
 }
 
 // Per-leaf DSP for Pass 1 : render the track's dry stereo (pre-fader,

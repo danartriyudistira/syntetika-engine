@@ -620,6 +620,7 @@ class Engine {
     int32_t deckSceneCount(int32_t deck) const;
     double deckArrangementStart(int32_t deck) const;
     double deckArrangementLength(int32_t deck) const;
+    double deckArrangementOffset(int32_t deck) const;
     bool deckName(int32_t deck, std::string& out) const;
     bool renameDeck(int32_t deck, const std::string& name); // one undo step
     int32_t addDeck(int32_t scenes = 1);                    // append an empty deck with `scenes` empty rows, one undo step
@@ -635,6 +636,8 @@ class Engine {
                   int32_t current);
     bool setDecks(const std::vector<std::string>& names, const std::vector<int32_t>& counts,
                   const std::vector<double>& starts, const std::vector<double>& lengths, int32_t current);
+    bool setDeckOffsets(const std::vector<std::string>& names, const std::vector<int32_t>& counts,
+                        const std::vector<double>& offsets, int32_t current);
     bool addSessionMidiClip(int32_t trackId, int32_t scene, double lengthBeats);
     double sessionSlotLength(int32_t trackId, int32_t scene) const; // loop length in beats, 0 if none (M5-5)
     bool setSessionSlotLength(int32_t trackId, int32_t scene, double lengthBeats); // change loop length (M5-5)
@@ -1729,6 +1732,13 @@ class Engine {
     int applyMidiEffects(
         Track& t, MidiEv* evs, int n, MidiEv* scratch, int32_t frames, double beatStart, double spb, bool playing);
     void applyMidiCcRouting(Track& t);
+    // Deck arrangement buckets: clips live at 0 for the open deck and at their deck offset
+    // while parked. A switch moves the two buckets; no clip data is copied.
+    void shiftArrangementBucket(Track& t, double from, double to);
+    void clearArrangementBucket(Track& t, double at);
+    void copyArrangementBucket(const Track& src, Track& dst, double from, double to);
+    // Park g.currentDeck's clips at its offset and bring `target`'s clips to beat 0.
+    void materializeDeckInGraph(Graph& g, int32_t target);
     void renderSessionAudioSlotRaw(Track& t, float* dst, int32_t frames, double spb); // M5-4
     void renderAudioClipsRaw(
         const std::vector<AudioClip>& clips, float* dst, int32_t frames, double blockStart, double spb,

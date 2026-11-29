@@ -620,6 +620,8 @@ public sealed class DeckDto
     /// older files = the legacy rule, the open deck owns the song already saved.</summary>
     public double ArrangementStart { get; set; }
     public double ArrangementLength { get; set; }
+    /// <summary>v39: the deck's parking offset in the shared clip arrays (the open deck is 0).</summary>
+    public double ArrangementOffset { get; set; }
 }
 
 public sealed class SceneDto

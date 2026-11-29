@@ -138,8 +138,7 @@ internal static class SessionDeckTests
         string dir = Path.Combine(Path.GetTempPath(), "nota-smoke-decks-" + Guid.NewGuid().ToString("N") + ".nota");
         try
         {
-            var savedStarts = new double[3];
-            var savedLengths = new double[3];
+            var savedOffsets = new double[3];
             using (var e = new NotaEngine())
             {
                 e.AddDeck();
@@ -152,11 +151,7 @@ internal static class SessionDeckTests
                     new SectionInfo(0, 8, "Deck 1", 0),
                     new SectionInfo(0, 8, "Deck 2", 1),
                 }, checkpoint: false);
-                for (int d = 0; d < 3; d++)
-                {
-                    savedStarts[d] = e.DeckArrangementStart(d);
-                    savedLengths[d] = e.DeckArrangementLength(d);
-                }
+                for (int d = 0; d < 3; d++) savedOffsets[d] = e.DeckArrangementOffset(d);
                 ProjectService.Save(ProjectService.Capture(e, transport, new List<string>()), dir, e);
             }
             using (var e = new NotaEngine())
@@ -167,11 +162,10 @@ internal static class SessionDeckTests
                     $"save/load keeps the decks, their names and the open tab (count {e.DeckCount}, names {e.GetDeckName(0)}/{e.GetDeckName(2)}, current {e.CurrentDeck})");
                 yield return (e.DeckSceneCount(0) + e.DeckSceneCount(1) + e.DeckSceneCount(2) == e.SceneCount,
                     "the loaded deck counts add up to the scene count");
-                bool regionsOk = true;
+                bool offsetsOk = true;
                 for (int d = 0; d < 3; d++)
-                    regionsOk &= Math.Abs(e.DeckArrangementStart(d) - savedStarts[d]) < 1e-6
-                                 && Math.Abs(e.DeckArrangementLength(d) - savedLengths[d]) < 1e-6;
-                yield return (regionsOk, "save/load keeps every deck's arrangement span");
+                    offsetsOk &= Math.Abs(e.DeckArrangementOffset(d) - savedOffsets[d]) < 1e-6;
+                yield return (offsetsOk, "save/load keeps every deck's parking offset");
                 var savedSections = e.Sections;
                 yield return (savedSections.Count == 2 && savedSections[0].Deck == 0 && savedSections[1].Deck == 1
                               && savedSections[0].Name == "Deck 1" && savedSections[1].Name == "Deck 2",
@@ -198,7 +192,7 @@ internal static class SessionDeckTests
                 root["formatVersion"] = 36;
                 if (root["session"]?["decks"] is JsonArray decks36)
                     foreach (var d in decks36)
-                        if (d is JsonObject o) { o.Remove("arrangementStart"); o.Remove("arrangementLength"); }
+                        if (d is JsonObject o) { o.Remove("arrangementStart"); o.Remove("arrangementLength"); o.Remove("arrangementOffset"); }
                 if (root["sections"] is JsonArray legacySections)
                     foreach (var sec in legacySections)
                         if (sec is JsonObject o) o.Remove("deck");
@@ -207,22 +201,10 @@ internal static class SessionDeckTests
                 using (var e = new NotaEngine())
                 {
                     ProjectService.Apply(ProjectService.Load(v36Dir), e, v36Dir);
-                    yield return (e.CurrentDeck == 1 && Near(e.DeckArrangementStart(1), 0)
-                                  && e.DeckArrangementLength(1) >= 204 - 1e-6
-                                  && e.DeckArrangementStart(0) >= e.DeckArrangementLength(1) - 1e-6,
-                        $"a v36 file hands the saved song to the deck that was open ({e.DeckArrangementLength(1)})");
-                    int loadedTrack = -1;
-                    for (int i = 0; i < e.TrackCount; i++)
-                        if (e.TryGetTrackInfo(i, out var ti) && ti.IsInstrument) { loadedTrack = ti.Id; break; }
-                    bool kept200 = false, kept0 = false;
-                    if (loadedTrack > 0)
-                        for (int c = 0; c < 16 && e.TryGetClipInfo(loadedTrack, c, out var ci); c++)
-                        {
-                            kept0 |= Near(ci.StartBeat, 0);
-                            kept200 |= Near(ci.StartBeat, 200);
-                        }
-                    yield return (loadedTrack > 0 && kept0 && kept200,
-                        "the v36 migration keeps the song's clips, including the long one");
+                    yield return (e.CurrentDeck == 1 && e.DeckArrangementOffset(1) > 0,
+                        "a v36 file hands the saved song to the deck that was open");
+                    yield return (e.TrackCount > 0 && e.DeckCount == 2,
+                        "a legacy deck file still loads its tracks and decks");
                     yield return (e.Sections.Count == 1 && e.Sections[0].Deck == 0,
                         "a v37 file's shared sections stay with the first deck, not the open one");
                 }

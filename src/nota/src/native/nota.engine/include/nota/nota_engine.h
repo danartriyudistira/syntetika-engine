@@ -1558,6 +1558,8 @@ NOTA_API int32_t    nota_session_deck_scene_start(const NotaEngine* engine, int3
 NOTA_API int32_t    nota_session_deck_scene_count(const NotaEngine* engine, int32_t deck);
 NOTA_API double     nota_session_deck_arrangement_start(const NotaEngine* engine, int32_t deck);
 NOTA_API double     nota_session_deck_arrangement_length(const NotaEngine* engine, int32_t deck);
+/* v39: the deck's parking offset in the shared clip arrays (the open deck is at 0). */
+NOTA_API double     nota_session_deck_arrangement_offset(const NotaEngine* engine, int32_t deck);
 NOTA_API int32_t    nota_session_deck_name(const NotaEngine* engine, int32_t deck, char* out, int32_t cap);
 NOTA_API NotaResult nota_session_rename_deck(NotaEngine* engine, int32_t deck, const char* name_utf8);
 NOTA_API int32_t    nota_session_add_deck(NotaEngine* engine);                       /* appends one row, opens it */
@@ -1577,6 +1579,10 @@ NOTA_API NotaResult nota_session_set_decks(NotaEngine* engine, const char* names
 NOTA_API NotaResult nota_session_set_decks_v2(NotaEngine* engine, const char* names_joined,
                                               const int32_t* counts, const double* starts,
                                               const double* lengths, int32_t count, int32_t current);
+/* v39 load: the partition plus each deck's parking offset (null = assign fresh offsets). */
+NOTA_API NotaResult nota_session_set_deck_offsets(NotaEngine* engine, const char* names_joined,
+                                                  const int32_t* counts, const double* offsets,
+                                                  int32_t count, int32_t current);
 /* Launch with a velocity 0..1 (scaled by the clip's velocity_amount); launch_slot uses 1. */
 NOTA_API NotaResult nota_session_launch_slot_vel(NotaEngine* engine, int32_t track_id, int32_t scene, float velocity);
 /* The launch button was released: stops a Gate / Repeat slot. No-op for other modes. */

@@ -145,6 +145,9 @@ public static class ProjectMigrations
         // v37 -> v38 (Syntetika): each section gains a deck. Absent = the deck that was open
         // when the file was saved (assigned at load) — no-op, stamp version.
         new Migration(37, _ => { }),
+        // v38 -> v39 (Syntetika): each deck gains its own arrangement, parked in the shared
+        // track arrays. The engine splits the v38 regions after the clips load — no-op here.
+        new Migration(38, _ => { }),
     };
 
     private static void MigrateTempoPoints(JsonObject root)

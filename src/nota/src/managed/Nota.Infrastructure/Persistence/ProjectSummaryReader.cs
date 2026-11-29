@@ -129,12 +129,21 @@ public sealed class ProjectSummaryReader : IProjectSummaries
                     if (t.ValueKind != JsonValueKind.Object) continue;
                     int type = Prop(t, "type") is { ValueKind: JsonValueKind.Number } ty ? ty.GetInt32() : 0;
                     if (type != 2) tracks++;   // return tracks are buses, not tracks you make music on
+                    // Other decks' arrangements are parked far to the right; they are not the
+                    // song the project card should measure.
+                    const double parkedDeckBeats = 1_000_000;
                     if (Prop(t, "midiClips") is { ValueKind: JsonValueKind.Array } mc)
                         foreach (var c in mc.EnumerateArray())
-                            end = Math.Max(end, Num(c, "startBeat") + Num(c, "lengthBeats"));
+                        {
+                            double start = Num(c, "startBeat");
+                            if (start < parkedDeckBeats) end = Math.Max(end, start + Num(c, "lengthBeats"));
+                        }
                     if (Prop(t, "audioClips") is { ValueKind: JsonValueKind.Array } ac)
                         foreach (var c in ac.EnumerateArray())
-                            end = Math.Max(end, Num(c, "startBeat") + AudioBeats(bundlePath, c, bpm));
+                        {
+                            double start = Num(c, "startBeat");
+                            if (start < parkedDeckBeats) end = Math.Max(end, start + AudioBeats(bundlePath, c, bpm));
+                        }
                 }
             }
             return new ProjectSummary(bpm, key, tracks, end);

@@ -102,6 +102,9 @@ internal static class SectionToSessionTests
             int extra = decked.AddDeck(8);
             yield return (extra == 1 && decked.DeckSceneCount(1) == 8 && decked.CurrentDeck == 1,
                 $"a new deck opens with eight empty scenes ({decked.DeckSceneCount(1)})");
+            // The new deck starts empty; give it its own clip to copy from.
+            decked.AddMidiClip(dt, 0.0, 8.0);
+            decked.SetClipNotes(dt, 0, new[] { new NotaNote(60, 0.0, 1.0, 0.8f) });
             int start2 = decked.DeckSceneStart(1), rows2 = decked.DeckSceneCount(1);
             int newRow = decked.SectionToSession(0.0, 4.0, -1);
             yield return (newRow == start2 + rows2 && decked.DeckSceneCount(1) == rows2 + 1 && decked.DeckSceneCount(0) == 8,

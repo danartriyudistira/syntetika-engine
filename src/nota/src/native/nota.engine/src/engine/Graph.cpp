@@ -10,6 +10,7 @@ namespace nota {
 
 void inheritGraphLevel(Graph& dst, const Graph& src) {
     dst.tempoMap = src.tempoMap;
+    dst.currentDeck = src.currentDeck;
     dst.sceneCount = src.sceneCount;
     dst.scenes = src.scenes;
     dst.decks = src.decks;
@@ -78,6 +79,22 @@ double graphDeckArrangementStart(const Graph& g, int32_t deck) {
 double graphDeckArrangementLength(const Graph& g, int32_t deck) {
     if (deck < 0 || deck >= static_cast<int32_t>(g.decks.size())) return 0.0;
     return std::max(0.0, g.decks[deck].arrangementLengthBeats);
+}
+
+double graphDeckArrangementOffset(const Graph& g, int32_t deck) {
+    if (deck < 0 || deck >= static_cast<int32_t>(g.decks.size())) return 0.0;
+    return std::max(0.0, g.decks[deck].arrangementOffset);
+}
+
+void ensureDeckOffsets(Graph& g) {
+    ensureGraphDecks(g);
+    double next = 0.0;
+    for (const auto& d : g.decks) next = std::max(next, d.arrangementOffset);
+    for (auto& d : g.decks) {
+        if (d.arrangementOffset > 0.0) continue;
+        next += kDeckParkedStride;
+        d.arrangementOffset = next;
+    }
 }
 
 double graphArrangementEnd(const Graph& g) {

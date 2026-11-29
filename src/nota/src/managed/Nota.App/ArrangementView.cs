@@ -593,10 +593,12 @@ public sealed partial class ArrangementView : UserControl
 
     public double PixelsPerBeat => _pixelsPerBeat;
     public double ScrollBeats => _scrollBeats;
-    /// <summary>The open deck's local bar 1, in beats on the one timeline.</summary>
-    internal double DeckArrangementStartBeats => _engine is { } e ? e.DeckArrangementStart(e.CurrentDeck) : 0;
-    /// <summary>How many beats the open deck's arrangement owns (0 = none).</summary>
-    internal double DeckArrangementLengthBeats => _engine is { } e ? e.DeckArrangementLength(e.CurrentDeck) : 0;
+    /// <summary>The open deck's arrangement always starts at bar 1 (beat 0).</summary>
+    internal double DeckArrangementStartBeats => 0;
+    /// <summary>No fixed span: a deck's arrangement is as long as its clips.</summary>
+    internal double DeckArrangementLengthBeats => 0;
+    /// <summary>Other decks' clips are parked at this offset in the shared arrays.</summary>
+    private const double DeckParkedBeats = 1_000_000;
     public double PlayheadBeats => _playheadBeats;
     public int BeatsPerBar { get => _beatsPerBar; set { _beatsPerBar = value; Redraw(); } }
 
@@ -1128,32 +1130,16 @@ public sealed partial class ArrangementView : UserControl
     private void Refresh(bool rebuildHeaders, bool movedOnly)
     {
         if (rebuildHeaders) RefreshStarting?.Invoke();
-        // One timeline, one span per deck: the lanes show only the open deck's clips, and a
-        // switch lands the viewport on its local bar 1.
-        double arrStart = 0, arrEnd = double.MaxValue;
-        bool hasRegion = false;
-        var otherSpans = new List<(double Start, double End)>();
+        // Every deck's clips live in the shared track arrays: the open deck at 0, the other
+        // decks parked far to the right. The lanes show only the open deck's clips, and a
+        // switch lands the viewport on bar 1.
         if (_engine is { } deckEngine)
         {
             int deck = deckEngine.CurrentDeck;
-            double len = deckEngine.DeckArrangementLength(deck);
-            if (len > 0)
-            {
-                arrStart = deckEngine.DeckArrangementStart(deck);
-                arrEnd = arrStart + len;
-                hasRegion = true;
-            }
-            for (int d = 0; d < deckEngine.DeckCount; d++)
-            {
-                if (d == deck) continue;
-                double dl = deckEngine.DeckArrangementLength(d);
-                if (dl > 0)
-                    otherSpans.Add((deckEngine.DeckArrangementStart(d), deckEngine.DeckArrangementStart(d) + dl));
-            }
             if (deck != _deckShown)
             {
                 _deckShown = deck;
-                _scrollBeats = hasRegion ? arrStart : 0;
+                _scrollBeats = 0;
                 Select(-1, -1);
                 if (HasTimeSelection) ClearTimeSelection();
             }
@@ -1232,14 +1218,9 @@ public sealed partial class ArrangementView : UserControl
                 for (int c = 0; c < ti.ClipCount; c++)
                 {
                     if (!eng.TryGetClipInfo(ti.Id, c, out var ci)) continue;
-                    // A clip belongs to the deck its START falls in — not to every deck its
-                    // tail overlaps. A long take that starts on deck 1 must not surface on
-                    // deck 2 just because it runs past deck 2's first bar. Stray clips (start
-                    // outside every span) stay visible, so real data is never hidden silently.
-                    bool ownDeck = !hasRegion
-                                   || (ci.StartBeat >= arrStart - 1e-6 && ci.StartBeat < arrEnd - 1e-6);
-                    if (!ownDeck && otherSpans.Any(s => ci.StartBeat >= s.Start - 1e-6 && ci.StartBeat < s.End - 1e-6))
-                        continue;
+                    // The open deck's clips are at 0; every other deck is parked far to the
+                    // right, so only the active arrangement reaches the lanes.
+                    if (ci.StartBeat >= DeckParkedBeats - 1e-6) continue;
                     var cvm = new ClipVM
                     {
                         ClipIndex = c,
@@ -1348,9 +1329,6 @@ public sealed partial class ArrangementView : UserControl
         foreach (var t in _tracks)
             foreach (var c in t.Clips)
                 end = Math.Max(end, c.StartBeat + c.LengthBeats);
-        // The open deck's span may be empty or extend past its last clip: the scroll range
-        // still has to reach its local bar 1 and its end.
-        end = Math.Max(end, DeckArrangementStartBeats + DeckArrangementLengthBeats);
         _totalBeats = Math.Max(64, Math.Ceiling(end / _beatsPerBar) * _beatsPerBar + 16);
     }
 

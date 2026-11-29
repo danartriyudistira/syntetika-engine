@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Egor Khindikaynen (Nota). See LICENSES/ for license terms.
 //
-// Deck arrangement spans (Syntetika 1.0.3): one timeline, one span per deck. A legacy song
-// belongs to the open deck when spans are first laid out; a new deck gets an empty 32-bar
-// span after the others; duplicate copies the source clips into its copy's span; delete drops
-// the span's clips. One undo step each. Also runnable alone:
+// Per-deck arrangements (Syntetika 1.0.3): the open deck's clips sit at beat 0; every other
+// deck is parked at its own offset in the same track arrays. Switching moves the two buckets,
+// duplicate copies one, delete drops one. One undo step each. Also runnable alone:
 // `dotnet run --project tests/Nota.SmokeTest -- --deck-arrangements`.
 
+using System.Text.Json.Nodes;
 using Nota.Application;
 using Nota.Infrastructure;
 
@@ -18,60 +18,51 @@ internal static class DeckArrangementTests
 
     public static IEnumerable<(bool ok, string label)> Run()
     {
-        // A fresh graph gets one span at bar 1; a new deck gets an empty span after it.
+        // A new deck opens empty; the outgoing deck's clips are parked, not lost.
         using (var e = new NotaEngine())
         {
-            yield return (Near(e.DeckArrangementStart(0), 0) && Near(e.DeckArrangementLength(0), 128),
-                $"a fresh deck owns a 32-bar span at 0 ({e.DeckArrangementStart(0)}/{e.DeckArrangementLength(0)})");
+            int t = e.AddInstrumentTrack();
+            e.AddMidiClip(t, 0.0, 16.0);
+            double firstOffset = e.DeckArrangementOffset(0);
+            yield return (firstOffset >= 1_000_000 - Eps, $"deck 1 has a parking offset ({firstOffset})");
+            yield return (ClipAt(e, t, 0) is not null, "deck 1's clip lives at beat 0");
+
             int second = e.AddDeck(8);
-            double start = e.DeckArrangementStart(second), len = e.DeckArrangementLength(second);
-            yield return (second == 1 && start >= 128 - Eps && Near(len, 128) && e.CurrentDeck == 1,
-                $"a new deck starts after the first span ({start}/{len})");
+            yield return (second == 1 && e.CurrentDeck == 1
+                          && e.DeckArrangementOffset(1) > firstOffset,
+                "a new deck opens with its own unique offset");
+            yield return (ClipAt(e, t, 0) is null && ClipAt(e, t, firstOffset) is not null,
+                "the new deck is empty; deck 1's clip is parked");
 
-            // Switching lands the playhead on the new deck's local bar 1 and keeps the transport
-            // rolling (the seek is applied on the render thread).
-            e.SwitchDeck(second);
-            var buf = new float[512];
-            for (int i = 0; i < 4; i++) { e.RenderOffline(buf, 256, 48000); e.Poll(); }
-            yield return (Math.Abs(e.PositionBeats - start) < 2.0,
-                $"switching seeks to the new deck's bar 1 ({e.PositionBeats} vs {start})");
+            yield return (e.SwitchDeck(0) && ClipAt(e, t, 0) is not null
+                          && ClipAt(e, t, firstOffset) is null,
+                "switching back brings deck 1's clip to beat 0");
+            yield return (e.SwitchDeck(1) && ClipAt(e, t, 0) is null, "and parks it again");
         }
 
-        // Spans never overlap, and a song that already lives on the timeline stays in deck 1.
-        using (var e = new NotaEngine())
-        {
-            int a = e.AddInstrumentTrack();
-            e.AddMidiClip(a, 0.0, 16.0);
-            e.AddDeck(8);
-            yield return (Near(e.DeckArrangementStart(0), 0) && Near(e.DeckArrangementLength(0), 128)
-                          && e.DeckArrangementStart(1) >= 128 - Eps,
-                "deck spans do not overlap");
-        }
-
-        // Duplicate a deck: its clips move into the copy's span, the source keeps its own.
+        // Duplicate a deck: its clips become the copy's active arrangement.
         using (var e = new NotaEngine())
         {
             e.SetBpm(120);
             int t = e.AddInstrumentTrack();
             e.AddMidiClip(t, 0.0, 4.0);
             e.SetClipNotes(t, 0, new[] { new NotaNote(60, 0.0, 1.0, 0.8f) });
+            double sourceOffset = e.DeckArrangementOffset(0);
             int copy = e.DuplicateDeck(0);
-            double copyStart = e.DeckArrangementStart(copy);
-            yield return (copy == 1 && Near(e.DeckArrangementLength(1), 128) && copyStart >= 128 - Eps,
-                $"the copied deck gets its own span after the source ({copyStart})");
-            yield return (ClipAt(e, t, 0) is { } source && Near(source.StartBeat, 0),
-                "the source clip stays at its own beat");
-            yield return (ClipAt(e, t, copyStart) is { } moved && Near(moved.LengthBeats, 4.0)
+            yield return (copy == 1 && e.CurrentDeck == 1,
+                "duplicate opens the copied deck");
+            yield return (ClipAt(e, t, 0) is { } moved && Near(moved.LengthBeats, 4.0)
                           && e.GetClipNotes(t, moved.Index).Length == 1,
-                $"the copy span holds a copy of the clip ({(ClipAt(e, t, copyStart)?.Index.ToString() ?? "-")})");
+                $"the copied deck holds the clip at its own bar 1");
+            yield return (ClipAt(e, t, sourceOffset) is not null,
+                $"the source deck's clip stays parked (off {sourceOffset}, now {e.DeckArrangementOffset(0)}, first {FirstClip(e, t)})");
             yield return (e.DeckSceneCount(1) == e.DeckSceneCount(0),
                 "the copied deck also carries the scene rows");
-            yield return (e.Undo() && e.DeckCount == 1 && ClipAt(e, t, copyStart) is null,
-                "undo removes the duplicated deck and its copied clips");
+            yield return (e.Undo() && e.DeckCount == 1 && ClipAt(e, t, 0) is not null,
+                "undo removes the copied deck and brings the source back to beat 0");
         }
 
-        // Playback is deck-scoped: a long clip from deck 1 is silent on deck 2 even where its
-        // tail overlaps deck 2's span. A clip that starts on deck 2 still sounds there.
+        // Playback is deck-scoped: a long clip from deck 1 is silent on deck 2.
         using (var e = new NotaEngine())
         {
             e.SetBpm(120);
@@ -81,7 +72,6 @@ internal static class DeckArrangementTests
             Array.Fill(longPcm, 0.2f);
             e.PasteAudioFrames(t, longPcm, longPcm.Length / 2, 0.0, "long deck 1 take");
             int second = e.AddDeck(8);
-            e.SwitchDeck(second);
             e.Play();
             var buf = new float[512];
             double rms = 0;
@@ -90,13 +80,110 @@ internal static class DeckArrangementTests
                 $"deck 2 stays silent under deck 1's long clip ({rms:0.000000})");
 
             int t2 = e.AddAudioTrack();
-            e.PasteAudioFrames(t2, longPcm, longPcm.Length / 2, e.DeckArrangementStart(second), "deck 2 take");
+            e.PasteAudioFrames(t2, longPcm, longPcm.Length / 2, 0.0, "deck 2 take");
             e.StopTransport();
-            e.Seek(e.DeckArrangementStart(second));
+            e.Seek(0);
             e.Play();
             rms = 0;
             for (int i = 0; i < 12; i++) { e.RenderOffline(buf, 256, sr); e.Poll(); rms += Rms(buf); }
             yield return (rms > 0.1, $"deck 2 plays its own clip ({rms:0.000000})");
+        }
+
+        // v39 save/load keeps the open deck's clips at bar 1 and the other deck parked.
+        {
+            var transport = new TransportState(120.0, 1.0, false, false);
+            string dir = Path.Combine(Path.GetTempPath(), "nota-deck-arr-" + Guid.NewGuid().ToString("N") + ".nota");
+            try
+            {
+                int track;
+                using (var e = new NotaEngine())
+                {
+                    e.SetBpm(120);
+                    track = e.AddInstrumentTrack();
+                    e.AddMidiClip(track, 0.0, 4.0);
+                    e.AddDeck(8);
+                    e.AddMidiClip(track, 0.0, 8.0);
+                    ProjectService.Save(ProjectService.Capture(e, transport, new List<string>()), dir, e);
+                }
+                using (var e = new NotaEngine())
+                {
+                    ProjectService.Apply(ProjectService.Load(dir), e, dir);
+                    int loaded = -1;
+                    for (int i = 0; i < e.TrackCount; i++)
+                        if (e.TryGetTrackInfo(i, out var ti) && ti.IsInstrument) { loaded = ti.Id; break; }
+                    yield return (e.CurrentDeck == 1 && loaded > 0 && ClipAt(e, loaded, 0) is not null,
+                        "save/load opens the same deck with its clip at bar 1");
+                    yield return (e.SwitchDeck(0) && ClipAt(e, loaded, 0) is { } d0 && Near(d0.LengthBeats, 4.0)
+                                  && ClipAt(e, loaded, e.DeckArrangementOffset(1)) is { } d1 && Near(d1.LengthBeats, 8.0),
+                        "save/load parks deck 1 and brings deck 0 back");
+                }
+            }
+            finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+        }
+
+        // A v38 file (regions) migrates to per-deck arrangements: the open deck at bar 1, the
+        // other deck parked. Clips are rewritten in the file to the old region positions.
+        {
+            var transport = new TransportState(120.0, 1.0, false, false);
+            string dir = Path.Combine(Path.GetTempPath(), "nota-v38-deck-" + Guid.NewGuid().ToString("N") + ".nota");
+            try
+            {
+                using (var e = new NotaEngine())
+                {
+                    e.SetBpm(120);
+                    int t = e.AddInstrumentTrack();
+                    e.AddMidiClip(t, 0.0, 4.0);
+                    e.AddDeck(8);                 // parks deck 1 and opens deck 2
+                    e.AddMidiClip(t, 0.0, 8.0);
+                    ProjectService.Save(ProjectService.Capture(e, transport, new List<string>()), dir, e);
+                }
+                string manifest = Path.Combine(dir, ProjectService.ManifestName);
+                var root = JsonNode.Parse(File.ReadAllText(manifest))!.AsObject();
+                root["formatVersion"] = 38;
+                var decks = root["session"]!["decks"]!.AsArray();
+                double deck0Offset = 0;
+                if (root["session"]?["currentDeck"] is JsonValue cv && cv.TryGetValue(out int cd)) { }
+                for (int d = 0; d < decks.Count; d++)
+                {
+                    var o = decks[d]!.AsObject();
+                    if (d == 0 && o["arrangementOffset"] is JsonValue ov && ov.TryGetValue(out double off)) deck0Offset = off;
+                    o.Remove("arrangementOffset");
+                    o["arrangementStart"] = d == 0 ? 0.0 : 128.0;
+                    o["arrangementLength"] = 128.0;
+                }
+                foreach (var t in root["tracks"]!.AsArray())
+                {
+                    var to = t!.AsObject();
+                    foreach (var key in new[] { "midiClips", "clips" })
+                    {
+                        if (to[key] is not JsonArray clips) continue;
+                        foreach (var c in clips)
+                        {
+                            if (c is not JsonObject co) continue;
+                            if (co["startBeat"] is not JsonValue sv || !sv.TryGetValue(out double start)) continue;
+                            // Parked deck-0 clips back to region 0; active deck-1 clips to 128.
+                            if (Math.Abs(start - deck0Offset) < 1) co["startBeat"] = 0.0;
+                            else if (Math.Abs(start) < 1) co["startBeat"] = 128.0;
+                        }
+                    }
+                }
+                File.WriteAllText(manifest, root.ToJsonString());
+
+                using (var e = new NotaEngine())
+                {
+                    ProjectService.Apply(ProjectService.Load(dir), e, dir);
+                    int track = -1;
+                    for (int i = 0; i < e.TrackCount; i++)
+                        if (e.TryGetTrackInfo(i, out var ti) && ti.IsInstrument) { track = ti.Id; break; }
+                    yield return (e.CurrentDeck == 1 && track > 0 && ClipAt(e, track, 0) is { } active
+                                  && Near(active.LengthBeats, 8.0),
+                        "a v38 file opens the saved deck with its arrangement at bar 1");
+                    yield return (ClipAt(e, track, e.DeckArrangementOffset(0)) is { } parked
+                                  && Near(parked.LengthBeats, 4.0),
+                        "the v38 migration parks the other deck's clips");
+                }
+            }
+            finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
         }
 
         // Sections belong to a deck: the same beats on two decks do not overlap.
@@ -117,18 +204,17 @@ internal static class DeckArrangementTests
                 "section content edits are refused while decks own separate arrangements");
         }
 
-        // Delete a deck: its span's clips go, the other deck's clips stay.
+        // Delete a deck: its clips go, the previous deck comes back at beat 0.
         using (var e = new NotaEngine())
         {
             int t = e.AddInstrumentTrack();
             e.AddMidiClip(t, 0.0, 4.0);
             int second = e.AddDeck(8);
-            double start = e.DeckArrangementStart(second);
-            e.AddMidiClip(t, start, 4.0);
+            e.AddMidiClip(t, 0.0, 4.0);
             yield return (e.RemoveDeck(second) && e.CurrentDeck == 0,
                 "removing the open deck returns to the previous deck");
-            yield return (ClipAt(e, t, 0) is not null && ClipAt(e, t, start) is null,
-                "the removed deck's clips go, the kept deck's clip stays");
+            yield return (ClipAt(e, t, 0) is not null && e.DeckCount == 1,
+                "the kept deck's clip is back at beat 0");
         }
     }
 
@@ -139,6 +225,12 @@ internal static class DeckArrangementTests
         double sum = 0;
         foreach (float s in buf) sum += s * (double)s;
         return (float)Math.Sqrt(sum / Math.Max(1, buf.Length));
+    }
+
+    private static string FirstClip(NotaEngine e, int track)
+    {
+        if (e.TryGetClipInfo(track, 0, out var ci)) return $"{ci.StartBeat:0.###}/{ci.LengthBeats:0.###}";
+        return "-";
     }
 
     private static (int Index, double StartBeat, double LengthBeats)? ClipAt(NotaEngine e, int track, double beat)

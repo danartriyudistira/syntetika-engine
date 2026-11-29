@@ -48,15 +48,22 @@ struct TimeRegion {
 // tracks/instruments/mixer; only the rows (and their slots) belong to it. Its arrangement is
 // a contiguous span of the one timeline (Syntetika): switching decks shows and edits that
 // span, while the clips stay ordinary track data — no second copy of the song.
+inline constexpr double kDeckParkedStride = 1000000.0; // beats between parked deck arrangements
+
 struct DeckInfo {
     std::string name;
     int32_t sceneCount = 0; // >= 1 in a valid layout; the sum equals Graph::sceneCount
+    // Per-deck arrangement: the open deck's clips sit at beat 0; the other decks' clips are
+    // parked at this offset in the same track arrays. 0 = not assigned yet.
+    double arrangementOffset = 0.0;
+    // v38 regions, kept only so a legacy file can be split into deck arrangements on load.
     double arrangementStartBeat = 0.0;
-    double arrangementLengthBeats = 0.0; // 0 = not laid out yet (legacy graph)
+    double arrangementLengthBeats = 0.0;
 };
 
 struct Graph {
     std::shared_ptr<const TempoMap> tempoMap;
+    int32_t currentDeck = -1; // the deck whose clips are live in `tracks` (-1 = keep the engine's)
     std::vector<std::shared_ptr<Track>> tracks;
     int32_t sceneCount = 8; // Session view rows (M5)
     // Session names / colours / tempo / follow (Session P0). May be shorter than sceneCount
@@ -98,6 +105,9 @@ int32_t graphDeckOfScene(const Graph& g, int32_t scene);
 // The deck's arrangement span on the one timeline (0/0 when not laid out yet).
 double graphDeckArrangementStart(const Graph& g, int32_t deck);
 double graphDeckArrangementLength(const Graph& g, int32_t deck);
+double graphDeckArrangementOffset(const Graph& g, int32_t deck);
+// Give every deck a unique parking offset (stride apart) when it has none.
+void ensureDeckOffsets(Graph& g);
 // The furthest arrangement end across every deck (0 when none has a span).
 double graphArrangementEnd(const Graph& g);
 // True while any deck still lacks an arrangement span (a legacy graph, or a deck just added).

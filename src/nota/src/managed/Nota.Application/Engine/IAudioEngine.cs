@@ -131,6 +131,8 @@ public interface IAudioEngine : IDisposable
     /// bar 1 is its start; 0/0 before a legacy graph is laid out.</summary>
     double DeckArrangementStart(int deck);
     double DeckArrangementLength(int deck);
+    /// <summary>The deck's parking offset in the shared clip arrays (the open deck is at 0).</summary>
+    double DeckArrangementOffset(int deck);
     string GetDeckName(int deck);
     void RenameDeck(int deck, string name);
     /// <summary>Appends an empty deck (one scene) and opens it; returns its index.</summary>
@@ -149,6 +151,9 @@ public interface IAudioEngine : IDisposable
     /// <summary>Load (v37): the partition plus each deck's arrangement span. Empty arrays apply
     /// the legacy rule (the open deck owns the song already saved).</summary>
     void SetDecks(string[] names, int[] counts, double[] starts, double[] lengths, int current);
+    /// <summary>Load (v39): the partition plus each deck's parking offset. Empty offsets assign
+    /// fresh ones.</summary>
+    void SetDeckOffsets(string[] names, int[] counts, double[] offsets, int current);
     /// <summary>Load (v36 or earlier): after the clips are in, hand the saved song to the open
     /// deck and place the other decks after it. No-op for a v37 file.</summary>
     void RelayoutLegacyDecks();

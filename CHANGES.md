@@ -11,16 +11,16 @@ diffs are in `patches/`.
 
 ## Deck arrangements and clarity (1.0.3)
 
-- Each deck owns a 32-bar arrangement span and its own sections; switching decks shows that
-  deck's clips and sections from local bar 1 and the transport keeps rolling. Only the open
-  deck's arrangement plays, so the outgoing deck goes silent; a long clip still plays fully
-  while its deck is active. Tempo stays shared.
+- Each deck owns its own arrangement and sections, always starting at bar 1; switching parks
+  the outgoing arrangement and brings the target one in. Only the open deck plays, so two decks
+  never sound together; a long clip keeps its full length. Tempo and tracks stay shared.
 - Duplicate copies the deck's clips into its copy's span; Delete removes that span's clips.
 - The Arrangement gained a deck strip with tabs, + Deck and a rename/duplicate/delete menu.
 - A new deck starts with eight empty scenes, an empty arrangement span and no sections.
 - Copy section to Session groups scenes per deck with the Session's local numbering, and a
   new scene lands at the end of the open deck.
-- Project format v38 saves every deck's span and which deck each section belongs to.
+- Project format v39 saves each deck's arrangement (parked in the shared clip arrays) and
+  which deck each section belongs to.
 - Sections from a v37 file stay with the first deck, so decks created later start clean.
 - Section content edits (with content) are disabled while a project has more than one deck.
 
