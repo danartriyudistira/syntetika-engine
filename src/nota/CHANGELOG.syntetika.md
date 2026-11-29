@@ -14,8 +14,9 @@ window shows.
   without going back to the Session.
 - **Session resync**: a Resync key (and the slot/scene right-click menu) re-triggers the
   selected clip, group or scene together on the next launch quantum, so their loop clocks
-  line up again. Empty slots are skipped and no unrelated track stops. It keeps the selected
-  clip when it belongs to another deck: the open deck follows it, not scene 1.
+  line up again. Empty slots are skipped and no unrelated track stops. Resync is a clip
+  action: a scene selection is not a resync target, and the right-click menu resyncs the
+  clip you clicked, never the scene row. A clip from another deck keeps its selection.
 - **One arrangement per deck**: each deck owns its own clips, always starting at bar 1, while
   tracks/instruments/mixer stay shared. **Only the open deck's arrangement plays**; switching
   parks the outgoing arrangement and brings the target one in, so two decks never sound

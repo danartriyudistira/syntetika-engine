@@ -735,21 +735,41 @@ public sealed partial class SessionView : UserControl
     /// on the next launch quantum, so their beats line up again.</summary>
     public bool ResyncSelection()
     {
-        // A selection made from openVJ can point at a scene in another deck. Align the open
-        // deck first; otherwise the next refresh would clamp the selection back to scene 1.
-        int scene = _sel.Scene;
-        if (scene < _deckStart || scene >= _deckEnd)
+        // Resync is a clip action, never a scene launch: require a slot or group selection.
+        if (_sel.Kind != SelKind.Slot)
         {
-            int deck = -1;
-            for (int d = 0; d < _engine.DeckCount; d++)
-                if (scene >= _engine.DeckSceneStart(d) && scene < _engine.DeckSceneStart(d) + _engine.DeckSceneCount(d))
-                { deck = d; break; }
-            if (deck >= 0) SwitchDeck(deck);
+            Say(Loc.T("session.resync.select_clip"));
+            return false;
         }
-        var keep = _sel;
-        var slots = SelectedSlots();
+        // A clip selected from openVJ may sit in another deck: open that deck first.
+        if (_sel.Scene < _deckStart || _sel.Scene >= _deckEnd)
+        {
+            for (int d = 0; d < _engine.DeckCount; d++)
+                if (_sel.Scene >= _engine.DeckSceneStart(d)
+                    && _sel.Scene < _engine.DeckSceneStart(d) + _engine.DeckSceneCount(d))
+                { SwitchDeck(d); break; }
+        }
+        if (ColumnFor(_sel.TrackId) is not { } c)
+        {
+            Say(Loc.T("session.resync.select_clip"));
+            return false;
+        }
+        return ResyncSlots(SlotsForColumn(c, _sel.Scene), _sel);
+    }
+
+    /// <summary>Resync one column (a track or the group's tracks) at a scene — the context
+    /// menu's action; it never touches the current scene selection.</summary>
+    private bool ResyncSlot(Column c, int scene) => ResyncSlots(SlotsForColumn(c, scene), _sel);
+
+    private (int trackId, int scene)[] SlotsForColumn(Column c, int scene)
+    {
+        var tracks = c.Kind == ColKind.Group ? c.Children : new List<int> { c.TrackId };
+        return tracks.Distinct().Where(t => SlotFilled(t, scene)).Select(t => (t, scene)).ToArray();
+    }
+
+    private bool ResyncSlots((int trackId, int scene)[] slots, Selection keep)
+    {
         if (slots.Length == 0) { Say(Loc.T("session.resync.nothing")); return false; }
-        // Keep the selected clip selected: resync is a playback action, not a selection move.
         foreach (var (trackId, slotScene) in slots)
             if (ColumnFor(trackId) is { } c) LaunchSlotVisual(c, slotScene);
         int n = _engine.ResyncSessionSlots(slots);
