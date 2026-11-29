@@ -45,8 +45,9 @@ public sealed class ProjectService
     /// v33 (specs/086) adds the optional tempo map and curve handles.
     /// v34 (specs/099) makes tempo the master track's Tempo automation lane.
     /// v35 (specs/103) adds FollowBypass on Session slots.
-    /// v36 (Syntetika) adds Session decks; v37 adds each deck's arrangement span.
-    public const int CurrentFormatVersion = 37;
+    /// v36 (Syntetika) adds Session decks; v37 adds each deck's arrangement span; v38 gives
+    /// each section a deck.
+    public const int CurrentFormatVersion = 38;
 
     /// <summary>Manifest file name inside the bundle folder.</summary>
     public const string ManifestName = "project.json";
@@ -93,7 +94,10 @@ public sealed class ProjectService
                 CueVolume = Math.Abs(engine.CueVolume - 1f) > 1e-6f ? engine.CueVolume : null,
             },
             // Always written ([] when none), so a load can tell "no sections" from "older file".
-            Sections = engine.Sections.Select(s => new SectionDto { Start = s.StartBeat, Length = s.LengthBeats, Name = s.Name }).ToList(),
+            Sections = engine.Sections.Select(s => new SectionDto
+            {
+                Start = s.StartBeat, Length = s.LengthBeats, Name = s.Name, Deck = s.Deck,
+            }).ToList(),
         };
 
         int trackCount = engine.TrackCount;
@@ -675,7 +679,9 @@ public sealed class ProjectService
         // Arrangement sections (specs/016), also a baseline. A file from before they moved into
         // the project keeps them in the bundle's sidecar.
         var sections = doc.Sections ?? ReadLegacySections(bundleDir);
-        engine.SetSections(sections.Select(d => new SectionInfo(d.Start, d.Length, d.Name ?? "")).ToList(), checkpoint: false);
+        int legacySectionDeck = Math.Max(0, doc.Session?.CurrentDeck ?? 0);
+        engine.SetSections(sections.Select(d => new SectionInfo(d.Start, d.Length, d.Name ?? "",
+            d.Deck ?? legacySectionDeck)).ToList(), checkpoint: false);
 
         // Restore the scene count before tracks so their session slots size to it (the doc may
         // hold more/fewer scenes than the fresh default after add/remove-scene edits).

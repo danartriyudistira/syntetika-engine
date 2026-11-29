@@ -142,6 +142,9 @@ public static class ProjectMigrations
         // v36 -> v37 (Syntetika): each deck gains an arrangement span on the one timeline.
         // Absent spans = the open deck owns the song already saved — no-op, stamp version.
         new Migration(36, _ => { }),
+        // v37 -> v38 (Syntetika): each section gains a deck. Absent = the deck that was open
+        // when the file was saved (assigned at load) — no-op, stamp version.
+        new Migration(37, _ => { }),
     };
 
     private static void MigrateTempoPoints(JsonObject root)

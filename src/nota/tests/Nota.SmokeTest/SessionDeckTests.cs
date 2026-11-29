@@ -147,6 +147,11 @@ internal static class SessionDeckTests
                 e.RenameDeck(0, "Intro");
                 e.RenameDeck(2, "Outro");
                 e.SetCurrentDeck(1);
+                e.SetSections(new[]
+                {
+                    new SectionInfo(0, 8, "Deck 1", 0),
+                    new SectionInfo(0, 8, "Deck 2", 1),
+                }, checkpoint: false);
                 for (int d = 0; d < 3; d++)
                 {
                     savedStarts[d] = e.DeckArrangementStart(d);
@@ -167,6 +172,10 @@ internal static class SessionDeckTests
                     regionsOk &= Math.Abs(e.DeckArrangementStart(d) - savedStarts[d]) < 1e-6
                                  && Math.Abs(e.DeckArrangementLength(d) - savedLengths[d]) < 1e-6;
                 yield return (regionsOk, "save/load keeps every deck's arrangement span");
+                var savedSections = e.Sections;
+                yield return (savedSections.Count == 2 && savedSections[0].Deck == 0 && savedSections[1].Deck == 1
+                              && savedSections[0].Name == "Deck 1" && savedSections[1].Name == "Deck 2",
+                    "save/load keeps which deck each section belongs to");
             }
 
             // A v36 file has decks but no arrangement spans: the open deck owns the saved song.

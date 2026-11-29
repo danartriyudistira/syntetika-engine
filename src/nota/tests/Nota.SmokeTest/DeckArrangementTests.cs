@@ -70,6 +70,24 @@ internal static class DeckArrangementTests
                 "undo removes the duplicated deck and its copied clips");
         }
 
+        // Sections belong to a deck: the same beats on two decks do not overlap.
+        using (var e = new NotaEngine())
+        {
+            e.AddDeck();
+            e.SetSections(new[]
+            {
+                new SectionInfo(0, 8, "Deck 1 intro", 0),
+                new SectionInfo(0, 8, "Deck 2 intro", 1),
+            }, checkpoint: false);
+            var sections = e.Sections;
+            yield return (sections.Count == 2 && sections[0].Deck == 0 && sections[1].Deck == 1,
+                "sections carry the deck they belong to");
+            yield return (!e.SectionOverlaps(0) && !e.SectionOverlaps(1),
+                "the same beats on different decks do not overlap");
+            yield return (!e.MoveSection(0, 1),
+                "section content edits are refused while decks own separate arrangements");
+        }
+
         // Delete a deck: its span's clips go, the other deck's clips stay.
         using (var e = new NotaEngine())
         {

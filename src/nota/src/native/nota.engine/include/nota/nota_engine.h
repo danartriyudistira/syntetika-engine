@@ -1264,11 +1264,15 @@ NOTA_API int32_t     nota_engine_section_count(const NotaEngine* engine);
 NOTA_API double      nota_engine_section_start(const NotaEngine* engine, int32_t index);
 NOTA_API double      nota_engine_section_length(const NotaEngine* engine, int32_t index);
 NOTA_API const char* nota_engine_section_name(const NotaEngine* engine, int32_t index);
+NOTA_API int32_t     nota_engine_section_deck(const NotaEngine* engine, int32_t index);
 /* Replace the list: sorted by start, entries with length <= 0 dropped, start clamped to
  * >= 0. checkpoint = 1: one undo step (user edit; an identical list makes none); 0: no
  * undo entry (project load). count 0 clears. Message thread only. */
 NOTA_API NotaResult  nota_engine_set_sections(NotaEngine* engine, const NotaSection* sections,
                                               int32_t count, int32_t checkpoint);
+/* v38: the same replace, with each section's deck in a parallel array (decks NULL = deck 0). */
+NOTA_API NotaResult  nota_engine_set_sections_v2(NotaEngine* engine, const NotaSection* sections,
+                                                 const int32_t* decks, int32_t count, int32_t checkpoint);
 /* Section edits that carry the arrangement with them (specs/073). Indices are into the
  * start-sorted section list. Each is one undo step covering clips (audio + MIDI, cut at the
  * edges), automation (every track, the master track, master volume), take lanes and the

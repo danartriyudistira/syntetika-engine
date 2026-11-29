@@ -104,6 +104,9 @@ public sealed class SectionDto
     public double Start { get; set; }
     public double Length { get; set; }
     public string Name { get; set; } = "";
+    /// <summary>v38: the deck whose arrangement owns this section. Null in older files = the
+    /// deck that was open when the file was saved.</summary>
+    public int? Deck { get; set; }
 
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }

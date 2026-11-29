@@ -508,7 +508,7 @@ public sealed record PresetTag(string Id, string Name, float[] Loaded);
 
 /// <summary>A named span of arrangement time — Intro / Verse / Drop (specs/016). Project
 /// data held by the engine: undoable, saved with the project.</summary>
-public readonly record struct SectionInfo(double StartBeat, double LengthBeats, string Name);
+public readonly record struct SectionInfo(double StartBeat, double LengthBeats, string Name, int Deck = 0);
 
 
 /// <summary>MIDI clip envelope target (M9 follow-up). Velocity scales note velocities;

@@ -573,11 +573,15 @@ public sealed partial class ArrangementView
                 double regionStart = _o.DeckArrangementStartBeats, regionLen = _o.DeckArrangementLengthBeats;
                 if (regionLen > 0 && _groupMove.Count > 0)
                 {
+                    // Keep the whole move's earliest START inside the span. A clip's tail may
+                    // overhang the end (a long take over the next gap), but its start must stay
+                    // here so it still belongs to this deck. This also lets a clip that fills
+                    // the span move right instead of being pinned at its start.
                     double minOrig = _groupMove.Min(m => m.origStart);
-                    double maxEnd = _groupMove.Max(m => m.origStart + m.vm.LengthBeats);
-                    if (minOrig >= regionStart - 1e-6 && maxEnd <= regionStart + regionLen + 1e-6)
+                    if (minOrig >= regionStart - 1e-6 && minOrig < regionStart + regionLen - 1e-6)
                     {
-                        double lo = regionStart - minOrig, hi = regionStart + regionLen - maxEnd;
+                        double lo = regionStart - minOrig;
+                        double hi = regionStart + regionLen - minOrig - 1e-6;
                         if (lo <= hi) delta = Math.Clamp(delta, lo, hi);
                     }
                 }
@@ -606,9 +610,6 @@ public sealed partial class ArrangementView
             {
                 case Drag.TrimR:
                     double newEnd = _o.SnapMagnetic(_origStart + _origLen + d, mods, _snapTargets);
-                    double spanStart = _o.DeckArrangementStartBeats, spanLen = _o.DeckArrangementLengthBeats;
-                    if (spanLen > 0 && _origStart >= spanStart - 1e-6 && _origStart < spanStart + spanLen)
-                        newEnd = Math.Min(newEnd, spanStart + spanLen);
                     _dragClip.LengthBeats = Math.Max(MinTrimLen(_origLen), newEnd - _dragClip.StartBeat);
                     double dEnd = _dragClip.StartBeat + _dragClip.LengthBeats - (_origStart + _origLen);
                     foreach (var p in _trimPartners) { p.Start = p.OrigStart; p.Len = Math.Max(MinTrimLen(p.OrigLen), p.OrigLen + dEnd); ShowTrim(p); }

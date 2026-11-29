@@ -31,6 +31,7 @@ struct Section {
     double startBeat = 0.0;   // >= 0
     double lengthBeats = 0.0; // > 0
     std::string name;
+    int32_t deck = 0;         // which deck's arrangement this section belongs to
     bool operator==(const Section&) const = default;
 };
 

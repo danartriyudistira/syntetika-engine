@@ -466,13 +466,21 @@ const char* nota_engine_section_name(const NotaEngine* e, int32_t i) {
     auto* s = sectionAt(e, i);
     return s ? s->name.c_str() : "";
 }
+int32_t nota_engine_section_deck(const NotaEngine* e, int32_t i) {
+    auto* s = sectionAt(e, i);
+    return s ? s->deck : 0;
+}
 NotaResult nota_engine_set_sections(NotaEngine* e, const NotaSection* sections, int32_t count, int32_t checkpoint) {
+    return nota_engine_set_sections_v2(e, sections, nullptr, count, checkpoint);
+}
+NotaResult nota_engine_set_sections_v2(NotaEngine* e, const NotaSection* sections, const int32_t* decks,
+                                       int32_t count, int32_t checkpoint) {
     if (!e || count < 0 || (count > 0 && !sections)) return NOTA_ERR_INVALID_ARG;
     std::vector<nota::Section> v;
     v.reserve(static_cast<size_t>(count));
     for (int32_t i = 0; i < count; ++i)
-        v.push_back(
-            {sections[i].start_beat, sections[i].length_beats, sections[i].name_utf8 ? sections[i].name_utf8 : ""});
+        v.push_back({sections[i].start_beat, sections[i].length_beats,
+            sections[i].name_utf8 ? sections[i].name_utf8 : "", decks ? std::max(0, decks[i]) : 0});
     ENG(e)->setSections(std::move(v), checkpoint != 0);
     return NOTA_OK;
 }

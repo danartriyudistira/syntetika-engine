@@ -32,6 +32,8 @@ public sealed class ArrangementSection
     public double StartBeat { get; set; }
     public double LengthBeats { get; set; }
     public string Name { get; set; } = "";
+    /// <summary>The deck whose arrangement owns this section.</summary>
+    public int Deck { get; set; }
 }
 
 public sealed partial class ArrangementView
@@ -96,7 +98,10 @@ public sealed partial class ArrangementView
         if (_engine is not { } eng || _sectionsLane.IsDragging) return;
         _sections.Clear();
         foreach (var s in eng.Sections)
-            _sections.Add(new ArrangementSection { StartBeat = s.StartBeat, LengthBeats = s.LengthBeats, Name = s.Name });
+            _sections.Add(new ArrangementSection
+            {
+                StartBeat = s.StartBeat, LengthBeats = s.LengthBeats, Name = s.Name, Deck = s.Deck,
+            });
         _sectionsLane.InvalidateVisual();
     }
 
@@ -107,7 +112,7 @@ public sealed partial class ArrangementView
         _sections.Sort((a, b) => a.StartBeat.CompareTo(b.StartBeat));
         if (_engine is { } eng)
         {
-            eng.SetSections(_sections.Select(s => new SectionInfo(s.StartBeat, s.LengthBeats, s.Name)).ToList());
+            eng.SetSections(_sections.Select(s => new SectionInfo(s.StartBeat, s.LengthBeats, s.Name, s.Deck)).ToList());
             ReloadSections();
         }
         _sectionsLane.InvalidateVisual();
@@ -127,17 +132,49 @@ public sealed partial class ArrangementView
         return n;
     }
 
-    /// <summary>The name a section shows: its own, or "Section N" for its position when automatic.</summary>
-    public string SectionDisplayName(ArrangementSection s) => SectionNames.Display(s.Name, SectionIndex(s));
+    /// <summary>The open deck's index (section ownership and the lane filter).</summary>
+    internal int CurrentDeckIndex => _engine?.CurrentDeck ?? 0;
+    internal bool IsCurrentDeckSection(ArrangementSection s) => s.Deck == CurrentDeckIndex;
+    internal int CurrentDeckSectionCount
+    {
+        get { int n = 0; foreach (var s in _sections) if (s.Deck == CurrentDeckIndex) n++; return n; }
+    }
+
+    /// <summary>Position within the open deck's start-ordered sections — what an automatic
+    /// section name counts. The engine index stays global (all decks share one list).</summary>
+    internal int LocalSectionIndex(ArrangementSection s)
+    {
+        int self = _sections.IndexOf(s), n = 0;
+        for (int i = 0; i < _sections.Count; i++)
+        {
+            var x = _sections[i];
+            if (i == self || x.Deck != s.Deck) continue;
+            if (x.StartBeat < s.StartBeat || (x.StartBeat == s.StartBeat && i < self)) n++;
+        }
+        return n;
+    }
+
+    /// <summary>The name a section shows: its own, or "Section N" for its position in its deck.</summary>
+    public string SectionDisplayName(ArrangementSection s) => SectionNames.Display(s.Name, LocalSectionIndex(s));
 
     // A new section is automatic ("Section N", renumbering with its position), so a session
     // gets Section 1..n without a dialog in the way; renaming is one double-click.
     private ArrangementSection AddSection(double startBeat, double lengthBeats)
     {
+        double start = Math.Max(0, startBeat);
+        double len = Math.Max(_beatsPerBar, lengthBeats);
+        // A section belongs to the open deck, so it stays inside that deck's span.
+        double spanStart = DeckArrangementStartBeats, spanLen = DeckArrangementLengthBeats;
+        if (spanLen > 0)
+        {
+            start = Math.Clamp(start, spanStart, Math.Max(spanStart, spanStart + spanLen - _beatsPerBar));
+            len = Math.Min(len, Math.Max(_beatsPerBar, spanStart + spanLen - start));
+        }
         var s = new ArrangementSection
         {
-            StartBeat = Math.Max(0, startBeat),
-            LengthBeats = Math.Max(_beatsPerBar, lengthBeats),
+            StartBeat = start,
+            LengthBeats = len,
+            Deck = CurrentDeckIndex,
         };
         _sections.Add(s);
         return s;
@@ -153,7 +190,8 @@ public sealed partial class ArrangementView
     // opened before it may hold a stale span: find the one it still means.
     private ArrangementSection? Live(ArrangementSection s)
         => _sections.Contains(s) ? s
-         : _sections.FirstOrDefault(x => x.StartBeat == s.StartBeat && x.LengthBeats == s.LengthBeats && x.Name == s.Name);
+         : _sections.FirstOrDefault(x => x.Deck == s.Deck && x.StartBeat == s.StartBeat
+                                         && x.LengthBeats == s.LengthBeats && x.Name == s.Name);
 
     // Snap a section edge to whole bars — song structure is bar-aligned, always, so this
     // ignores the clip snap grid (which is often finer than a bar).
@@ -169,7 +207,7 @@ public sealed partial class ArrangementView
     private void RenameSection(Control anchor, ArrangementSection s)
     {
         bool automatic = SectionNames.IsAutomatic(s.Name);
-        string automaticName = SectionNames.Automatic(SectionIndex(s));
+        string automaticName = SectionNames.Automatic(LocalSectionIndex(s));
         var box = new TextBox { Text = automatic ? "" : s.Name, PlaceholderText = automaticName, Width = 180, FontSize = 11 };
         var caption = new TextBlock { Classes = { "Caption" }, VerticalAlignment = VerticalAlignment.Center };
         void Caption() => caption.Text = SectionNames.IsAutomatic(box.Text) ? Loc.T("arrangement.sections.automatic_name") : Loc.T("arrangement.sections.custom_name");
@@ -211,10 +249,12 @@ public sealed partial class ArrangementView
     /// what happened, for the status bar.</summary>
     public string ResetSectionNameAtPlayhead()
     {
-        var s = SectionList.LastOrDefault(x => x.StartBeat <= _playheadBeats && _playheadBeats < x.StartBeat + x.LengthBeats);
+        var s = SectionList.LastOrDefault(x => x.Deck == CurrentDeckIndex
+                                              && x.StartBeat <= _playheadBeats
+                                              && _playheadBeats < x.StartBeat + x.LengthBeats);
         if (s is null) return Loc.T("arrangement.sections.no_section_at_the_playhead");
         if (SectionNames.IsAutomatic(s.Name)) return Loc.F("arrangement.sections.already_has_its_automatic_name", SectionDisplayName(s));
-        string was = s.Name, now = SectionNames.Automatic(SectionIndex(s));
+        string was = s.Name, now = SectionNames.Automatic(LocalSectionIndex(s));
         ResetSectionName(s);
         return Loc.F("arrangement.sections.is_again", was, now);
     }
@@ -222,7 +262,13 @@ public sealed partial class ArrangementView
     // ---- edits that carry the arrangement (specs/073) ---------------------
 
     private ArrangementSection? SectionAtPlayhead()
-        => SectionList.LastOrDefault(x => x.StartBeat <= _playheadBeats && _playheadBeats < x.StartBeat + x.LengthBeats);
+        => SectionList.LastOrDefault(x => x.Deck == CurrentDeckIndex
+                                          && x.StartBeat <= _playheadBeats && _playheadBeats < x.StartBeat + x.LengthBeats);
+
+    /// <summary>Section edits that move the arrangement are disabled while decks own separate
+    /// spans: the global remap would reach into another deck (deck-scoped edits come later).</summary>
+    private bool SectionContentEditsAvailable => (_engine?.DeckCount ?? 1) <= 1;
+    private string ContentEditUnavailable => Loc.T("arrangement.sections.content_edit_one_deck");
 
     // A section that overlaps another can't take its content anywhere: whose is the shared part?
     private bool SectionOverlapsAt(int index) => _engine is { } eng && index >= 0 && eng.SectionOverlaps(index);
@@ -275,8 +321,10 @@ public sealed partial class ArrangementView
             SectionsEdited();   // one step: the copy arrives already named
             return true;
         }
-        var next = _sections.Select(x => new SectionInfo(x.StartBeat >= end - 1e-6 ? x.StartBeat + len : x.StartBeat, x.LengthBeats, x.Name))
-                            .Append(new SectionInfo(end, len, live.Name)).ToList();
+        var next = _sections.Select(x => new SectionInfo(
+                                x.Deck == live.Deck && x.StartBeat >= end - 1e-6 ? x.StartBeat + len : x.StartBeat,
+                                x.LengthBeats, x.Name, x.Deck))
+                            .Append(new SectionInfo(end, len, live.Name, live.Deck)).ToList();
         return SectionContentEdit(eng =>
         {
             eng.BeginUndoGroup();
@@ -329,11 +377,14 @@ public sealed partial class ArrangementView
     public string MoveSectionAtPlayhead(bool later)
     {
         if (SectionAtPlayhead() is not { } s) return Loc.T("arrangement.sections.no_section_at_the_playhead");
+        if (!SectionContentEditsAvailable) return ContentEditUnavailable;
         int i = SectionIndex(s);
         string name = SectionDisplayName(s);
         if (SectionOverlapsAt(i)) return OverlapNote(s);
-        if (later && i >= _sections.Count - 1) return Loc.F("arrangement.sections.is_already_the_last_section", name);
-        if (!later && i == 0) return Loc.F("arrangement.sections.is_already_the_first_section", name);
+        int deckCount = _sections.Count(x => x.Deck == s.Deck);
+        int local = LocalSectionIndex(s);
+        if (later && local >= deckCount - 1) return Loc.F("arrangement.sections.is_already_the_last_section", name);
+        if (!later && local == 0) return Loc.F("arrangement.sections.is_already_the_first_section", name);
         if (!MoveSectionWithContent(i, later ? i + 2 : i - 1)) return Loc.F("arrangement.sections.couldnt_move_there", name);
         return later ? Loc.F("arrangement.sections.moved_later", name) : Loc.F("arrangement.sections.moved_earlier", name);
     }
@@ -342,6 +393,7 @@ public sealed partial class ArrangementView
     public string DuplicateSectionWithContentAtPlayhead()
     {
         if (SectionAtPlayhead() is not { } s) return Loc.T("arrangement.sections.no_section_at_the_playhead");
+        if (!SectionContentEditsAvailable) return ContentEditUnavailable;
         if (SectionOverlapsAt(SectionIndex(s))) return OverlapNote(s);
         string name = SectionDisplayName(s);
         return DuplicateSectionWithContent(s) ? Loc.F("arrangement.sections.duplicated_with_its_content", name) : Loc.F("arrangement.sections.couldnt_duplicate", name);
@@ -351,6 +403,7 @@ public sealed partial class ArrangementView
     public string DeleteSectionWithContentAtPlayhead()
     {
         if (SectionAtPlayhead() is not { } s) return Loc.T("arrangement.sections.no_section_at_the_playhead");
+        if (!SectionContentEditsAvailable) return ContentEditUnavailable;
         if (SectionOverlapsAt(SectionIndex(s))) return OverlapNote(s);
         string name = SectionDisplayName(s);
         return DeleteSectionWithContent(s) ? Loc.F("arrangement.sections.deleted_with_its_content", name) : Loc.F("arrangement.sections.couldnt_delete", name);
@@ -417,6 +470,7 @@ public sealed partial class ArrangementView
             onLeft = onRight = false;
             foreach (var s in _o._sections)
             {
+                if (!_o.IsCurrentDeckSection(s)) continue;
                 double x0 = _o.BeatToX(s.StartBeat), x1 = _o.BeatToX(s.StartBeat + s.LengthBeats);
                 if (x < x0 - EdgeGrab || x > x1 + EdgeGrab) continue;
                 bool wide = x1 - x0 > 3 * EdgeGrab;
@@ -456,8 +510,10 @@ public sealed partial class ArrangementView
                 _dragBeat = _pressBeat;
                 bool markerOnly = (e.KeyModifiers & KeyModifiers.Alt) != 0;
                 _overlapping = !markerOnly && _o.SectionOverlapsAt(_from);
-                // A lone section has nowhere else in the order to go: its drag moves the marker.
-                _mode = markerOnly || _overlapping || _o._sections.Count < 2 ? Mode.Move : Mode.Reorder;
+                // A lone section has nowhere else in the order to go, and with deck-owned
+                // sections a reorder would move another deck's content: both keep the marker.
+                _mode = markerOnly || _overlapping || !_o.SectionContentEditsAvailable
+                        || _o.CurrentDeckSectionCount < 2 ? Mode.Move : Mode.Reorder;
             }
             e.Pointer.Capture(this);
             e.Handled = true;
@@ -494,9 +550,16 @@ public sealed partial class ArrangementView
                     InvalidateVisual();
                     break;
                 case Mode.Move when _active is not null:
-                    _active.StartBeat = _o.SnapBar(beat - _grabOffset);
+                {
+                    double start = _o.SnapBar(beat - _grabOffset);
+                    double spanStart = _o.DeckArrangementStartBeats, spanLen = _o.DeckArrangementLengthBeats;
+                    if (spanLen > 0)
+                        start = Math.Clamp(start, spanStart,
+                            Math.Max(spanStart, spanStart + spanLen - _active.LengthBeats));
+                    _active.StartBeat = start;
                     InvalidateVisual();
                     break;
+                }
                 case Mode.Reorder:
                     _dragBeat = beat;
                     _to = TargetBoundary(beat - _grabOffset);
@@ -505,15 +568,22 @@ public sealed partial class ArrangementView
                 case Mode.EdgeLeft when _active is not null:
                 {
                     double start = Math.Min(_o.SnapBar(beat), _fixedBeat - _o._beatsPerBar);
+                    double spanStart = _o.DeckArrangementStartBeats, spanLen = _o.DeckArrangementLengthBeats;
+                    if (spanLen > 0) start = Math.Max(start, spanStart);
                     _active.LengthBeats = _fixedBeat - start;
                     _active.StartBeat = start;
                     InvalidateVisual();
                     break;
                 }
                 case Mode.EdgeRight when _active is not null:
-                    _active.LengthBeats = Math.Max(_o._beatsPerBar, _o.SnapBar(beat) - _fixedBeat);
+                {
+                    double end = _o.SnapBar(beat);
+                    double spanStart = _o.DeckArrangementStartBeats, spanLen = _o.DeckArrangementLengthBeats;
+                    if (spanLen > 0) end = Math.Min(end, spanStart + spanLen);
+                    _active.LengthBeats = Math.Max(_o._beatsPerBar, end - _fixedBeat);
                     InvalidateVisual();
                     break;
+                }
             }
         }
 
@@ -534,6 +604,12 @@ public sealed partial class ArrangementView
                 {
                     double a = _o.SnapBar(Math.Min(_pressBeat, _draftEnd));
                     double b = _o.SnapBar(Math.Max(_pressBeat, _draftEnd));
+                    double spanStart = _o.DeckArrangementStartBeats, spanLen = _o.DeckArrangementLengthBeats;
+                    if (spanLen > 0)
+                    {
+                        a = Math.Clamp(a, spanStart, spanStart + spanLen - _o._beatsPerBar);
+                        b = Math.Clamp(b, a + _o._beatsPerBar, spanStart + spanLen);
+                    }
                     _o.AddSection(a, Math.Max(_o._beatsPerBar, b - a));
                     _o.SectionsEdited();
                 }
@@ -632,17 +708,21 @@ public sealed partial class ArrangementView
             if (s is not null)
             {
                 int bars = (int)Math.Round(s.LengthBeats / Math.Max(1, _o._beatsPerBar));
-                var dup = MenuKit.Item(Loc.T("common.duplicate"), GlyphKind.Duplicate, () => _o.DuplicateSection(s));
-                int idx = _o.SectionIndex(s), n = _o._sections.Count;
+                bool contentEdits = _o.SectionContentEditsAvailable;
+                var dup = MenuKit.Item(Loc.T("common.duplicate"), GlyphKind.Duplicate, () => _o.DuplicateSection(s),
+                    enabled: contentEdits);
+                int idx = _o.SectionIndex(s);
                 bool free = !_o.SectionOverlapsAt(idx);   // overlapping spans keep their content where it is
+                int localIndex = _o.LocalSectionIndex(s);
+                int deckCount = _o.CurrentDeckSectionCount;
                 var earlier = MenuKit.Item(Loc.T("arrangement.sections.move_earlier"), GlyphKind.ChevronLeft,
                     () => { if (_o.Live(s) is { } l) _o.MoveSectionWithContent(_o.SectionIndex(l), _o.SectionIndex(l) - 1); },
-                    enabled: free && idx > 0);
+                    enabled: contentEdits && free && localIndex > 0);
                 var later = MenuKit.Item(Loc.T("arrangement.sections.move_later"), GlyphKind.ChevronRight,
                     () => { if (_o.Live(s) is { } l) _o.MoveSectionWithContent(_o.SectionIndex(l), _o.SectionIndex(l) + 2); },
-                    enabled: free && idx < n - 1);
+                    enabled: contentEdits && free && localIndex < deckCount - 1);
                 var dupContent = MenuKit.Item(Loc.T("arrangement.sections.duplicate_with_content"), GlyphKind.Duplicate,
-                    () => _o.DuplicateSectionWithContent(s), enabled: free);
+                    () => _o.DuplicateSectionWithContent(s), enabled: contentEdits && free);
                 // Fill one session scene with this section: each track's clips inside the span,
                 // cut to it and looping exactly its length. The row is the section, so it is
                 // emptied first; "New scene" appends to the deck the user is in. Scenes keep
@@ -692,18 +772,18 @@ public sealed partial class ArrangementView
                     new Control[]
                     {
                         MenuKit.Danger(Loc.T("common.delete"), GlyphKind.Trash, () => _o.RemoveSection(s)),
-                        MenuKit.Danger(Loc.T("arrangement.sections.delete_with_content"), GlyphKind.Trash, () => _o.DeleteSectionWithContent(s), enabled: free),
+                        MenuKit.Danger(Loc.T("arrangement.sections.delete_with_content"), GlyphKind.Trash, () => _o.DeleteSectionWithContent(s), enabled: contentEdits && free),
                     });
             }
             else
             {
                 flyout.Items.Add(MenuKit.Item(Loc.T("arrangement.sections.add_section_here"), GlyphKind.Plus,
                     () => { _o.AddSection(_o.SnapBar(beat), _o._beatsPerBar * 8); _o.SectionsEdited(); }));
-                if (_o._sections.Count > 0)
+                if (_o.CurrentDeckSectionCount > 0)
                 {
                     flyout.Items.Add(new Separator());
                     flyout.Items.Add(MenuKit.Danger(Loc.T("arrangement.sections.delete_all_sections"), GlyphKind.Trash,
-                        () => { _o._sections.Clear(); _o.SectionsEdited(); }));
+                        () => { _o._sections.RemoveAll(x => x.Deck == _o.CurrentDeckIndex); _o.SectionsEdited(); }));
                 }
             }
             flyout.ShowAt(this, showAtPointer: true);
@@ -727,7 +807,10 @@ public sealed partial class ArrangementView
             ctx.FillRectangle(LaneBg, new Rect(0, 0, w, h));
 
             // Start order while rearranging: the drag's indices are the engine's (sorted) ones.
-            IReadOnlyList<ArrangementSection> list = _mode == Mode.Reorder ? _o.SectionList : _o._sections;
+            // The lane shows only the open deck's sections; other decks have their own.
+            IReadOnlyList<ArrangementSection> list = _mode == Mode.Reorder
+                ? _o.SectionList.Where(_o.IsCurrentDeckSection).ToList()
+                : _o._sections.Where(_o.IsCurrentDeckSection).ToList();
             if (list.Count == 0 && _mode != Mode.Draft)
             {
                 var hint = new NotaFormattedText(Loc.T("arrangement.sections.drag_here_to_mark_a"), CultureInfo.InvariantCulture,

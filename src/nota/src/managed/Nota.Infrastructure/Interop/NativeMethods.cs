@@ -287,11 +287,18 @@ internal static partial class NativeMethods
     [LibraryImport(Lib, EntryPoint = "nota_engine_section_length")]
     internal static partial double SectionLength(IntPtr engine, int index);
 
+    [LibraryImport(Lib, EntryPoint = "nota_engine_section_deck")]
+    internal static partial int SectionDeck(IntPtr engine, int index);
+
     [LibraryImport(Lib, EntryPoint = "nota_engine_section_name")]
     internal static partial IntPtr SectionName(IntPtr engine, int index);
 
     [LibraryImport(Lib, EntryPoint = "nota_engine_set_sections")]
     internal static partial NotaResult SetSections(IntPtr engine, [In] NotaSection[] sections, int count, int checkpoint);
+
+    [LibraryImport(Lib, EntryPoint = "nota_engine_set_sections_v2")]
+    internal static partial NotaResult SetSectionsV2(IntPtr engine, [In] NotaSection[] sections,
+        [In] int[] decks, int count, int checkpoint);
 
     [LibraryImport(Lib, EntryPoint = "nota_section_move")]
     internal static partial NotaResult SectionMove(IntPtr engine, int index, int toBoundary);

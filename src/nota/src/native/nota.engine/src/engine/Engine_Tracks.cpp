@@ -2760,7 +2760,7 @@ bool Engine::sectionOverlaps(int32_t index) const {
     if (index < 0 || index >= static_cast<int32_t>(ss.size())) return false;
     const Section& s = ss[index];
     for (int32_t i = 0; i < static_cast<int32_t>(ss.size()); ++i) {
-        if (i == index) continue;
+        if (i == index || ss[i].deck != s.deck) continue;
         const double a = std::max(s.startBeat, ss[i].startBeat);
         const double b = std::min(s.startBeat + s.lengthBeats, ss[i].startBeat + ss[i].lengthBeats);
         if (b - a > kSecEps) return true;
@@ -2779,6 +2779,9 @@ bool insideSection(const std::vector<Section>& ss, double beat) {
 
 bool Engine::moveSection(int32_t index, int32_t toBoundary) {
     if (!authoring_) return false;
+    // A section's content edit shifts the timeline; with one deck per arrangement that would
+    // reach into another deck. Disabled until the edit is deck-scoped (UI says why).
+    if (graphDeckCount(*authoring_) > 1) return false;
     const auto& ss = authoring_->sections;
     const auto n = static_cast<int32_t>(ss.size());
     if (index < 0 || index >= n || toBoundary < 0 || toBoundary > n) return false;
@@ -2812,6 +2815,7 @@ bool Engine::moveSection(int32_t index, int32_t toBoundary) {
 
 bool Engine::deleteSectionWithContent(int32_t index) {
     if (!authoring_) return false;
+    if (graphDeckCount(*authoring_) > 1) return false;
     const auto& ss = authoring_->sections;
     if (index < 0 || index >= static_cast<int32_t>(ss.size()) || sectionOverlaps(index)) return false;
     const double a = ss[index].startBeat, b = a + ss[index].lengthBeats, len = b - a;
@@ -2853,6 +2857,7 @@ bool Engine::deleteSectionWithContent(int32_t index) {
 
 bool Engine::duplicateSectionWithContent(int32_t index) {
     if (!authoring_) return false;
+    if (graphDeckCount(*authoring_) > 1) return false;
     const auto& ss = authoring_->sections;
     if (index < 0 || index >= static_cast<int32_t>(ss.size()) || sectionOverlaps(index)) return false;
     const double a = ss[index].startBeat, b = a + ss[index].lengthBeats, len = b - a;

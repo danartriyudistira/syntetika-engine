@@ -267,7 +267,8 @@ public sealed partial class NotaEngine : IAudioEngine
             var list = new SectionInfo[n];
             for (int i = 0; i < n; i++)
                 list[i] = new SectionInfo(NativeMethods.SectionStart(_handle, i), NativeMethods.SectionLength(_handle, i),
-                    Marshal.PtrToStringUTF8(NativeMethods.SectionName(_handle, i)) ?? "");
+                    Marshal.PtrToStringUTF8(NativeMethods.SectionName(_handle, i)) ?? "",
+                    NativeMethods.SectionDeck(_handle, i));
             return list;
         }
     }
@@ -275,12 +276,16 @@ public sealed partial class NotaEngine : IAudioEngine
     {
         ThrowIfDisposed();
         var rows = new NativeMethods.NotaSection[sections.Count];
+        var decks = new int[sections.Count];
         try
         {
             for (int i = 0; i < rows.Length; i++)
+            {
                 rows[i] = new NativeMethods.NotaSection(sections[i].StartBeat, sections[i].LengthBeats,
                     Marshal.StringToCoTaskMemUTF8(sections[i].Name ?? ""));
-            Check(NativeMethods.SetSections(_handle, rows, rows.Length, checkpoint ? 1 : 0));
+                decks[i] = sections[i].Deck;
+            }
+            Check(NativeMethods.SetSectionsV2(_handle, rows, decks, rows.Length, checkpoint ? 1 : 0));
         }
         finally
         {

@@ -9,18 +9,19 @@ window shows.
 ### Added
 
 - **Deck strip in the Arrangement**: the open deck, its tabs and a **+ Deck** key now sit
-  above the Overview. Each deck has its own arrangement; sections and tempo are shared.
+  above the Overview. Each deck has its own arrangement and sections; tempo is shared.
 - **Deck tab menu in the Arrangement**: right-click a deck to rename, duplicate or delete it
   without going back to the Session.
 - **One arrangement span per deck**: switching decks shows that deck's clips from its local
   bar 1 on the one timeline, and the transport keeps rolling. A new deck gets an empty
   32-bar span; **Duplicate** copies the deck's clips into its copy's span; **Delete** removes
-  that span's clips. Sections stay global. Project format v37 saves every span.
+  that span's clips. **Sections belong to the open deck**, so a new deck starts with an empty
+  section lane. Project format v38 saves every span and section owner.
 
 ### Changed
 
-- **A new deck starts with eight empty scenes and an empty 32-bar arrangement**, instead of
-  one lonely row. The status line says sections stay shared.
+- **A new deck starts with eight empty scenes, an empty 32-bar arrangement and no sections**,
+  instead of one lonely row.
 
 ### Fixed
 
@@ -29,6 +30,10 @@ window shows.
   in the project.
 - **Switching decks is refused while recording**, so a take always writes into the grid it
   started on.
+- **Section content edits** (move, duplicate or delete *with content*) are disabled while a
+  project has more than one deck: the global timeline remap would reach into another deck.
+  Adding, renaming, deleting markers, looping, selecting and Copy section to Session still
+  work per deck.
 
 ## [1.0.2] — 2026-11-29
 
