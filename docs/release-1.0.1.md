@@ -43,9 +43,9 @@ i5-10310U, UHD 620, RAM 16 GB single-channel, 1080p60:
 | Visual Output ditutup | ~345 MB, prioritas BelowNormal, render off |
 | Sesi panjang yang membesar > 1,2 GB saat tersembunyi | disimpan lalu dihentikan, mulai segar saat diminta |
 
-## Clip editor: zoom dan per-clip loop (rebuild macOS)
+## Clip editor: zoom dan per-clip loop (rebuild macOS + Windows)
 
-DMG macOS 1.0.1 ini di-rebuild dari `main` dan menambahkan:
+DMG macOS 1.0.1 dan installer Windows 1.0.1 di-rebuild dari `main` yang sama dan menambahkan:
 
 - **Kontrol zoom terlihat** di clip editor MIDI dan audio: `− / 100% / +`, klik persentase
   untuk fit width. MIDI mempertahankan **Fit notes (⇧F)**; audio punya chip **Fit**.
@@ -110,6 +110,6 @@ Persyaratan: Windows 10/11 x64. Tanpa .NET/VC++/FFmpeg terpasang pun jalan.
 ## Checksums
 
 ```
-193338753c29b9c5480d319313fda8b7e2dbf9271aa2cffdab815ffc556a859f  Syntetika-Engine-Setup-1.0.1-x64.exe
+4cf0e01dc3be94642d868bfa16033bc082a50858bbd6945df90a44df8122ab65  Syntetika-Engine-Setup-1.0.1-x64.exe
 a65fba505a36c26f554b6fabafe13a4fc7ad8f4ac8e4de5d90e83e1e586304b1  Syntetika-Engine-1.0.1-arm64.dmg
 ```
