@@ -1,8 +1,8 @@
-# Syntetika Engine 1.0.2 — pre-release · layer, composition & section-to-Session (Windows x64 + macOS arm64)
+# Syntetika Engine 1.0.2 — layer, composition & section-to-Session (Windows x64 + macOS arm64)
 
-Rilis ini ditandai **Pre-release** di GitHub. Panel **Layer** dan **Composition**, ikon baru,
-serta **Copy section to Session** tersedia untuk macOS arm64 dan Windows x64;
-**1.0.1 tetap rilis stabil terbaru**.
+Syntetika Engine 1.0.2 adalah rilis **stabil terbaru** untuk Windows x64 dan macOS Apple
+Silicon. Panel **Layer** dan **Composition**, ikon baru, serta **Copy section to Session**
+tersedia di kedua platform.
 
 ## Yang baru
 

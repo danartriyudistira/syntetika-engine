@@ -6,9 +6,8 @@ Syntetika Engine is a live audio-visual workspace: Nota's Session view, with an 
 
 ![Syntetika Engine: the Session grid and OpenVJ tab driving a monochrome ink kaleidoscope in the always-on-top visual output](docs/images/syntetika-engine.png)
 
-> **Syntetika Engine 1.0.1 is the latest release** for Windows x64 and macOS Apple Silicon.
-> **1.0.2 is a pre-release** for testing (layer/composition panels, Copy section to Session)
-> on Windows x64 and macOS arm64.
+> **Syntetika Engine 1.0.2 is the latest release** for Windows x64 and macOS Apple Silicon —
+> layer/composition panels, the new S icon and Copy section to Session.
 > All 0.1.x releases are beta / pre-release and are not supported for daily use.
 > What works, known limits and the roadmap: [docs/04-status-dan-rencana.md](docs/04-status-dan-rencana.md).
 > Next macOS build priorities: [docs/07-macos-prioritas.md](docs/07-macos-prioritas.md).
@@ -17,8 +16,8 @@ Syntetika Engine is a live audio-visual workspace: Nota's Session view, with an 
 
 | Platform | Version | File |
 |---|---|---|
-| **Windows x64** | **1.0.1 stable** | [`Syntetika-Engine-Setup-1.0.1-x64.exe`](https://github.com/danartriyudistira/syntetika-engine/releases/latest) |
-| **macOS arm64** | **1.0.1 stable** | [`Syntetika-Engine-1.0.1-arm64.dmg`](https://github.com/danartriyudistira/syntetika-engine/releases/latest) |
+| **Windows x64** | **1.0.2** | [`Syntetika-Engine-Setup-1.0.2-x64.exe`](https://github.com/danartriyudistira/syntetika-engine/releases/latest) |
+| **macOS arm64** | **1.0.2** | [`Syntetika-Engine-1.0.2-arm64.dmg`](https://github.com/danartriyudistira/syntetika-engine/releases/latest) |
 
 Only the installer/DMG needs to be downloaded. SHA-256 hashes are **optional** and listed in
 the release notes and [docs/download.md](docs/download.md).
@@ -77,7 +76,7 @@ revisions and file-level changes are listed in [ATTRIBUTION.md](ATTRIBUTION.md).
 
 ## Run it
 
-### Windows (x64, stable 1.0.1)
+### Windows (x64, 1.0.2)
 
 Download the installer from the
 [latest release](https://github.com/danartriyudistira/syntetika-engine/releases/latest), or
@@ -91,7 +90,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-win.ps1
 The Windows installer is self-contained (no .NET, VC++ or FFmpeg needed) and installs per user
 by default. Build/packaging details: [docs/05-windows.md](docs/05-windows.md).
 
-### macOS (Apple Silicon, stable 1.0.1)
+### macOS (Apple Silicon, 1.0.2)
 
 Download the DMG from the
 [latest release](https://github.com/danartriyudistira/syntetika-engine/releases/latest),
