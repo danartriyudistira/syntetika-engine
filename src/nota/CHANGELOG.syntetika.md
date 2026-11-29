@@ -4,6 +4,25 @@ Syntetika Engine's own changes. The underlying Nota engine keeps its version in 
 and its own changelog in the patch sources; this file is what the app's **What's New**
 window shows.
 
+## [1.0.3] — 2026-11-29
+
+### Added
+
+- **Deck strip in the Arrangement**: the open deck, its tabs and a **+ Deck** key now sit
+  above the Overview, with a visible note that the arrangement and sections are still shared
+  by every deck.
+
+### Changed
+
+- **A new deck starts with eight empty scenes**, the same shape a fresh project has, instead
+  of one lonely row. The status line says the arrangement and sections stay shared.
+
+### Fixed
+
+- **Copy section to Session follows the Session's local scene numbering** and groups its
+  scenes by deck. Its "New scene" now lands at the end of the open deck, not the last deck
+  in the project.
+
 ## [1.0.2] — 2026-11-29
 
 ### Added
@@ -20,16 +39,6 @@ window shows.
   every track's clips inside the section land in that scene, cut to the section edges and
   looping exactly its length. Copy into an existing scene or a new one named after the
   section. One undo step.
-
-### Changed
-
-- **Deck context in the Arrangement**: a deck strip above the Overview shows the open deck,
-  switches it, and adds a deck — with a visible note that the arrangement and sections are
-  still shared by every deck.
-- **A new deck starts with eight empty scenes**, the same shape a fresh project has, instead
-  of one lonely row. The status line says the arrangement and sections stay shared.
-- **Copy section to Session lists scenes by deck with the Session's local numbering**, and
-  its "New scene" lands at the end of the open deck, not the last deck in the project.
 
 ### Fixed
 

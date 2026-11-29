@@ -9,7 +9,7 @@ diffs are in `patches/`.
   (`#8CFF32`) on the product site's black ground. macOS `.icns`, Windows `.ico` and Linux PNG
   assets all come from `src/nota/assets/syntetika-icon.svg`.
 
-## Deck clarity (1.0.2)
+## Deck clarity (1.0.3)
 
 - The Arrangement gained a deck strip: open deck, switch, add — and an explicit note that
   the arrangement and sections are shared by every deck.
