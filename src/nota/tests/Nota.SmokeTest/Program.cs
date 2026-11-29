@@ -663,6 +663,14 @@ if (args.Length >= 1 && args[0] == "--range-clipboard")
     Console.WriteLine(failures == 0 ? "RANGE CLIPBOARD PASSED" : $"RANGE CLIPBOARD FAILED ({failures})");
     return failures == 0 ? 0 : 1;
 }
+// A section copied into one session scene alone: `--section-to-session`. Also part of the full run.
+if (args.Length >= 1 && args[0] == "--section-to-session")
+{
+    Console.WriteLine("-- section to session --");
+    foreach (var (ok, label) in SectionToSessionTests.Run()) Check(ok, label);
+    Console.WriteLine(failures == 0 ? "SECTION TO SESSION PASSED" : $"SECTION TO SESSION FAILED ({failures})");
+    return failures == 0 ? 0 : 1;
+}
 // Stereo Map measurements alone: `--stereomap`. Also part of the full run.
 if (args.Length >= 1 && args[0] == "--stereomap")
 {
@@ -16542,6 +16550,9 @@ foreach (var (ok, label) in ArticulationUiTests.Run()) Check(ok, label);
 
 Console.WriteLine("-- range clipboard --");
 foreach (var (ok, label) in RangeClipboardTests.Run()) Check(ok, label);
+
+Console.WriteLine("-- section to session --");
+foreach (var (ok, label) in SectionToSessionTests.Run()) Check(ok, label);
 
 Console.WriteLine("-- pan law --");
 foreach (var (ok, label) in PanLawTests.Run()) Check(ok, label);

@@ -777,6 +777,13 @@ class Engine {
     // filled, or -1 when nothing landed.
     int32_t arrangementClipsToSession(const std::vector<std::pair<int32_t, int32_t>>& sel, int32_t startScene);
     int32_t pasteClipBlockToSession(int32_t destTrackId, int32_t startScene);
+    // A section (or any time span) as one scene: every launchable track with clips inside
+    // [startBeat,endBeat) gets one slot cut to the span, looping exactly its length. The
+    // largest-overlap clip is the base (name, warp, envelopes); extra MIDI clips on the same
+    // track merge their notes into it. The target row is cleared first, so the scene plays
+    // the section alone. scene -1 appends a new row. One undo step; returns the row, or -1
+    // when the span covers no clip or the row is out of range.
+    int32_t sectionToSession(double startBeat, double endBeat, int32_t scene);
     // Session -> Arrangement for a set of slots (trackId, scene): every track's slots, in scene
     // order, land back to back from atBeat, all tracks starting together. The block is placed
     // like a paste — shifted right as a whole until it overlaps nothing — and, with

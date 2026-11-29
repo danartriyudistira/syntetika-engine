@@ -442,6 +442,12 @@ public sealed partial class NotaEngine
     public int ArrangementClipsToSession((int trackId, int clipIndex)[] sel, int startScene = -1)
     { ThrowIfDisposed(); var (t, c) = SplitSel(sel); return NativeMethods.ClipsToSession(_handle, t, c, sel.Length, startScene); }
 
+    /// <summary>Copies the clips inside [start,end) into one session scene: each launchable track
+    /// gets one slot cut to the span and looping its length. startScene -1 appends a new row;
+    /// the row is emptied first. Returns the scene row filled, or -1 when nothing landed.</summary>
+    public int SectionToSession(double startBeat, double endBeat, int startScene = -1)
+    { ThrowIfDisposed(); return NativeMethods.SectionToSession(_handle, startBeat, endBeat, startScene); }
+
     /// <summary>Pastes the block clipboard into session slots, remapped so its top track lands on
     /// <paramref name="destTrackId"/> (-1 = the source tracks); slots fill as in
     /// <see cref="ArrangementClipsToSession"/>. Returns the first scene row filled, or -1.</summary>

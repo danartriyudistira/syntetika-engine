@@ -246,6 +246,9 @@ internal static partial class NativeMethods
     [LibraryImport(Lib, EntryPoint = "nota_clips_block_paste_to_session")]
     internal static partial int ClipsBlockPasteToSession(IntPtr engine, int destTrackId, int startScene);
 
+    [LibraryImport(Lib, EntryPoint = "nota_section_to_session")]
+    internal static partial int SectionToSession(IntPtr engine, double start, double end, int startScene);
+
     [LibraryImport(Lib, EntryPoint = "nota_session_slots_to_arrangement")]
     internal static partial int SessionSlotsToArrangement(IntPtr engine, [In] int[] trackIds, [In] int[] scenes, int count, double atBeat, int destTrackId);
 

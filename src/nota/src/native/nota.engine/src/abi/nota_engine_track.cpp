@@ -628,6 +628,9 @@ int32_t nota_clips_to_session(
 int32_t nota_clips_block_paste_to_session(NotaEngine* e, int32_t dest_track_id, int32_t start_scene) {
     return e ? ENG(e)->pasteClipBlockToSession(dest_track_id, start_scene) : -1;
 }
+int32_t nota_section_to_session(NotaEngine* e, double start, double end, int32_t start_scene) {
+    return e ? ENG(e)->sectionToSession(start, end, start_scene) : -1;
+}
 int32_t nota_session_slots_to_arrangement(
     NotaEngine* e, const int32_t* track_ids, const int32_t* scenes, int32_t n, double at_beat, int32_t dest_track_id) {
     return e ? ENG(e)->sessionSlotsToArrangement(makeSel(track_ids, scenes, n), at_beat, dest_track_id) : 0;

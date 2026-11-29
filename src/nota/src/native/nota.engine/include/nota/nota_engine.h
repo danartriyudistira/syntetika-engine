@@ -1756,6 +1756,12 @@ NOTA_API int32_t    nota_clips_last_placed(NotaEngine* engine, int32_t* out_trac
  * first scene row filled, or -1 when nothing landed. */
 NOTA_API int32_t    nota_clips_to_session(NotaEngine* engine, const int32_t* track_ids, const int32_t* clip_indices, int32_t count, int32_t start_scene);
 NOTA_API int32_t    nota_clips_block_paste_to_session(NotaEngine* engine, int32_t dest_track_id, int32_t start_scene);
+/* A section (or any time span) -> one session scene: every launchable track with clips
+ * inside [start,end) gets one slot cut to the span, looping exactly its length (extra MIDI
+ * clips on a track merge; an audio track keeps its largest overlap). The target row is
+ * emptied first; start_scene -1 appends a new row. One undo step. -> the scene row filled,
+ * or -1 when the span covers no clip or the row is out of range. */
+NOTA_API int32_t    nota_section_to_session(NotaEngine* engine, double start, double end, int32_t start_scene);
 /* Session slots (track_ids[i], scenes[i]) -> arrangement clips: each track's slots, in scene
  * order, land back to back from at_beat, all tracks together, placed like a paste (the whole
  * block shifts right until it overlaps nothing) and remapped onto dest_track_id (-1 = their

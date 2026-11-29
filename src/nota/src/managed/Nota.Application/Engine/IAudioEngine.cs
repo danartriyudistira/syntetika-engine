@@ -384,6 +384,12 @@ public interface IAudioEngine : IDisposable
     /// consecutive slots from startScene (-1 = the first scene row where every slot needed is empty;
     /// missing rows are appended). One undo step. Returns the first scene row filled, or -1.</summary>
     int ArrangementClipsToSession((int trackId, int clipIndex)[] sel, int startScene = -1);
+    /// <summary>Copies the arrangement clips inside [start,end) into one session scene: every
+    /// launchable track gets one slot cut to the span and looping exactly its length (extra MIDI
+    /// clips merge; an audio track keeps its largest overlap). The row is emptied first, so the
+    /// scene is the section alone; startScene -1 appends a new row. One undo step. Returns the
+    /// scene row filled, or -1 when the span covers no clip or the row is out of range.</summary>
+    int SectionToSession(double startBeat, double endBeat, int startScene = -1);
     /// <summary>Pastes the block clipboard into session slots, its top track remapped onto destTrackId
     /// (-1 = the source tracks). Returns the first scene row filled, or -1.</summary>
     int PasteClipBlockToSession(int destTrackId, int startScene);

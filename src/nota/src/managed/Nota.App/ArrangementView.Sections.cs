@@ -290,6 +290,25 @@ public sealed partial class ArrangementView
     private bool DeleteSectionWithContent(ArrangementSection s)
         => Live(s) is { } live && SectionContentEdit(eng => eng.DeleteSectionWithContent(SectionIndex(live)));
 
+    /// <summary>Copy a section's content into one session scene: every track's clips inside the
+    /// span, cut to it and looping exactly its length; the row is emptied first. <paramref
+    /// name="scene"/> -1 appends a new row named after the section. Returns the row, or -1.</summary>
+    public int CopySectionToSession(ArrangementSection s, int scene = -1)
+    {
+        if (_engine is not { } eng || Live(s) is not { } live) return -1;
+        string name = SectionDisplayName(live);
+        int row = eng.SectionToSession(live.StartBeat, live.StartBeat + live.LengthBeats, scene);
+        if (row < 0)
+        {
+            StatusMessage?.Invoke(Loc.F("arrangement.sections.couldnt_copy_to_session", name));
+            return -1;
+        }
+        if (scene < 0) eng.SetSceneName(row, name);
+        SessionChanged?.Invoke();
+        StatusMessage?.Invoke(Loc.F("arrangement.sections.copied_to_session_scene", name, row + 1));
+        return row;
+    }
+
     /// <summary>Command palette: swap the section under the playhead with its neighbour, content
     /// and all. Returns what happened, for the status bar.</summary>
     public string MoveSectionAtPlayhead(bool later)
@@ -609,6 +628,25 @@ public sealed partial class ArrangementView
                     enabled: free && idx < n - 1);
                 var dupContent = MenuKit.Item(Loc.T("arrangement.sections.duplicate_with_content"), GlyphKind.Duplicate,
                     () => _o.DuplicateSectionWithContent(s), enabled: free);
+                // Fill one session scene with this section: each track's clips inside the span,
+                // cut to it and looping exactly its length. The row is the section, so it is
+                // emptied first; "New scene" appends one named after the section.
+                var toSession = MenuKit.Item(Loc.T("arrangement.sections.copy_section_to_session"), GlyphKind.Grid);
+                if (_o._engine is { } eng)
+                {
+                    for (int sc = 0; sc < eng.SceneCount; sc++)
+                    {
+                        int target = sc;
+                        string name = eng.GetSceneName(target);
+                        toSession.Items.Add(MenuKit.Item(
+                            name.Length > 0 ? $"{target + 1} · {name}" : Loc.F("arrangement.lane_control.scene", target + 1),
+                            null, () => _o.CopySectionToSession(s, target)));
+                    }
+                    toSession.Items.Add(new Separator());
+                    toSession.Items.Add(MenuKit.Item(Loc.T("arrangement.sections.new_scene"), GlyphKind.Plus,
+                        () => _o.CopySectionToSession(s, -1)));
+                }
+                else toSession.IsEnabled = false;
                 MenuKit.AddGroups(flyout.Items,
                     new Control[] { MenuKit.Header(_o.SectionDisplayName(s), null, Loc.Plural("arrangement.sections.section_bars", bars)) },
                     new Control[]
@@ -621,6 +659,7 @@ public sealed partial class ArrangementView
                         MenuKit.Item(Loc.T("arrangement.sections.loop_section"), GlyphKind.Cycle, () => _o.SetLoopRegion(s.StartBeat, s.StartBeat + s.LengthBeats)),   // raises LoopChanged itself
                         MenuKit.Item(Loc.T("arrangement.sections.select_section"), GlyphKind.Select, () => _o.SelectSectionRange(s)),
                     },
+                    new Control[] { toSession },
                     new Control[] { earlier, later },
                     new Control[] { dup, dupContent },
                     new Control[]

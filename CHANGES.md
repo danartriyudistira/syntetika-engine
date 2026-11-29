@@ -9,6 +9,14 @@ diffs are in `patches/`.
   (`#8CFF32`) on the product site's black ground. macOS `.icns`, Windows `.ico` and Linux PNG
   assets all come from `src/nota/assets/syntetika-icon.svg`.
 
+## Section to Session (1.0.2)
+
+- The Sections lane's right-click menu copies a section into one Session scene: every
+  launchable track's clips inside the span are cut to its edges and loop exactly its length
+  (extra MIDI clips on a track merge; an audio track keeps its largest overlap). The target
+  row is emptied first, so the scene is the section alone. New rows are named after the
+  section. One undo step.
+
 ## OpenVJ layer and composition panels (1.0.2)
 
 - The OpenVJ tab follows the Session selection: a clip slot edits the clip, a **track header**

@@ -16,6 +16,10 @@ window shows.
   A/B crossfader, curve and the composition effect chain.
 - Both panels support the same add/remove/reorder/bypass/mix/parameter editing as the clip
   panel, with undo/redo, and save with the project.
+- **Copy section to Session**: right-click a section and copy it into a Session scene —
+  every track's clips inside the section land in that scene, cut to the section edges and
+  looping exactly its length. Copy into an existing scene or a new one named after the
+  section. One undo step.
 
 ### Fixed
 

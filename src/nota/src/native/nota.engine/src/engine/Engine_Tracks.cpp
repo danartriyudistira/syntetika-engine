@@ -3793,6 +3793,134 @@ bool Engine::copyRange(const std::vector<int32_t>& trackIds, double start, doubl
     return true;
 }
 
+// A section (or any time span) as one session scene. Each launchable track with clips in
+// the span becomes one slot cut to the span and looping exactly its length, so launching
+// the scene plays the section as a piece — arrangement clips shorter than the section keep
+// their place and leave silence, longer ones are cut at the section edge. The largest
+// overlap is the base piece (name, envelopes, warp, controllers); extra MIDI clips on the
+// same track merge their notes into it. A track with several audio clips in the span keeps
+// the one covering most of it (one slot holds one take). The target row is emptied first
+// so the scene is the section alone; scene -1 appends a new row.
+int32_t Engine::sectionToSession(double startBeat, double endBeat, int32_t scene) {
+    constexpr double eps = 1e-6;
+    if (!authoring_ || endBeat <= startBeat + eps) return -1;
+    if (scene >= authoring_->sceneCount) return -1;
+    const double len = endBeat - startBeat;
+    const double spb = transport_.samplesPerBeat(), devSR = transport_.sampleRate();
+
+    struct Piece {
+        int32_t trackId = -1;
+        bool midi = false;
+        bool any = false;
+        double overlap = 0.0;
+        MidiClip mc;
+        AudioClip ac;
+        double audioRel = 0.0; // the audio clip's start inside the section
+    };
+    std::vector<Piece> pieces;
+    for (const auto& t : authoring_->tracks) {
+        if (t->type() != TrackType::Instrument && t->type() != TrackType::Audio) continue;
+        Piece p;
+        p.trackId = t->id();
+        p.midi = t->type() == TrackType::Instrument;
+        if (p.midi) {
+            for (const auto& c : t->midiClips) {
+                const double cs = c.startBeat, ce = cs + c.lengthBeats;
+                if (ce <= startBeat + eps || cs >= endBeat - eps) continue;
+                const double ov = std::min(ce, endBeat) - std::max(cs, startBeat);
+                MidiClip slice = midiSlice(c, startBeat, endBeat);
+                const double rel = slice.startBeat - startBeat;
+                std::vector<Note> notes = slice.notes;
+                for (auto& n : notes) n.startBeat += rel;
+                if (!p.any) {
+                    p.mc = std::move(slice); // the first piece shapes the slot
+                    p.mc.notes.clear();
+                    p.mc.startBeat = 0.0;
+                    p.any = true;
+                    p.overlap = ov;
+                } else if (ov > p.overlap) {
+                    // A bigger piece takes over the shape (name, envelopes, controllers) but
+                    // keeps every note collected so far.
+                    auto shape = std::move(slice);
+                    shape.startBeat = 0.0;
+                    shape.notes = std::move(p.mc.notes);
+                    p.mc = std::move(shape);
+                    p.overlap = ov;
+                }
+                for (const auto& n : notes) {
+                    if (n.startBeat < -eps) continue;
+                    Note m = n;
+                    m.lengthBeats = std::min(m.lengthBeats, std::max(0.0, len - m.startBeat));
+                    p.mc.notes.push_back(m);
+                }
+            }
+        } else {
+            for (const auto& c : t->clips) {
+                const double cs = c.startBeat, ce = cs + audioDisplayLenBeats(c, spb, devSR, tempoMap());
+                if (ce <= startBeat + eps || cs >= endBeat - eps) continue;
+                const double ov = std::min(ce, endBeat) - std::max(cs, startBeat);
+                if (p.any && ov <= p.overlap) continue;
+                p.ac = audioSlice(c, startBeat, endBeat, spb, devSR, tempoMap());
+                p.audioRel = std::max(0.0, p.ac.startBeat - startBeat);
+                p.any = true;
+                p.overlap = ov;
+            }
+        }
+        if (p.any) pieces.push_back(std::move(p));
+    }
+    if (pieces.empty()) return -1;
+
+    beginUndoGroup();
+    const int32_t row = scene < 0 ? insertScene(authoring_->sceneCount) : scene;
+    if (row < 0) {
+        endUndoGroup();
+        return -1;
+    }
+    for (const auto& p : pieces) {
+        auto old = findTrackAuthoring(p.trackId);
+        if (!old) continue;
+        if (p.midi != (old->type() == TrackType::Instrument)) continue;
+        auto nt = cloneTrack(*old);
+        if (static_cast<int32_t>(nt->sessionSlots.size()) < authoring_->sceneCount)
+            nt->sessionSlots.resize(authoring_->sceneCount);
+        SessionSlot slot;
+        slot.hasClip = true;
+        slot.lengthBeats = len;
+        if (p.midi) {
+            slot.midi = p.mc;
+            slot.midi.startBeat = 0.0;
+            slot.midi.lengthBeats = len;
+            slot.midi.loop = false;
+            slot.midi.loopLengthBeats = 0.0;
+            slot.midi.active = true;
+            slot.name = slot.midi.name;
+        } else {
+            slot.audio = p.ac;
+            slot.audio.startBeat = p.audioRel; // a late clip keeps its place inside the loop
+            slot.audio.active = true;
+            if (warpNeedsBuild(slot.audio, false))
+                configureClipWarp(slot.audio, spb, devSR);
+            slot.name = slot.audio.name;
+        }
+        replaceSlotContent(nt->sessionSlots[row], std::move(slot));
+        republishWithTrack(p.trackId, nt);
+    }
+    // Empty the rest of the row: the scene is the section, not a merge with what was there.
+    for (const auto& t : authoring_->tracks) {
+        if (t->type() != TrackType::Instrument && t->type() != TrackType::Audio) continue;
+        const auto mine = std::find_if(pieces.begin(), pieces.end(),
+            [&](const Piece& p) { return p.trackId == t->id(); });
+        if (mine != pieces.end()) continue;
+        if (row >= static_cast<int32_t>(t->sessionSlots.size())) continue;
+        if (!t->sessionSlots[row].hasClip) continue;
+        auto nt = cloneTrack(*t);
+        replaceSlotContent(nt->sessionSlots[row], SessionSlot{});
+        republishWithTrack(t->id(), nt);
+    }
+    endUndoGroup();
+    return row;
+}
+
 bool Engine::cutRange(const std::vector<int32_t>& trackIds, double start, double end) {
     if (!copyRange(trackIds, start, end)) return false;
     deleteClipsInRange(trackIds, start, end, /*withAutomation=*/true);
