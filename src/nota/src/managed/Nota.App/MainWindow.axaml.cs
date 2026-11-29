@@ -1089,6 +1089,15 @@ public partial class MainWindow : Window
 
     private void OnTapTempo(object? sender, RoutedEventArgs e) => TapTempoBeat();
 
+    // Resync is a transport-time action like Tap, so it sits beside it and works from any
+    // view: every playing Session clip restarts from position 0 together.
+    private void OnResync(object? sender, RoutedEventArgs e)
+    {
+        if (_session is null) return;
+        _session.ResyncPlaying();
+        _session.UpdateStates();
+    }
+
     // One beat of tap tempo, from the TAP cell or the palette. The tempo follows from the
     // second tap on; the dots fill 1–4 and wrap, and clear once the series times out.
     private void TapTempoBeat()

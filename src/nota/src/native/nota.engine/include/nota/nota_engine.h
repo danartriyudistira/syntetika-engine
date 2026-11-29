@@ -1591,6 +1591,9 @@ NOTA_API NotaResult nota_session_release_slot(NotaEngine* engine, int32_t track_
  * slots are skipped, so no unrelated track stops. Returns how many slots were queued. */
 NOTA_API int32_t    nota_session_resync_slots(NotaEngine* engine, const int32_t* track_ids,
                                               const int32_t* scenes, int32_t count);
+/* Resolume-style resync of what is playing now: every playing Session slot jumps to 0 at the
+ * next block, together. Returns how many slots restarted. */
+NOTA_API int32_t    nota_session_resync_playing(NotaEngine* engine);
 /* Hand one track back to the Arrangement: stops its session clip right away. */
 NOTA_API NotaResult nota_session_track_back_to_arrangement(NotaEngine* engine, int32_t track_id);
 /* Playing slot of a track (-1 none) and its loop-local position in beats (progress). */

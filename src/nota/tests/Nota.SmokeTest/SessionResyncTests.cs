@@ -58,5 +58,23 @@ internal static class SessionResyncTests
         Render(2);
         yield return (queued2 == 1 && e.SessionPlayingSlot(empty) == -1 && e.SessionPlayingSlot(a) == 0,
             "an empty slot is skipped and no other track stops");
+
+        // The toolbar's Resync acts on what is playing, without a selection: offset the two
+        // clips again, then restart every sounding slot together from 0.
+        e.SetLaunchQuant(0);
+        e.LaunchSlot(b, 0);
+        Render(6);
+        double oa = e.SessionSlotPosition(a), ob = e.SessionSlotPosition(b);
+        yield return (Math.Abs(oa - ob) > 0.02,
+            $"before a playing resync the clocks are offset again ({oa:0.###} / {ob:0.###})");
+        e.SetLaunchQuant(4.0);
+        int restarted = e.ResyncPlayingSlots();
+        Render(2);
+        double na = e.SessionSlotPosition(a), nb = e.SessionSlotPosition(b);
+        yield return (restarted == 2, $"playing resync restarts both sounding clips ({restarted})");
+        yield return (Math.Abs(na - nb) < 0.08,
+            $"playing resync lines both loop clocks up ({na:0.###} / {nb:0.###})");
+        yield return (e.SessionPlayingSlot(empty) == -1,
+            "playing resync leaves a stopped, empty track alone");
     }
 }

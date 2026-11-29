@@ -393,6 +393,9 @@ int32_t nota_session_resync_slots(NotaEngine* e, const int32_t* track_ids, const
     for (int32_t i = 0; i < count; ++i) slots.emplace_back(track_ids[i], scenes[i]);
     return ENG(e)->resyncSessionSlots(slots);
 }
+int32_t nota_session_resync_playing(NotaEngine* e) {
+    return e ? ENG(e)->resyncPlayingSlots() : 0;
+}
 NotaResult nota_session_track_back_to_arrangement(NotaEngine* e, int32_t track_id) {
     if (!e) return NOTA_ERR_INVALID_ARG;
     ENG(e)->trackBackToArrangement(track_id);

@@ -122,18 +122,6 @@ public sealed partial class SessionView
         ToolTip.SetTip(_backBtn, Loc.T("session.toolbar.stop_session_clips_and_hand"));
         _backBtn.Click += (_, _) => { _engine.BackToArrangement(); UpdateStates(); };
 
-        var resync = new Button
-        {
-            Height = NotaSize.Shell, Padding = new Thickness(10, 0),
-            Content = new StackPanel
-            {
-                Orientation = Orientation.Horizontal, Spacing = 7,
-                Children = { new Glyph(GlyphKind.Cycle, 12), new TextBlock { Text = Loc.T("session.toolbar.resync"), FontSize = 10, FontWeight = FontWeight.SemiBold } },
-            },
-        };
-        ToolTip.SetTip(resync, Loc.T("session.toolbar.resync_selected"));
-        resync.Click += (_, _) => ResyncSelection();
-
         var stopAll = new Button
         {
             Height = NotaSize.Shell, Padding = new Thickness(10, 0),
@@ -177,7 +165,6 @@ public sealed partial class SessionView
             var f = new MenuFlyout();
             void Add(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => act(); f.Items.Add(mi); }
             if (!_backBtn!.IsVisible) Add(Loc.T("session.toolbar.back_to_arrangement"), () => { _engine.BackToArrangement(); UpdateStates(); });
-            if (!resync.IsVisible) Add(Loc.T("session.toolbar.resync"), () => ResyncSelection());
             if (!capture.IsVisible) Add(Loc.T("session.toolbar.capture_scene"), CaptureScene);
             if (!sectionsWell.IsVisible)
             {
@@ -190,12 +177,12 @@ public sealed partial class SessionView
         };
 
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { _recBtn, fixedRow, quant, follow, capture } };
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { sectionsWell, readout, _backBtn, resync, stopAll, more, _turnBtn, _inspectorToggle } };
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { sectionsWell, readout, _backBtn, stopAll, more, _turnBtn, _inspectorToggle } };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(10, 0) };
         grid.Children.Add(left);
         Grid.SetColumn(right, 2); grid.Children.Add(right);
 
-        Control[] foldOrder = { readout, _backBtn, resync, capture, sectionsWell, follow };
+        Control[] foldOrder = { readout, _backBtn, capture, sectionsWell, follow };
         var width = new Dictionary<Control, double>();
         grid.SizeChanged += (_, _) =>
         {

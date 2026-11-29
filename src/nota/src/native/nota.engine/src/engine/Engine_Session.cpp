@@ -167,6 +167,25 @@ void Engine::launchSlot(int32_t trackId, int32_t scene) {
     launchSlotVel(trackId, scene, 1.0f);
 }
 
+int32_t Engine::resyncPlayingSlots() {
+    if (!authoring_) return 0;
+    int32_t n = 0;
+    for (auto& t : authoring_->tracks) {
+        if (!t->sessionPlayer || !sessionLaunchable(*t)) continue;
+        auto& sp = *t->sessionPlayer;
+        const int32_t scene = sp.playing.load(std::memory_order_relaxed);
+        if (scene < 0 || scene >= static_cast<int32_t>(t->sessionSlots.size())) continue;
+        if (!t->sessionSlots[scene].hasClip) continue;
+        sp.requestLaunch(scene, 0.0, false, 1.0f, 0);
+        ++n;
+    }
+    if (n > 0 && !transport_.uiIsPlaying()) {
+        arrangementActive_.store(false, std::memory_order_relaxed);
+        playClock();
+    }
+    return n;
+}
+
 int32_t Engine::resyncSessionSlots(const std::vector<std::pair<int32_t, int32_t>>& slots) {
     if (!authoring_) return 0;
     int32_t n = 0;

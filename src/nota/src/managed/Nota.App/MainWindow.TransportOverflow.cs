@@ -107,6 +107,12 @@ public partial class MainWindow
                 case ToolbarPart.Tap:
                     yield return TapEntry(vm);
                     break;
+                case ToolbarPart.Resync:
+                {
+                    var mi = MenuKit.Item(Loc.T("session.resync.playing"), click: () => _session?.ResyncPlaying());
+                    yield return mi;
+                    break;
+                }
                 case ToolbarPart.TimeSignature:
                     yield return TimeSignatureEntry(vm);
                     break;

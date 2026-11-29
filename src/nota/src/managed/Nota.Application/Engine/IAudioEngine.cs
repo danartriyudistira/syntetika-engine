@@ -242,6 +242,9 @@ public interface IAudioEngine : IDisposable
     /// <summary>Re-trigger the listed filled slots together at the global launch quantum (a
     /// resync). Empty slots are skipped, so no unrelated track stops. Returns how many queued.</summary>
     int ResyncSessionSlots((int trackId, int scene)[] slots);
+    /// <summary>Resolume-style resync of what is sounding now: every playing Session slot jumps
+    /// to position 0 at the next block, together. Returns how many restarted.</summary>
+    int ResyncPlayingSlots();
     /// <summary>Hands one track back to the Arrangement (stops its session clip now).</summary>
     void TrackBackToArrangement(int trackId);
     /// <summary>Playing slot of a track, or -1.</summary>

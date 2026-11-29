@@ -731,61 +731,24 @@ public sealed partial class SessionView : UserControl
         }
     }
 
-    /// <summary>Re-trigger the filled clips under the selection (slot, group or scene) together
-    /// on the next launch quantum, so their beats line up again.</summary>
-    public bool ResyncSelection()
+    /// <summary>Resolume-style resync: every Session clip that is playing now jumps back to
+    /// position 0 at the next block, together. Selection and stopped tracks are untouched.</summary>
+    public bool ResyncPlaying()
     {
-        // Resync re-triggers the selected clips as clips — it never launches the scene row.
-        if (_sel.Kind == SelKind.Scene)
-            return ResyncSlots(SlotsForScene(_sel.Scene), _sel);
-        if (_sel.Kind != SelKind.Slot)
+        // Read the engine, not the grid: the transport button works before the Session view
+        // has ever been opened (the columns are only built by Refresh).
+        var playing = new List<(int trackId, int scene)>();
+        for (int i = 0; i < _engine.TrackCount; i++)
         {
-            Say(Loc.T("session.resync.select_clip"));
-            return false;
+            if (!_engine.TryGetTrackInfo(i, out var ti)) continue;
+            int scene = _engine.SessionPlayingSlot(ti.Id);
+            if (scene >= 0) playing.Add((ti.Id, scene));
         }
-        // A clip selected from openVJ may sit in another deck: open that deck first.
-        if (_sel.Scene < _deckStart || _sel.Scene >= _deckEnd)
-        {
-            for (int d = 0; d < _engine.DeckCount; d++)
-                if (_sel.Scene >= _engine.DeckSceneStart(d)
-                    && _sel.Scene < _engine.DeckSceneStart(d) + _engine.DeckSceneCount(d))
-                { SwitchDeck(d); break; }
-        }
-        if (ColumnFor(_sel.TrackId) is not { } c)
-        {
-            Say(Loc.T("session.resync.select_clip"));
-            return false;
-        }
-        return ResyncSlots(SlotsForColumn(c, _sel.Scene), _sel);
-    }
-
-    /// <summary>Resync one column (a track or the group's tracks) at a scene — the context
-    /// menu's action; it never touches the current scene selection.</summary>
-    private bool ResyncSlot(Column c, int scene) => ResyncSlots(SlotsForColumn(c, scene), _sel);
-
-    /// <summary>The scene menu's Resync: every filled clip in that row, each from its start.</summary>
-    private bool ResyncScene(int scene) => ResyncSlots(SlotsForScene(scene), _sel);
-
-    /// <summary>The filled slots in one scene row — a scene selection resyncs these as clips,
-    /// not as a scene launch (no empty track stops, no selection move).</summary>
-    private (int trackId, int scene)[] SlotsForScene(int scene)
-        => NavCols.SelectMany(c => c.Kind == ColKind.Group ? c.Children : new List<int> { c.TrackId })
-                  .Distinct().Where(t => SlotFilled(t, scene)).Select(t => (t, scene)).ToArray();
-
-    private (int trackId, int scene)[] SlotsForColumn(Column c, int scene)
-    {
-        var tracks = c.Kind == ColKind.Group ? c.Children : new List<int> { c.TrackId };
-        return tracks.Distinct().Where(t => SlotFilled(t, scene)).Select(t => (t, scene)).ToArray();
-    }
-
-    private bool ResyncSlots((int trackId, int scene)[] slots, Selection keep)
-    {
-        if (slots.Length == 0) { Say(Loc.T("session.resync.nothing")); return false; }
-        foreach (var (trackId, slotScene) in slots)
-            if (ColumnFor(trackId) is { } c) LaunchSlotVisual(c, slotScene, immediate: true);
-        int n = _engine.ResyncSessionSlots(slots);
-        if (!_sel.Equals(keep) && keep.Scene >= _deckStart && keep.Scene < _deckEnd)
-            Select(keep);
+        if (playing.Count == 0) { Say(Loc.T("session.resync.nothing")); return false; }
+        foreach (var (trackId, scene) in playing)
+            if (scene >= _deckStart && scene < _deckEnd && ColumnFor(trackId) is { } c)
+                LaunchSlotVisual(c, scene, immediate: true);
+        int n = _engine.ResyncPlayingSlots();
         UpdateStates();
         if (n <= 0) { Say(Loc.T("session.resync.nothing")); return false; }
         Say(Loc.Plural("session.resync.done", n));

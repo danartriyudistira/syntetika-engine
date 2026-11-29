@@ -304,6 +304,9 @@ public sealed partial class NotaEngine
 
     /// <summary>Re-trigger the listed filled slots together at the global launch quantum.
     /// Empty slots are skipped. Returns how many were queued.</summary>
+    public int ResyncPlayingSlots()
+    { ThrowIfDisposed(); return NativeMethods.SessionResyncPlaying(_handle); }
+
     public int ResyncSessionSlots((int trackId, int scene)[] slots)
     {
         ThrowIfDisposed();

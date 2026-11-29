@@ -295,6 +295,15 @@
               <TextBlock Text="{app:T 'main.tap'}" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
+          <!-- Resync (Resolume-style): every playing Session clip restarts from 0 together.
+               It sits beside Tap because both are transport-time actions. -->
+          <Button x:Name="ResyncChip" Classes="pill" Click="OnResync"
+                  ToolTip.Tip="{app:T 'session.toolbar.resync_playing'}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <app:Glyph Kind="Cycle" Size="13" VerticalAlignment="Center"/>
+              <TextBlock Text="{app:T 'session.toolbar.resync'}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
           <!-- Time signature (drag ↕ each field) -->
           <Border x:Name="TimeSigCell" Classes="readout" ToolTip.Tip="{app:T 'main.set_the_time_signature_drag'}">
             <StackPanel Orientation="Horizontal" Spacing="1" Height="22" VerticalAlignment="Center">

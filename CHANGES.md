@@ -11,12 +11,11 @@ diffs are in `patches/`.
 
 ## Session resync (1.0.3)
 
-- A **Resync** button in the Session toolbar (and the slot/scene context menus) re-triggers the
-  selected clip, group or scene together at the next launch quantum, so their loop clocks
-  align. Resync is a Resolume-style hard restart: every selected filled clip jumps to 0 now,
-  without waiting for the next quantum. Empty slots are skipped; no unrelated track stops.
-  It always acts on clips: a scene selection re-triggers each filled clip individually from 0,
-  never as a scene launch.
+- A **Resync** button beside **Tap** in the transport bar (and in the slot/scene context menus)
+  is a Resolume-style hard restart of what is playing: every playing Session clip jumps to
+  position 0 together, without waiting for the next quantum, so their loop clocks align.
+  The selection is untouched; stopped tracks and empty slots are skipped and no unrelated
+  track stops.
 
 ## Deck arrangements and clarity (1.0.3)
 
