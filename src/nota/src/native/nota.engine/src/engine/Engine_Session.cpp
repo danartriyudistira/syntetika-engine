@@ -1437,7 +1437,12 @@ void Engine::setCurrentDeck(int32_t deck) {
 void Engine::clampCurrentDeck() {
     const int32_t n = graphDeckCount(*authoring_);
     const int32_t cur = currentDeck_.load(std::memory_order_relaxed);
-    currentDeck_.store(std::clamp(cur, 0, n - 1), std::memory_order_relaxed);
+    const int32_t next = std::clamp(cur, 0, n - 1);
+    currentDeck_.store(next, std::memory_order_relaxed);
+    // A removed deck (or an undo) can move the open tab: land the playhead on the new deck's
+    // local bar 1, so the arrangement never points outside the deck it is showing.
+    if (next != cur && graphDeckArrangementLength(*authoring_, next) > 0.0)
+        seekBeats(graphDeckArrangementStart(*authoring_, next));
 }
 
 int32_t Engine::deckSceneStart(int32_t deck) const { return graphDeckSceneStart(*authoring_, deck); }

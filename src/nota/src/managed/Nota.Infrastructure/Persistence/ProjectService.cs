@@ -1141,6 +1141,8 @@ public sealed class ProjectService
         // v36 and older: spans were laid out before the clips loaded, so give the open deck the
         // whole saved song now that its end is known. A v37 file keeps the spans it saved.
         engine.RelayoutLegacyDecks();
+        // The playhead starts on the open deck's local bar 1, not at the global timeline's 0.
+        engine.Seek(engine.DeckArrangementStart(engine.CurrentDeck));
 
         return warnings;
     }
