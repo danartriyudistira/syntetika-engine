@@ -68,6 +68,8 @@ DMG macOS 1.0.1 dan installer Windows 1.0.1 di-rebuild dari `main` yang sama dan
 - **Pass referensi Limbo Slice "Monolith"**: tujuh kit rock-hard disetel ulang dari stem drum
   (htdemucs) — Monolith v2 kick lebih tight/click-forward, snare mid-forward, hat lebih gelap;
   enam kit lain dibedakan lewat model, tuning, decay, drive/room/tape.
+- **Pass decay (v2.1)**: kick Monolith t30 ≈ 112 ms, snare ≈ 208 ms (referensi snare 131–267 ms),
+  room kit dinaikkan ke 0.3; transient tetap tight.
 
 ## macOS
 
@@ -123,5 +125,5 @@ Persyaratan: Windows 10/11 x64. Tanpa .NET/VC++/FFmpeg terpasang pun jalan.
 
 ```
 4cf0e01dc3be94642d868bfa16033bc082a50858bbd6945df90a44df8122ab65  Syntetika-Engine-Setup-1.0.1-x64.exe
-f69c053f0f3df7d7accec6ff191ad55d2937e9793f8acb64a59c132e296875c1  Syntetika-Engine-1.0.1-arm64.dmg
+f8158e729fec76bf90b541ad24a52d72ddfa6f36db40cfe72cd18bab3c77455e  Syntetika-Engine-1.0.1-arm64.dmg
 ```

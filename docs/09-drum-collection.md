@@ -20,7 +20,7 @@ tidak ada audio yang ikut di installer.
 
 | # | Kit | Keluarga | Karakter | Untuk | Status |
 |---|---|---|---|---|---|
-| 1 | Monolith | Rock-Hard IDM | Kick terdrive, snare retak, metal | Drop/peak, riff berat | revisi 1 |
+| 1 | Monolith | Rock-Hard IDM | Kick terdrive, snare retak, metal | Drop/peak, riff berat | revisi 2 |
 | 2 | Iron Lung | Rock-Hard IDM | Boom analog panjang, tom dalam, room | Breakdown, bagian rock | revisi 1 |
 | 3 | Concrete | Rock-Hard IDM | Kering, tight, tanpa room | Groove cepat, teknis | revisi 1 |
 | 4 | Furnace | Rock-Hard IDM | Saturasi maksimal, snare berisik | Klimaks, noise | revisi 1 |
@@ -48,7 +48,7 @@ stem drum dipisah dengan htdemucs, one-shot kick/snare diekstrak dan diukur (f0,
 spectral centroid, band low/mid/high). Monolith v2: kick lebih tight dan click-forward,
 snare mid-forward, hat noise lebih gelap, anvil lebih pendek. Enam kit lain dibedakan lewat
 model kick/snare/hat, tuning, decay, drive, room dan tape — bukan sekadar angka kecil.
-Status "revisi 1" menunggu audisi telinga.
+Status "revisi 1/2" menunggu audisi telinga. Pass decay v2.1 menyesuaikan t30 kick/snare dengan hit referensi.
 
 ## Catatan teknis
 
