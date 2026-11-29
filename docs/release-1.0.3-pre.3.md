@@ -12,7 +12,7 @@ Silicon; installer Windows 1.0.3 menyusul.
 
 - **Sections per deck** — lane Sections hanya menampilkan section deck yang sedang terbuka.
   Deck baru mulai dengan **lane section kosong**, jadi bisa langsung membuat section sendiri.
-  Section lama dari file v37/pre.2 dipindahkan ke deck yang sedang terbuka saat file disimpan.
+  Section lama dari file v37/pre.2 masuk ke deck pertama, sehingga deck baru mulai kosong.
 - **Nama otomatis per deck** — “Section 1, 2, …” menghitung urutan di dalam deck itu.
 - **Hapus semua sections** hanya menghapus section deck aktif.
 - **Drag clip audio di bar 1** — clip yang mengisi penuh rentang deck tidak lagi terkunci di
@@ -47,7 +47,7 @@ Hanya Apple Silicon; belum ada build Intel.
 ## Checksums
 
 ```
-b654c75c253540690e3029292a88fb0f73430f9c0e9876f0f0a7e72e6c0fb13b  Syntetika-Engine-1.0.3-arm64.dmg
+67852406ebef0bce29c514036e4583ce870375ca0f02089879fca82aaa646416  Syntetika-Engine-1.0.3-arm64.dmg
 ```
 
 Windows x64 masih memakai installer stabil **1.0.2**.

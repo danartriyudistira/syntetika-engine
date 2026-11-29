@@ -679,7 +679,9 @@ public sealed class ProjectService
         // Arrangement sections (specs/016), also a baseline. A file from before they moved into
         // the project keeps them in the bundle's sidecar.
         var sections = doc.Sections ?? ReadLegacySections(bundleDir);
-        int legacySectionDeck = Math.Max(0, doc.Session?.CurrentDeck ?? 0);
+        // A v37 (or older) file's sections were shared by every deck. Keep them with the first
+        // deck — a deck created later must start with an empty section lane, not inherit them.
+        const int legacySectionDeck = 0;
         engine.SetSections(sections.Select(d => new SectionInfo(d.Start, d.Length, d.Name ?? "",
             d.Deck ?? legacySectionDeck)).ToList(), checkpoint: false);
 

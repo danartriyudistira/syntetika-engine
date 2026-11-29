@@ -16,7 +16,8 @@ window shows.
   bar 1 on the one timeline, and the transport keeps rolling. A new deck gets an empty
   32-bar span; **Duplicate** copies the deck's clips into its copy's span; **Delete** removes
   that span's clips. **Sections belong to the open deck**, so a new deck starts with an empty
-  section lane. Project format v38 saves every span and section owner.
+  section lane. Sections from an older file stay with the first deck, so a new deck starts
+  clean. Project format v38 saves every span and section owner.
 
 ### Changed
 

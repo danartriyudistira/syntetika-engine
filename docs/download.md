@@ -12,7 +12,7 @@ The latest installers are on GitHub. **Syntetika Engine 1.0.2 is the latest rele
 
 macOS 1.0.2 SHA-256: `b2ba322b7065c73937253dbf5a3ad4fb8ef7daebf5da6f7a1a1a559c17667736`
 Windows 1.0.2 SHA-256: `5bd8e4ba441fad5ef059b94946cb7c16dcdc96c00ab0a6a8480b2defcbef3ddb`
-macOS 1.0.3 pre-release SHA-256: `b654c75c253540690e3029292a88fb0f73430f9c0e9876f0f0a7e72e6c0fb13b`
+macOS 1.0.3 pre-release SHA-256: `67852406ebef0bce29c514036e4583ce870375ca0f02089879fca82aaa646416`
 
 These hashes are optional: only the installer/DMG needs to be downloaded. The `.sha256` files are not separate assets.
 

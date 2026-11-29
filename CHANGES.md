@@ -19,6 +19,7 @@ diffs are in `patches/`.
 - Copy section to Session groups scenes per deck with the Session's local numbering, and a
   new scene lands at the end of the open deck.
 - Project format v38 saves every deck's span and which deck each section belongs to.
+- Sections from a v37 file stay with the first deck, so decks created later start clean.
 - Section content edits (with content) are disabled while a project has more than one deck.
 
 ## Section to Session (1.0.2)

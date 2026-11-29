@@ -190,6 +190,7 @@ internal static class SessionDeckTests
                     e.AddMidiClip(clipTrack, 200.0, 4.0);   // beyond the default 128-beat span
                     e.AddDeck(8);
                     e.SetCurrentDeck(1);
+                    e.SetSections(new[] { new SectionInfo(0, 8, "Legacy", 0) }, checkpoint: false);
                     ProjectService.Save(ProjectService.Capture(e, transport, new List<string>()), v36Dir, e);
                 }
                 string manifest36 = Path.Combine(v36Dir, ProjectService.ManifestName);
@@ -198,6 +199,9 @@ internal static class SessionDeckTests
                 if (root["session"]?["decks"] is JsonArray decks36)
                     foreach (var d in decks36)
                         if (d is JsonObject o) { o.Remove("arrangementStart"); o.Remove("arrangementLength"); }
+                if (root["sections"] is JsonArray legacySections)
+                    foreach (var sec in legacySections)
+                        if (sec is JsonObject o) o.Remove("deck");
                 File.WriteAllText(manifest36, root.ToJsonString());
 
                 using (var e = new NotaEngine())
@@ -219,6 +223,8 @@ internal static class SessionDeckTests
                         }
                     yield return (loadedTrack > 0 && kept0 && kept200,
                         "the v36 migration keeps the song's clips, including the long one");
+                    yield return (e.Sections.Count == 1 && e.Sections[0].Deck == 0,
+                        "a v37 file's shared sections stay with the first deck, not the open one");
                 }
             }
             finally { try { Directory.Delete(v36Dir, true); } catch (IOException) { } }
