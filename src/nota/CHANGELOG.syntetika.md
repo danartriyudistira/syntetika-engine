@@ -13,7 +13,9 @@ window shows.
 - **Deck tab menu in the Arrangement**: right-click a deck to rename, duplicate or delete it
   without going back to the Session.
 - **One arrangement span per deck**: switching decks shows that deck's clips from its local
-  bar 1 on the one timeline, and the transport keeps rolling. A new deck gets an empty
+  bar 1 on the one timeline, and the transport keeps rolling. **Only the open deck's
+  arrangement plays** — the outgoing deck's clips (and a long clip's tail) go silent at the
+  switch. A long audio clip still plays its full length while its deck is active. A new deck gets an empty
   32-bar span; **Duplicate** copies the deck's clips into its copy's span; **Delete** removes
   that span's clips. **Sections belong to the open deck**, so a new deck starts with an empty
   section lane. Sections from an older file stay with the first deck, so a new deck starts

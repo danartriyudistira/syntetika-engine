@@ -70,6 +70,35 @@ internal static class DeckArrangementTests
                 "undo removes the duplicated deck and its copied clips");
         }
 
+        // Playback is deck-scoped: a long clip from deck 1 is silent on deck 2 even where its
+        // tail overlaps deck 2's span. A clip that starts on deck 2 still sounds there.
+        using (var e = new NotaEngine())
+        {
+            e.SetBpm(120);
+            const double sr = 48000.0, spb = sr * 60.0 / 120.0; // frames per beat
+            int t = e.AddAudioTrack();
+            var longPcm = new float[(int)(140 * spb) * 2];
+            Array.Fill(longPcm, 0.2f);
+            e.PasteAudioFrames(t, longPcm, longPcm.Length / 2, 0.0, "long deck 1 take");
+            int second = e.AddDeck(8);
+            e.SwitchDeck(second);
+            e.Play();
+            var buf = new float[512];
+            double rms = 0;
+            for (int i = 0; i < 12; i++) { e.RenderOffline(buf, 256, sr); e.Poll(); rms += Rms(buf); }
+            yield return (rms < 1e-4,
+                $"deck 2 stays silent under deck 1's long clip ({rms:0.000000})");
+
+            int t2 = e.AddAudioTrack();
+            e.PasteAudioFrames(t2, longPcm, longPcm.Length / 2, e.DeckArrangementStart(second), "deck 2 take");
+            e.StopTransport();
+            e.Seek(e.DeckArrangementStart(second));
+            e.Play();
+            rms = 0;
+            for (int i = 0; i < 12; i++) { e.RenderOffline(buf, 256, sr); e.Poll(); rms += Rms(buf); }
+            yield return (rms > 0.1, $"deck 2 plays its own clip ({rms:0.000000})");
+        }
+
         // Sections belong to a deck: the same beats on two decks do not overlap.
         using (var e = new NotaEngine())
         {
@@ -104,6 +133,13 @@ internal static class DeckArrangementTests
     }
 
     private static bool Near(double x, double y, double tol = Eps) => Math.Abs(x - y) <= tol;
+
+    private static float Rms(float[] buf)
+    {
+        double sum = 0;
+        foreach (float s in buf) sum += s * (double)s;
+        return (float)Math.Sqrt(sum / Math.Max(1, buf.Length));
+    }
 
     private static (int Index, double StartBeat, double LengthBeats)? ClipAt(NotaEngine e, int track, double beat)
     {

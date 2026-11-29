@@ -12,7 +12,9 @@ diffs are in `patches/`.
 ## Deck arrangements and clarity (1.0.3)
 
 - Each deck owns a 32-bar arrangement span and its own sections; switching decks shows that
-  deck's clips and sections from local bar 1 and the transport keeps rolling. Tempo stays shared.
+  deck's clips and sections from local bar 1 and the transport keeps rolling. Only the open
+  deck's arrangement plays, so the outgoing deck goes silent; a long clip still plays fully
+  while its deck is active. Tempo stays shared.
 - Duplicate copies the deck's clips into its copy's span; Delete removes that span's clips.
 - The Arrangement gained a deck strip with tabs, + Deck and a rename/duplicate/delete menu.
 - A new deck starts with eight empty scenes, an empty arrangement span and no sections.

@@ -82,7 +82,7 @@ struct ArticulationBlock {
 // Fills `out` (capacity `cap`) with the block's events, sorted, and returns how many. Events that
 // don't fit are dropped and counted in *dropped (never allocated). Inactive clips send nothing.
 int scheduleArticulations(const std::vector<MidiClip>& clips, const ArticulationTable& table, const ArticulationBlock& b,
-    ArtEv* out, int cap, int* dropped = nullptr);
+    ArtEv* out, int cap, int* dropped = nullptr, double deckStart = -1.0, double deckEnd = -1.0);
 
 // A Session slot (specs/085, T042): the slot's clip looped every `loopBeats` on the slot's own clock.
 // In `b`, blockStart is the slot's local position in samples (localBeats × spb); a pass k starts at

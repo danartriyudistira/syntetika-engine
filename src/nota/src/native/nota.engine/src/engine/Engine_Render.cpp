@@ -1585,16 +1585,19 @@ void Engine::captureRoutedNotes(
 
 // Append a track's own note events (clips while playing + live input when armed/auditioned).
 int Engine::gatherInstrumentNotes(
-    Track& t, MidiEv* evs, int n, int32_t frames, double blockStart, double spb, bool playing, ExprEv* xev, int* xn) {
+    Track& t, MidiEv* evs, int n, int32_t frames, double blockStart, double spb, bool playing, ExprEv* xev, int* xn,
+    const ActiveDeckSpan& deck) {
     if (playing) {
         // Controllers first: a clip ending here releases its pedal ahead of the next clip's
         // values at the same offset (the render keeps their order).
         if (xev)
-            for (const MidiClip& clip : t.midiClips)
-                if (clip.active)
-                    clipCtlEndResets(clip, renderSampleAtBeat(clip.startBeat, blockStart, spb), renderSampleAtBeat(clip.startBeat + clip.lengthBeats, blockStart, spb), blockStart,
-                        frames, xev, *xn, kMaxBlockExpr);
+            for (const MidiClip& clip : t.midiClips) {
+                if (!activeDeckHas(deck, clip.startBeat) || !clip.active) continue;
+                clipCtlEndResets(clip, renderSampleAtBeat(clip.startBeat, blockStart, spb), renderSampleAtBeat(clip.startBeat + clip.lengthBeats, blockStart, spb), blockStart,
+                    frames, xev, *xn, kMaxBlockExpr);
+            }
         for (const MidiClip& clip : t.midiClips) {
+            if (!activeDeckHas(deck, clip.startBeat)) continue;
             // Deactivated clip (key 0): emit NO new note-ons, but still emit note-offs — so a
             // note already sounding when the clip was switched off releases instead of hanging.
             const bool clipActive = clip.active;
@@ -1804,11 +1807,11 @@ void Engine::applyLiveExpression(Graph* g, const Track& t, Instrument& inst) con
 // its own MIDI FX chain. This is what feeds the track's instrument and, via routing, any
 // destination it forwards to — so the FX (arp etc.) run exactly once per block.
 int Engine::computeInstrumentMidi(Track& t, MidiEv* evs, int32_t frames, double blockStart, double spb, bool playing,
-    bool arrangementActive, ExprEv* xev, int* xn) {
+    bool arrangementActive, ExprEv* xev, int* xn, const ActiveDeckSpan& deck) {
     // Arrangement clips gather only when the Arrangement is active; live input (armed/audition)
     // is independent, so a session-only jam still lets you play instruments live.
     if (xn) *xn = 0;
-    int n = gatherInstrumentNotes(t, evs, 0, frames, blockStart, spb, playing && arrangementActive, xev, xn);
+    int n = gatherInstrumentNotes(t, evs, 0, frames, blockStart, spb, playing && arrangementActive, xev, xn, deck);
     std::sort(evs, evs + n, midiEvLess);
 
     // Drum Rack swing + humanize: nudge note-on sample offsets. Off-beat 1/16 hits
@@ -1866,6 +1869,7 @@ int Engine::computeInstrumentMidi(Track& t, MidiEv* evs, int32_t frames, double 
 // the render pass then feeds instruments from these buffers (own + routed sources').
 void Engine::computeBlockMidi(
     Graph* g, int32_t frames, double blockStart, double spb, bool playing, bool arrangementActive) {
+    const ActiveDeckSpan deck = g ? activeDeckSpan(*g) : ActiveDeckSpan{};
     const size_t nt = g ? g->tracks.size() : 0;
     // AR-6: never allocate here — publishRaw pre-sizes all four vectors (and
     // every inner buffer) for each graph swap before it goes live. The guard
@@ -1899,7 +1903,7 @@ void Engine::computeBlockMidi(
             continue;
         }
         rs_->blockMidiN[i] = computeInstrumentMidi(
-            t, buf.data(), frames, blockStart, spb, playing, arrangementActive, xbuf.data(), &rs_->blockExprN[i]);
+            t, buf.data(), frames, blockStart, spb, playing, arrangementActive, xbuf.data(), &rs_->blockExprN[i], deck);
     }
 }
 
@@ -1921,6 +1925,7 @@ void Engine::feedMidiKey(Graph* g, Device& d, int32_t srcTrackId) {
 // chain are applied by the caller (processBlock).
 void Engine::renderInstrumentRaw(
     Graph* g, Track& t, float* dst, int32_t frames, double blockStart, double spb, bool playing) {
+    const ActiveDeckSpan deck = g ? activeDeckSpan(*g) : ActiveDeckSpan{};
     for (int32_t i = 0; i < frames * 2; ++i) dst[i] = 0.0f;
     Instrument* inst = t.instrument.get();
     if (!inst) return;
@@ -2018,7 +2023,7 @@ void Engine::renderInstrumentRaw(
         if (held && inst->bypassed()) held->forgetRouted();
     } else {
         n = computeInstrumentMidi(t, evs, frames, blockStart, spb, playing,
-            arrangementActive_.load(std::memory_order_relaxed), xev, &xn); // fallback: no graph
+            arrangementActive_.load(std::memory_order_relaxed), xev, &xn, deck); // fallback: no graph
     }
 
     std::sort(evs, evs + n, midiEvLess);
@@ -2046,7 +2051,8 @@ void Engine::renderInstrumentRaw(
         ab.chaseStart = articulationChaseStart_;
         ab.seamOffs = seamOffs_;
         ab.seamEnd = seamEndSamples_;
-        an = scheduleArticulations(t.midiClips, *t.articulationTable, ab, aev, kMaxBlockArt);
+        an = scheduleArticulations(t.midiClips, *t.articulationTable, ab, aev, kMaxBlockArt, nullptr,
+            deck.start, deck.end);
     }
     playEvents(*inst, dst, frames, evs, n, xev, xn, aev, an, spb > 0.0 ? blockStart / spb : 0.0, spb, playing, [&] {
         if (liveExprCount_ > 0) applyLiveExpression(g, t, *inst);
@@ -2056,6 +2062,7 @@ void Engine::renderInstrumentRaw(
     // sample within each clip's time window (0..1 curve in clip-local beats).
     if (playing) {
         for (const MidiClip& clip : t.midiClips) {
+            if (!activeDeckHas(deck, clip.startBeat)) continue;
             if (!clip.active || clip.volumeEnvelope.points.empty()) continue;
             const double clipStart = renderSampleAtBeat(clip.startBeat, blockStart, spb);
             const double clipEnd = renderSampleAtBeat(clip.startBeat + clip.lengthBeats, blockStart, spb);
@@ -2237,13 +2244,20 @@ void Engine::renderSessionAudioSlotRaw(Track& t, float* dst, int32_t frames, dou
 // Renders a track's dry audio clips (pre-fader) into `dst` (zeroed here). Also drives
 // Consolidate's offline bounce (consolidateRange) over a detached clip list.
 void Engine::renderAudioClipsRaw(
-    const std::vector<AudioClip>& clips, float* dst, int32_t frames, double blockStart, double spb) {
+    const std::vector<AudioClip>& clips, float* dst, int32_t frames, double blockStart, double spb,
+    const ActiveDeckSpan& deck) {
     for (int32_t i = 0; i < frames * 2; ++i) dst[i] = 0.0f;
     if (transport_.hasTempoMap()) {
         const double elapsed = transport_.playheadSamples();
-        for (const AudioClip& clip : clips) mixAudioClip<true>(clip, dst, frames, elapsed, spb, 1.0f, transport_);
+        for (const AudioClip& clip : clips) {
+            if (!activeDeckHas(deck, clip.startBeat)) continue;
+            mixAudioClip<true>(clip, dst, frames, elapsed, spb, 1.0f, transport_);
+        }
     } else
-        for (const AudioClip& clip : clips) mixAudioClip(clip, dst, frames, blockStart, spb, 1.0f, transport_);
+        for (const AudioClip& clip : clips) {
+            if (!activeDeckHas(deck, clip.startBeat)) continue;
+            mixAudioClip(clip, dst, frames, blockStart, spb, 1.0f, transport_);
+        }
 }
 
 // Consolidation owns this clock; rendering must neither attach to nor advance the live one.
@@ -3002,13 +3016,26 @@ void Engine::publishTrackTapRings(int32_t frames) {
     if (monitorFadePos_ < monitorFadeLen_) monitorFadePos_ = std::min(monitorFadeLen_, monitorFadePos_ + frames);
 }
 
+ActiveDeckSpan Engine::activeDeckSpan(const Graph& g) const {
+    ActiveDeckSpan d;
+    const int32_t idx = currentDeck_.load(std::memory_order_relaxed);
+    const double len = graphDeckArrangementLength(g, idx);
+    if (len > 0.0) {
+        d.start = graphDeckArrangementStart(g, idx);
+        d.end = d.start + len;
+    }
+    return d;
+}
+
 // Per-leaf DSP for Pass 1 : render the track's dry stereo (pre-fader,
 // pre-device) into dst. Per-track state only (plus read-only shared) —
 // bit-identical in pool tasks and inline. Session clocks (shared followRng_)
 // advance in the serial pre-pass, never here.
 void Engine::renderLeafDry(Track& t, float* dst, const LeafWork& w, Graph* g, int32_t frames, double blockStart,
     double spb, bool playing, const TransportInfo& ti, bool arrangementActive) {
-    // 1) Render the track's dry stereo (pre-fader).
+    // 1) Render the track's dry stereo (pre-fader). Arrangement clips belong to the open
+    // deck: a clip that starts in another deck is silent here even while its tail overlaps.
+    const ActiveDeckSpan deck = g ? activeDeckSpan(*g) : ActiveDeckSpan{};
     switch (w.path) {
     case LeafPath::Frozen: fillFrozen(t, dst, frames, blockStart, spb); break;
     case LeafPath::Monitor: renderMonitorInput(g, t, dst, frames); break;
@@ -3032,7 +3059,7 @@ void Engine::renderLeafDry(Track& t, float* dst, const LeafWork& w, Graph* g, in
         renderInstrumentRaw(g, t, dst, frames, blockStart, spb, playing);
         if (t.instrument) t.instrument->setPartTaps(nullptr, 0);
         break;
-    case LeafPath::AudioClips: renderAudioClipsRaw(t.clips, dst, frames, blockStart, spb); break;
+    case LeafPath::AudioClips: renderAudioClipsRaw(t.clips, dst, frames, blockStart, spb, deck); break;
     case LeafPath::Tail: std::fill_n(dst, frames * 2, 0.0f); break; // the chain alone rings on
     case LeafPath::Skip: break; // unreachable (pre-pass filters Skip out)
     }

@@ -1424,6 +1424,10 @@ bool Engine::switchDeck(int32_t deck) {
     // move what the take is writing into. Refuse; the UI says why.
     if (recording_.load(std::memory_order_relaxed)) return false;
     currentDeck_.store(deck, std::memory_order_relaxed);
+    // The outgoing deck's arrangement voices must not hold into the new song. The notes are
+    // filtered by deck from the next block on; release what they already started.
+    for (auto& t : authoring_->tracks)
+        if (t->instrument) t->instrument->allNotesOff();
     // Transport keeps rolling; the playhead lands on the new deck's local bar 1.
     const double start = graphDeckArrangementStart(*authoring_, deck);
     if (graphDeckArrangementLength(*authoring_, deck) > 0.0) seekBeats(start);

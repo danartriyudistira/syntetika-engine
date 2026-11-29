@@ -357,7 +357,7 @@ double articulationOffsetMs(const ArticulationTable* table, int32_t noteArticula
 }
 
 int scheduleArticulations(const std::vector<MidiClip>& clips, const ArticulationTable& table, const ArticulationBlock& b,
-    ArtEv* out, int cap, int* dropped) {
+    ArtEv* out, int cap, int* dropped, double deckStart, double deckEnd) {
     Writer w{out, cap};
     if (b.frames <= 0 || b.spb <= 0.0 || b.sampleRate <= 0.0) {
         if (dropped) *dropped = 0;
@@ -370,6 +370,11 @@ int scheduleArticulations(const std::vector<MidiClip>& clips, const Articulation
     auto active = [&](auto&& f) {
         long i = 0;
         for (const MidiClip& clip : clips) {
+            if (deckEnd > deckStart
+                && !(clip.startBeat >= deckStart - 1e-6 && clip.startBeat < deckEnd - 1e-6)) {
+                ++i;
+                continue;
+            }
             if (clip.active) f(Placement{&clip, b.tempoMap ? b.tempoMap->secondsAt(clip.startBeat) * b.sampleRate : clip.startBeat * b.spb, clip.lengthBeats, i});
             ++i;
         }

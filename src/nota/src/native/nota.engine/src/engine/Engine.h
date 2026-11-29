@@ -57,6 +57,16 @@ class WavetableSynth;
 class RackCore;       // shared rack guts (RackInstrument / RackDevice; see RackCore.h)
 class ClipWarpStream; // offline warp-cache builder (WarpStream.h); held by unique_ptr in wb_
 
+// The open deck's arrangement span on the one timeline. end <= start = no filter (a graph
+// without deck spans, or a render that is not the arrangement).
+struct ActiveDeckSpan {
+    double start = 0.0;
+    double end = -1.0;
+};
+inline bool activeDeckHas(const ActiveDeckSpan& d, double startBeat) {
+    return d.end <= d.start || (startBeat >= d.start - 1e-6 && startBeat < d.end - 1e-6);
+}
+
 class Engine {
   public:
     Engine();
@@ -1694,13 +1704,15 @@ class Engine {
     // auditioned) to evs; returns the new count. Shared by a track's own render and by MIDI
     // routing (a destination gathers its sources' notes the same way).
     int gatherInstrumentNotes(Track& t, MidiEv* evs, int n, int32_t frames, double blockStart, double spb, bool playing,
-        ExprEv* xev = nullptr, int* xn = nullptr);
+        ExprEv* xev = nullptr, int* xn = nullptr, const ActiveDeckSpan& deck = {});
     // A track's own post-MIDI-FX events (gather + drum swing + its MIDI FX chain), run once.
     int computeInstrumentMidi(Track& t, MidiEv* evs, int32_t frames, double blockStart, double spb, bool playing,
-        bool arrangementActive, ExprEv* xev = nullptr, int* xn = nullptr);
+        bool arrangementActive, ExprEv* xev = nullptr, int* xn = nullptr, const ActiveDeckSpan& deck = {});
     // Pre-pass: fill rs_->blockMidi/blockMidiN for every non-session instrument track.
     void computeBlockMidi(
         Graph* g, int32_t frames, double blockStart, double spb, bool playing, bool arrangementActive);
+    // The open deck's span in `g` (from currentDeck_ and the graph's decks).
+    ActiveDeckSpan activeDeckSpan(const Graph& g) const;
     // Hand a MIDI-keyed device its source track's notes for this block (from rs_->blockMidi).
     void feedMidiKey(Graph* g, Device& d, int32_t srcTrackId);
     // Sidechain / MIDI key for a device and, for a rack, its chain children (specs/044).
@@ -1719,7 +1731,8 @@ class Engine {
     void applyMidiCcRouting(Track& t);
     void renderSessionAudioSlotRaw(Track& t, float* dst, int32_t frames, double spb); // M5-4
     void renderAudioClipsRaw(
-        const std::vector<AudioClip>& clips, float* dst, int32_t frames, double blockStart, double spb);
+        const std::vector<AudioClip>& clips, float* dst, int32_t frames, double blockStart, double spb,
+        const ActiveDeckSpan& deck = {});
     void renderAudioClipsAt(const std::vector<AudioClip>& clips, float* dst, int32_t frames,
         const Transport& clock);
     // Consolidate (audio): bounce the clips covering [start,end) into one new clip.
