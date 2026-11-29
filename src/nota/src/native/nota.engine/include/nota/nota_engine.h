@@ -1554,7 +1554,8 @@ NOTA_API int32_t    nota_session_deck_scene_start(const NotaEngine* engine, int3
 NOTA_API int32_t    nota_session_deck_scene_count(const NotaEngine* engine, int32_t deck);
 NOTA_API int32_t    nota_session_deck_name(const NotaEngine* engine, int32_t deck, char* out, int32_t cap);
 NOTA_API NotaResult nota_session_rename_deck(NotaEngine* engine, int32_t deck, const char* name_utf8);
-NOTA_API int32_t    nota_session_add_deck(NotaEngine* engine);                       /* appends, opens it */
+NOTA_API int32_t    nota_session_add_deck(NotaEngine* engine);                       /* appends one row, opens it */
+NOTA_API int32_t    nota_session_add_deck_scenes(NotaEngine* engine, int32_t scenes); /* appends `scenes` empty rows */
 NOTA_API int32_t    nota_session_duplicate_deck(NotaEngine* engine, int32_t deck);   /* copy after itself */
 NOTA_API NotaResult nota_session_remove_deck(NotaEngine* engine, int32_t deck);      /* last deck stays */
 NOTA_API int32_t    nota_session_insert_scene_in_deck(NotaEngine* engine, int32_t deck, int32_t at_local);

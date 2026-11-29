@@ -610,7 +610,7 @@ class Engine {
     int32_t deckSceneCount(int32_t deck) const;
     bool deckName(int32_t deck, std::string& out) const;
     bool renameDeck(int32_t deck, const std::string& name); // one undo step
-    int32_t addDeck();                                      // append an empty deck (one scene)
+    int32_t addDeck(int32_t scenes = 1);                    // append an empty deck with `scenes` empty rows, one undo step
     int32_t duplicateDeck(int32_t deck);                    // copy after itself, one undo step
     bool removeDeck(int32_t deck);                          // drop its rows (last deck kept)
     int32_t insertSceneInDeck(int32_t deck, int32_t atLocal); // insert an empty row in a deck

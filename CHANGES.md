@@ -9,6 +9,14 @@ diffs are in `patches/`.
   (`#8CFF32`) on the product site's black ground. macOS `.icns`, Windows `.ico` and Linux PNG
   assets all come from `src/nota/assets/syntetika-icon.svg`.
 
+## Deck clarity (1.0.2)
+
+- The Arrangement gained a deck strip: open deck, switch, add — and an explicit note that
+  the arrangement and sections are shared by every deck.
+- A new deck starts with eight empty scenes instead of one row.
+- Copy section to Session groups scenes per deck with the Session's local numbering, and a
+  new scene lands at the end of the open deck (it previously went to the last deck).
+
 ## Section to Session (1.0.2)
 
 - The Sections lane's right-click menu copies a section into one Session scene: every

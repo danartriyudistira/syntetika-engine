@@ -282,6 +282,9 @@ NotaResult nota_session_rename_deck(NotaEngine* e, int32_t deck, const char* nam
 int32_t nota_session_add_deck(NotaEngine* e) {
     return e ? ENG(e)->addDeck() : -1;
 }
+int32_t nota_session_add_deck_scenes(NotaEngine* e, int32_t scenes) {
+    return e ? ENG(e)->addDeck(scenes) : -1;
+}
 int32_t nota_session_duplicate_deck(NotaEngine* e, int32_t deck) {
     return e ? ENG(e)->duplicateDeck(deck) : -1;
 }

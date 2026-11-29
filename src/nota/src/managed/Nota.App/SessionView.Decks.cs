@@ -23,6 +23,10 @@ public sealed partial class SessionView
     /// global) but hidden, so every per-scene cache keeps its index.</summary>
     private bool InDeck(int scene) => scene >= _deckStart && scene < _deckEnd;
 
+    /// <summary>A deck was added, duplicated, removed or switched: the Arrangement's deck bar
+    /// follows the same engine state.</summary>
+    public event Action? DeckChanged;
+
     private Control BuildDeckBar()
     {
         var tabs = new ScrollViewer
@@ -99,6 +103,7 @@ public sealed partial class SessionView
         if (index < 0 || index >= _engine.DeckCount || index == _engine.CurrentDeck) return false;
         _engine.SwitchDeck(index);
         Refresh();
+        DeckChanged?.Invoke();
         return true;
     }
 
@@ -108,15 +113,25 @@ public sealed partial class SessionView
         _engine.SwitchDeck(index);
         VisualBridge.Current?.SwitchDeck(index);
         Refresh();
+        DeckChanged?.Invoke();
     }
+
+    /// <summary>The Arrangement's deck bar clicked a deck: switch like the Session tabs.</summary>
+    internal void SwitchDeckFromArrangement(int index) => SwitchDeck(index);
+
+    /// <summary>The Arrangement's deck bar asked for a deck: the Session's + Deck behaviour.</summary>
+    internal void AddDeckFromArrangement() => AddNewDeck();
 
     private void AddNewDeck()
     {
-        int index = _engine.AddDeck();
+        // A deck starts as a usable page, not one lonely row: eight empty scenes, the same
+        // shape a fresh project has. The arrangement is still shared (until decks become songs).
+        int index = _engine.AddDeck(8);
         if (index < 0) return;
         VisualBridge.Current?.AddDeck(index);
         VisualBridge.Current?.SyncDecks();
         Refresh();
+        DeckChanged?.Invoke();
         Say(Loc.T("session.deck.added"));
     }
 
@@ -127,6 +142,7 @@ public sealed partial class SessionView
         VisualBridge.Current?.DuplicateDeck(index);
         VisualBridge.Current?.SyncDecks();
         Refresh();
+        DeckChanged?.Invoke();
         Say(Loc.F("session.deck.duplicated", _engine.GetDeckName(copy)));
     }
 
@@ -148,6 +164,7 @@ public sealed partial class SessionView
         VisualBridge.Current?.RemoveDeck(index);
         VisualBridge.Current?.SyncDecks();
         Refresh();
+        DeckChanged?.Invoke();
         Say(Loc.T("session.deck.removed"));
     }
 

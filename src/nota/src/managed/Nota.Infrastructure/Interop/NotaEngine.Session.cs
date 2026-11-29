@@ -231,6 +231,11 @@ public sealed partial class NotaEngine
     /// <summary>Appends an empty deck (one scene) and opens it; returns its index.</summary>
     public int AddDeck() { ThrowIfDisposed(); return NativeMethods.SessionAddDeck(_handle); }
 
+    /// <summary>Appends an empty deck with <paramref name="scenes"/> empty rows and opens it;
+    /// returns its index. One undo step.</summary>
+    public int AddDeck(int scenes)
+    { ThrowIfDisposed(); return NativeMethods.SessionAddDeckScenes(_handle, scenes); }
+
     /// <summary>Copies a deck (rows, slots, properties) right after it and opens the copy.</summary>
     public int DuplicateDeck(int deck) { ThrowIfDisposed(); return NativeMethods.SessionDuplicateDeck(_handle, deck); }
 

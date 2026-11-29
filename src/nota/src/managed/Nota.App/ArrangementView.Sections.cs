@@ -60,11 +60,12 @@ public sealed partial class ArrangementView
     {
         var label = new TextBlock
         {
-            Text = Loc.T("arrangement.sections.sections"), Classes = { "SectionLabel" },
+            Text = Loc.T("arrangement.sections.sections_shared"), Classes = { "SectionLabel" },
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(NameGap, 0, 0, 0),
         };
+        ToolTip.SetTip(label, Loc.T("arrangement.sections.shared_hint"));
         var grid = new Grid { Height = SectionsH };
         var header = HeaderPanel(label);
         grid.Children.Add(header);
@@ -304,8 +305,20 @@ public sealed partial class ArrangementView
             return -1;
         }
         if (scene < 0) eng.SetSceneName(row, name);
+        // Scene numbers are local to a deck, exactly as the Session grid shows them.
+        int deck = 0, local = row + 1;
+        for (int d = 0; d < eng.DeckCount; d++)
+        {
+            int start = eng.DeckSceneStart(d), rows = eng.DeckSceneCount(d);
+            if (row < start || row >= start + rows) continue;
+            deck = d;
+            local = row - start + 1;
+            break;
+        }
+        string where = Loc.F("arrangement.lane_control.scene", local);
+        if (eng.DeckCount > 1) where = $"{eng.GetDeckName(deck)} · {where}";
         SessionChanged?.Invoke();
-        StatusMessage?.Invoke(Loc.F("arrangement.sections.copied_to_session_scene", name, row + 1));
+        StatusMessage?.Invoke(Loc.F("arrangement.sections.copied_to_session_scene", name, where));
         return row;
     }
 
@@ -630,20 +643,32 @@ public sealed partial class ArrangementView
                     () => _o.DuplicateSectionWithContent(s), enabled: free);
                 // Fill one session scene with this section: each track's clips inside the span,
                 // cut to it and looping exactly its length. The row is the section, so it is
-                // emptied first; "New scene" appends one named after the section.
+                // emptied first; "New scene" appends to the deck the user is in. Scenes keep
+                // the Session's local numbering, grouped by deck so "2" can't mean two rows.
                 var toSession = MenuKit.Item(Loc.T("arrangement.sections.copy_section_to_session"), GlyphKind.Grid);
                 if (_o._engine is { } eng)
                 {
-                    for (int sc = 0; sc < eng.SceneCount; sc++)
+                    int decks = Math.Max(1, eng.DeckCount);
+                    for (int d = 0; d < decks; d++)
                     {
-                        int target = sc;
-                        string name = eng.GetSceneName(target);
-                        toSession.Items.Add(MenuKit.Item(
-                            name.Length > 0 ? $"{target + 1} · {name}" : Loc.F("arrangement.lane_control.scene", target + 1),
-                            null, () => _o.CopySectionToSession(s, target)));
+                        if (d > 0) toSession.Items.Add(new Separator());
+                        int start = eng.DeckSceneStart(d), rows = eng.DeckSceneCount(d);
+                        string deckName = eng.GetDeckName(d);
+                        for (int local = 0; local < rows; local++)
+                        {
+                            int target = start + local;
+                            string sceneName = eng.GetSceneName(target);
+                            string number = Loc.F("arrangement.lane_control.scene", local + 1);
+                            string label = sceneName.Length > 0
+                                ? (decks > 1 ? $"{deckName} · {local + 1} · {sceneName}" : $"{local + 1} · {sceneName}")
+                                : (decks > 1 ? $"{deckName} · {number}" : number);
+                            toSession.Items.Add(MenuKit.Item(label, null, () => _o.CopySectionToSession(s, target)));
+                        }
                     }
                     toSession.Items.Add(new Separator());
-                    toSession.Items.Add(MenuKit.Item(Loc.T("arrangement.sections.new_scene"), GlyphKind.Plus,
+                    int current = Math.Clamp(eng.CurrentDeck, 0, decks - 1);
+                    toSession.Items.Add(MenuKit.Item(
+                        Loc.F("arrangement.sections.new_scene_in", eng.GetDeckName(current)), GlyphKind.Plus,
                         () => _o.CopySectionToSession(s, -1)));
                 }
                 else toSession.IsEnabled = false;

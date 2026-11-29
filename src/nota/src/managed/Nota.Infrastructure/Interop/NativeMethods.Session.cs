@@ -191,6 +191,9 @@ internal static partial class NativeMethods
     [LibraryImport(Lib, EntryPoint = "nota_session_add_deck")]
     internal static partial int SessionAddDeck(IntPtr engine);
 
+    [LibraryImport(Lib, EntryPoint = "nota_session_add_deck_scenes")]
+    internal static partial int SessionAddDeckScenes(IntPtr engine, int scenes);
+
     [LibraryImport(Lib, EntryPoint = "nota_session_duplicate_deck")]
     internal static partial int SessionDuplicateDeck(IntPtr engine, int deck);
 

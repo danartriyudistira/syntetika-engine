@@ -1443,14 +1443,15 @@ bool Engine::renameDeck(int32_t deck, const std::string& name) {
     return true;
 }
 
-int32_t Engine::addDeck() {
+int32_t Engine::addDeck(int32_t scenes) {
     const int32_t total = authoring_->sceneCount;
+    const int32_t rows = std::clamp(scenes, 1, 1024);
     auto decks = normalizedDecks(*authoring_);
     const int32_t index = static_cast<int32_t>(decks.size());
-    auto g = rebuildScenes(total + 1, [](std::vector<SessionSlot>&) {});
+    auto g = rebuildScenes(total + rows, [](std::vector<SessionSlot>&) {});
     if (static_cast<int32_t>(g->scenes.size()) < total) g->scenes.resize(total);
-    g->scenes.push_back(SceneInfo{});
-    decks.push_back(DeckInfo{defaultDeckName(index), 1});
+    g->scenes.resize(total + rows); // the new rows start empty (default SceneInfo)
+    decks.push_back(DeckInfo{defaultDeckName(index), rows});
     g->decks = std::move(decks);
     publish(std::move(g));
     currentDeck_.store(index, std::memory_order_relaxed);

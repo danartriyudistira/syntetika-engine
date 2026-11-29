@@ -131,6 +131,9 @@ public interface IAudioEngine : IDisposable
     void RenameDeck(int deck, string name);
     /// <summary>Appends an empty deck (one scene) and opens it; returns its index.</summary>
     int AddDeck();
+    /// <summary>Appends an empty deck with <paramref name="sceneCount"/> empty rows and opens it;
+    /// one undo step. Returns its index.</summary>
+    int AddDeck(int sceneCount);
     /// <summary>Copies a deck (rows, slots, properties) right after it and opens the copy.</summary>
     int DuplicateDeck(int deck);
     /// <summary>Removes a deck and its rows; the last deck stays. False while recording.</summary>

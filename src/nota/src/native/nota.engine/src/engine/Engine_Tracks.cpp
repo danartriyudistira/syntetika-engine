@@ -3800,7 +3800,7 @@ bool Engine::copyRange(const std::vector<int32_t>& trackIds, double start, doubl
 // overlap is the base piece (name, envelopes, warp, controllers); extra MIDI clips on the
 // same track merge their notes into it. A track with several audio clips in the span keeps
 // the one covering most of it (one slot holds one take). The target row is emptied first
-// so the scene is the section alone; scene -1 appends a new row.
+// so the scene is the section alone; scene -1 appends a new row to the deck the user is in.
 int32_t Engine::sectionToSession(double startBeat, double endBeat, int32_t scene) {
     constexpr double eps = 1e-6;
     if (!authoring_ || endBeat <= startBeat + eps) return -1;
@@ -3871,7 +3871,13 @@ int32_t Engine::sectionToSession(double startBeat, double endBeat, int32_t scene
     if (pieces.empty()) return -1;
 
     beginUndoGroup();
-    const int32_t row = scene < 0 ? insertScene(authoring_->sceneCount) : scene;
+    int32_t row = scene;
+    if (scene < 0) {
+        // Append to the deck the user is working in — not the last deck in the project.
+        const int32_t decks = graphDeckCount(*authoring_);
+        const int32_t deck = std::clamp(currentDeck_.load(std::memory_order_relaxed), 0, std::max(0, decks - 1));
+        row = insertSceneInDeck(deck, graphDeckSceneCount(*authoring_, deck));
+    }
     if (row < 0) {
         endUndoGroup();
         return -1;

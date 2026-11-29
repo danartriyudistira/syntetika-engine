@@ -21,6 +21,16 @@ window shows.
   looping exactly its length. Copy into an existing scene or a new one named after the
   section. One undo step.
 
+### Changed
+
+- **Deck context in the Arrangement**: a deck strip above the Overview shows the open deck,
+  switches it, and adds a deck — with a visible note that the arrangement and sections are
+  still shared by every deck.
+- **A new deck starts with eight empty scenes**, the same shape a fresh project has, instead
+  of one lonely row. The status line says the arrangement and sections stay shared.
+- **Copy section to Session lists scenes by deck with the Session's local numbering**, and
+  its "New scene" lands at the end of the open deck, not the last deck in the project.
+
 ### Fixed
 
 - App version text and the What's New lookup now use the product version separately from the

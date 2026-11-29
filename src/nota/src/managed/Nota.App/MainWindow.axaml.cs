@@ -668,6 +668,10 @@ public partial class MainWindow : Window
         _session.SlotSelected += OnSessionSlotSelected;
         InitLocate();   // clip menus' Locate ▸ and the Files highlight (spec 092)
         Timeline.SessionChanged += () => { _session?.Refresh(); DropDeadEditors(); };   // M5-6; a removed track takes its editors (#530)
+        // The Arrangement's deck strip and the Session's tabs are two views of one deck state.
+        _session.DeckChanged += () => Timeline.Refresh();
+        Timeline.DeckSwitchRequested += index => _session?.SwitchDeckFromArrangement(index);
+        Timeline.NewDeckRequested += () => _session?.AddDeckFromArrangement();
         MainContent.Children.Add(_session);
 
         // The Mixer is created here once and hosted docked under the main view or in its own

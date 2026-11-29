@@ -436,6 +436,7 @@ public sealed partial class ArrangementView : UserControl
         // then the Sections lane — song structure sits directly over the bar numbers it names.
         _overviewRow = BuildOverviewRow();
         _sectionsRow = BuildSectionsRow();
+        _deckRow = BuildDeckRow();
 
         // Center: vertical scroll over [headers | lanes].
         // Top-anchored: the ScrollViewer would otherwise stretch the short
@@ -540,12 +541,14 @@ public sealed partial class ArrangementView : UserControl
         footerSeam.BindResource(Border.BackgroundProperty, "Brush.Seam");
 
         var root = new DockPanel();
+        DockPanel.SetDock(_deckRow, Dock.Top);
         DockPanel.SetDock(_overviewRow, Dock.Top);
         DockPanel.SetDock(_sectionsRow, Dock.Top);
         DockPanel.SetDock(top, Dock.Top);
         DockPanel.SetDock(bottom, Dock.Bottom);
         DockPanel.SetDock(_footerScroller, Dock.Bottom);
         DockPanel.SetDock(footerSeam, Dock.Bottom);
+        root.Children.Add(_deckRow);       // which deck's Session page is open (shared timeline)
         root.Children.Add(_overviewRow);   // Overview sits above the ruler
         root.Children.Add(_sectionsRow);   // …then the named song sections
         root.Children.Add(top);
@@ -1143,7 +1146,7 @@ public sealed partial class ArrangementView : UserControl
                 foreach (var c in t.Clips)
                     if (!c.IsMidi && c.Peaks is not null) oldClips[(t.Id, c.ClipIndex)] = c;
         }
-        if (rebuildHeaders) ReloadSections();   // sections live in the engine's project (specs/016)
+        if (rebuildHeaders) { ReloadSections(); RefreshDeckBar(); }   // sections + decks live in the engine's project
         if (!movedOnly) ReloadTempo();
         _tracks.Clear();
         _returns.Clear();
