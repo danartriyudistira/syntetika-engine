@@ -41,7 +41,7 @@ Hanya Apple Silicon; belum ada build Intel.
 ## Checksums
 
 ```
-d17a7f9db7ff99ef2b22280fe086e0e95e974aa5c676a96c50dbfe431b487bec  Syntetika-Engine-1.0.2-arm64.dmg
+5bd02a6cf4156793d43fd24779513c7de15adbcc6e2cf9c03ba217c63f14c3c4  Syntetika-Engine-1.0.2-arm64.dmg
 ```
 
 Windows x64 masih memakai installer 1.0.1 sampai build Windows berikutnya.

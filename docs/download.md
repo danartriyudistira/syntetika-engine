@@ -10,7 +10,7 @@ The latest installers are on GitHub. **Syntetika Engine 1.0.2 is the latest rele
 | Latest Windows | **1.0.1** (1.0.2 pending) |
 | Windows | `Syntetika-Engine-Setup-1.0.1-x64.exe` (110 MB) — Windows 10/11 x64 |
 
-macOS SHA-256: `d17a7f9db7ff99ef2b22280fe086e0e95e974aa5c676a96c50dbfe431b487bec`
+macOS SHA-256: `5bd02a6cf4156793d43fd24779513c7de15adbcc6e2cf9c03ba217c63f14c3c4`
 
 Windows SHA-256: `4cf0e01dc3be94642d868bfa16033bc082a50858bbd6945df90a44df8122ab65`
 

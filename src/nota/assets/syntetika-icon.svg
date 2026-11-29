@@ -1,14 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Syntetika app icon: the product site's black ground and neon signal green. -->
+  <!-- Syntetika app icon: black field, green folded S. No frame, no grid. -->
   <rect x="64" y="64" width="896" height="896" rx="200" fill="#050705"/>
 
-  <!-- One heavy geometric S, flat terminals. Kept open enough to read at 16 px. -->
-  <path d="M 700 320
-           C 700 230 610 185 500 185
-           C 385 185 310 240 310 325
-           C 310 405 385 440 500 465
-           C 615 490 710 530 710 615
-           C 710 710 625 790 500 790
-           C 385 790 310 745 310 665"
-        fill="none" stroke="#8CFF32" stroke-width="104" stroke-linecap="square" stroke-linejoin="miter"/>
+  <!-- Two sharp parallelograms and the folded joint: the reference's geometric S. -->
+  <polygon points="522,256 783,256 699,461 425,461" fill="#8CFF32"/>
+  <polygon points="335,563 596,563 509,763 238,763" fill="#8CFF32"/>
+  <rect x="425" y="461" width="174" height="102" fill="#4E9B1B"/>
 </svg>
