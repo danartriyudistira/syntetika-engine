@@ -47,6 +47,14 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
 - Baseline di laptop referensi (i5-10310U, UHD 620, 16 GB): engine visual 280—350 MB private
   saat idle; sesi audio-only yang tidak pernah membuka visual tidak membayar engine sama sekali.
 
+### Koleksi drum Syntetika (batch 1, 29 November 2026, belum dirilis)
+
+- 20 kit Drum Rack di folder browser **Syntetika**: 7 rock-hard IDM, 7 glitch/IDM, 6 soft
+  acoustic. Resep di `KitCatalog.Syntetika.cs`; WAV di-render di mesin user (~35 MB untuk 20 kit).
+- Kit factory lama (25) dan 20 genre preset tidak berubah; folder Syntetika tampil juga di
+  Nota Rhythm karena kit dipakai bersama.
+- Daftar kit, karakter, dan status audisi: [09-drum-collection.md](09-drum-collection.md).
+
 ---
 
 ## 2. Yang sudah selesai

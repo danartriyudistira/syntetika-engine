@@ -43,6 +43,10 @@ public static partial class KitCatalog
 
     private static List<KitDefinition> Build() => new()
     {
+        // The Syntetika collection first: the browser files it under its own folder.
+        Monolith(), IronLung(), Concrete(), Furnace(), Rivet(), Hammer(), Blackout(),
+        Opacity(), Vector(), Strobe(), StaticKit(), Servo(), Glitchline(), Telemetry(),
+        SoftRoom(), Brushed(), Parlor(), Linen(), Paper(), Plush(),
         Volta(), Kompakt(), Micron(), Linnwood(), Atelier(),
         Cellar(), Neon(), Foundry(), Terra(), Aether(),
         BrassRoom(), Breakline(), Bunker(), Pixel(), Velvet(),

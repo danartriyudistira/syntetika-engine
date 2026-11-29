@@ -31,7 +31,7 @@ public sealed class DrumKitService : IDrumKits
     public IReadOnlyList<DrumKitInfo> All()
     {
         var list = new List<DrumKitInfo>(KitCatalog.All.Count + KitCatalog.Presets.Count);
-        foreach (var k in KitCatalog.All) list.Add(new DrumKitInfo(k.Id, k.Name, k.Blurb, k.Pads.Count));
+        foreach (var k in KitCatalog.All) list.Add(new DrumKitInfo(k.Id, k.Name, k.Blurb, k.Pads.Count, k.Category));
         foreach (var p in KitCatalog.Presets)
             if (KitCatalog.ById(p.BaseKitId) is { } baseKit)
                 list.Add(new DrumKitInfo(p.Id, p.Name, p.Blurb, baseKit.Pads.Count, "Genres"));

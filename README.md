@@ -45,6 +45,10 @@ revisions and file-level changes are listed in [ATTRIBUTION.md](ATTRIBUTION.md).
 - **Export Session Loops** — current deck → one folder per scene, a WAV per track and a MIDI (`.mid`) file per instrument clip. Loops are trimmed to the slot length, scene tempo is honoured, and master effects are bypassed for clean files. Empty slots are skipped.
 - **Mixer/Session defaults** — I/O on, Sends off, Mixer on, matching a live performance layout.
 
+### Instruments and drums
+
+- **Syntetika drum collection** — 20 curated Drum Rack kits in their own **Syntetika** browser folder: seven rock-hard IDM kits, seven glitch/IDM kits and six soft acoustic kits. They are recipes rendered on your machine on first use (no audio ships); the 25 factory kits and 20 genre presets stay as they are. The working list and audition notes live in [docs/09-drum-collection.md](docs/09-drum-collection.md).
+
 ### Visuals
 
 - **Beat-accurate launches** — Nota is the master clock; launches are scheduled on absolute beats with a PLL, so visual playback stays smooth even when the clock source is steppy.

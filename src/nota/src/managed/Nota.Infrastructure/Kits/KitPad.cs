@@ -173,6 +173,10 @@ public sealed record KitDefinition
     public double FxSpace { get; init; } = 1.0;
     /// <summary>Scales the kick's parallel saturation.</summary>
     public double FxDrive { get; init; } = 1.0;
-    /// <summary>Tape rather than Tube for the kick saturation — the lo-fi and vintage kits.</summary>
+    /// <summary>Tape rather than Tube for the kick saturation - the lo-fi and vintage kits.</summary>
     public bool FxTape { get; init; }
+
+    /// <summary>Browser folder under the device ("" = loose, "Syntetika" = the curated
+    /// collection, "Genres" is used by the genre presets, not by a kit recipe).</summary>
+    public string Category { get; init; } = "";
 }

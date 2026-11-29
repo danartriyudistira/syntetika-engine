@@ -3,6 +3,19 @@
 Base revisions are listed in [ATTRIBUTION.md](ATTRIBUTION.md). This is a summary; the exact
 diffs are in `patches/`.
 
+## Syntetika drum collection
+
+- Twenty curated Drum Rack kits in one **Syntetika** browser folder: seven rock-hard IDM kits
+  (driven kicks, cracked snares, industrial metal), seven glitch/IDM kits (short, metallic,
+  crushed) and six soft acoustic kits (warm room, brushes, felt).
+- Kits are recipes, not audio: the WAVs render on the user's machine on first use (~35 MB for
+  the twenty). The 25 factory kits and 20 genre presets are unchanged.
+- The browser files the collection under Drum Rack and Nota Rhythm. Each kit keeps six pad
+  names of its own, so a rack stays identifiable (no two kits share more than ten pads).
+- Tests: 45 kits / 20 in the collection, 16 pads, GM notes, unique pad names, choke groups,
+  pad overlap ≤ 12, every pad renders on level, all 45 kits audition as Drum Rack and Rhythm,
+  and every base kit is recognised by `Identify()`.
+
 ## Arrangement MIDI clip loop
 
 - The **Loop** switch in the MIDI clip inspector now works. A new clip loops over its own

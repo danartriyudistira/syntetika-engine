@@ -11049,7 +11049,9 @@ Console.WriteLine("-- Drum Rack: engine + C ABI + persistence --");
 Console.WriteLine("-- Factory drum kits --");
 {
     var kits = Nota.Infrastructure.Kits.KitCatalog.All;
-    Check(kits.Count == 25, $"25 factory kits ({kits.Count})");
+    Check(kits.Count == 45, $"45 factory kits ({kits.Count})");
+    Check(kits.Count(k => k.Category == "Syntetika") == 20,
+          $"the Syntetika collection ships 20 kits ({kits.Count(k => k.Category == "Syntetika")})");
 
     var kitIds = new System.Collections.Generic.HashSet<string>();
     var kitNames = new System.Collections.Generic.HashSet<string>();
@@ -11149,7 +11151,7 @@ Console.WriteLine("-- Factory drum kits --");
     Check(svc.Identify(ke, kt) == kits[1].Id, "a renamed pad keeps the kit recognised");
     while (ke.RackChainCount(kt) > 3) ke.RackRemoveChain(kt, ke.RackChainCount(kt) - 1);
     Check(svc.Identify(ke, kt) == "", "a rack stripped to three pads is no kit");
-    Check(svc.LoadInto(ke, kt, kits[24].Id, out string lastWarn) && svc.Identify(ke, kt) == kits[24].Id,
+    Check(svc.LoadInto(ke, kt, kits[^1].Id, out string lastWarn) && svc.Identify(ke, kt) == kits[^1].Id,
           $"the last kit loads and is recognised ({(lastWarn.Length == 0 ? "no warnings" : lastWarn)})");
 
     // Genre presets: one per Pattern genre, same pads as a base kit, the genre's timing.
