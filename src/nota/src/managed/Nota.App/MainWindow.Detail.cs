@@ -298,8 +298,13 @@ public partial class MainWindow
     private void OnSessionSlotSelected(int trackId, int scene)
     {
         if (DetailVisualBtn.IsChecked == true && _session is not null)
-            _visualView?.SetTarget(_session.VisualLayerFor(trackId), scene);
-        FollowOnly(() => FollowSessionSlot(trackId, scene));
+        {
+            if (_session.IsMasterSelected) ShowVisualComposition();
+            else if (_session.LayerFocus) ShowVisualLayer(_session.FocusedVisualLayer);
+            else _visualView?.SetTarget(_session.VisualLayerFor(trackId), scene);
+        }
+        if (_session?.IsMasterSelected != true)
+            FollowOnly(() => FollowSessionSlot(trackId, scene));
     }
 
     private void FollowSessionSlot(int trackId, int scene)
@@ -1242,6 +1247,13 @@ public partial class MainWindow
         bool session = _session is { IsVisible: true };
         log?.Info($"visual tab: session={session} slot={slot}");
 
+        if (_session?.IsMasterSelected == true) { ShowVisualComposition(); return; }
+        if (_session is { LayerFocus: true } && _session.FocusedVisualLayer >= 0)
+        {
+            ShowVisualLayer(_session.FocusedVisualLayer);
+            return;
+        }
+
         // A scene row (or nothing) is a common selection: fall back to the first playable track
         // so the tab always opens on something instead of doing nothing.
         int trackId = slot is { TrackId: > 0, Scene: >= 0 } s0 ? s0.TrackId : 0;
@@ -1295,8 +1307,27 @@ public partial class MainWindow
 
     private void ShowVisualPanel(int layer, int scene)
     {
-        var view = EnsureVisualView();
-        view.SetTarget(layer, scene);
+        EnsureVisualView().SetTarget(layer, scene);
+        PresentVisual();
+    }
+
+    /// <summary>The OpenVJ tab follows a track header: edit that openVJ layer.</summary>
+    private void ShowVisualLayer(int layer)
+    {
+        if (layer < 0) return;
+        EnsureVisualView().SetLayer(layer);
+        PresentVisual();
+    }
+
+    /// <summary>The OpenVJ tab follows the Master column: edit the composition.</summary>
+    private void ShowVisualComposition()
+    {
+        EnsureVisualView().SetComposition();
+        PresentVisual();
+    }
+
+    private void PresentVisual()
+    {
         if (DetailFloating && _detailWindow is not null)
             SetHost(_detailWindow.ClipHost, _visualView);
         else

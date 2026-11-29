@@ -861,7 +861,16 @@ impl App {
     /// changes from one control (a slider drag) into a single step.
     fn mark_visual_edit(&mut self, slots: &[(usize, usize)], layers: &[usize], key: String, coalesce: f64) {
         let now = self.now();
-        if self.history.mark(&self.comp, slots, layers, key.clone(), now, coalesce) {
+        if self.history.mark(&self.comp, slots, layers, false, key.clone(), now, coalesce) {
+            eprintln!("openVJ: history mark {key} undo={} redo={}", self.history.undo_len(), self.history.redo_len());
+            self.send_history();
+        }
+    }
+
+    /// Composition-wide edits (master, crossfader, curve, comp effects).
+    fn mark_comp_edit(&mut self, key: String, coalesce: f64) {
+        let now = self.now();
+        if self.history.mark(&self.comp, &[], &[], true, key.clone(), now, coalesce) {
             eprintln!("openVJ: history mark {key} undo={} redo={}", self.history.undo_len(), self.history.redo_len());
             self.send_history();
         }
@@ -905,6 +914,12 @@ impl App {
         });
         if let Some((layer, col)) = target {
             self.send_viz_state(layer, col, 0);
+        }
+        for layer in &edit.layers {
+            self.send_layer_state(layer.layer, 0);
+        }
+        if edit.comp.is_some() {
+            self.send_comp_state(0);
         }
         self.send_history();
     }
@@ -970,7 +985,11 @@ impl App {
                         eprintln!("openVJ: NOTA stop all");
                     }
                 }
-                NotaCommand::VizGet { layer, col, seq } => self.send_viz_state(layer, col, seq),
+                NotaCommand::VizGet { scope, layer, col, seq } => match scope.as_str() {
+                    "layer" => self.send_layer_state(layer, seq),
+                    "comp" => self.send_comp_state(seq),
+                    _ => self.send_viz_state(layer, col, seq),
+                },
                 NotaCommand::VizPresence { thumb_dir } => self.send_presence(&thumb_dir),
                 NotaCommand::VizThumbNow { layer, col } => {
                     self.slot_thumb_hash.remove(&(layer, col));
@@ -980,11 +999,25 @@ impl App {
                 }
                 NotaCommand::VizUndo => self.undo_visual(),
                 NotaCommand::VizRedo => self.redo_visual(),
-                NotaCommand::VizSet { layer, col, group, key, value } => {
-                    self.mark_visual_edit(&[(layer, col)], &[layer], format!("set:{layer}:{col}:{group}:{key}"), 0.8);
-                    crate::viz::set(&mut self.comp, layer, col, &group, &key, value);
-                    self.send_viz_state(layer, col, 0);
-                }
+                NotaCommand::VizSet { scope, layer, col, group, key, value } => match scope.as_str() {
+                    "layer" => {
+                        self.mark_visual_edit(&[], &[layer], format!("layer-set:{layer}:{group}:{key}"), 0.8);
+                        crate::viz::set_layer(&mut self.comp, layer, &group, &key, value);
+                        self.grid_dirty = true;
+                        self.send_layer_state(layer, 0);
+                    }
+                    "comp" => {
+                        self.mark_comp_edit(format!("comp-set:{group}:{key}"), 0.8);
+                        crate::viz::set_comp(&mut self.comp, &group, &key, value);
+                        self.grid_dirty = true;
+                        self.send_comp_state(0);
+                    }
+                    _ => {
+                        self.mark_visual_edit(&[(layer, col)], &[layer], format!("set:{layer}:{col}:{group}:{key}"), 0.8);
+                        crate::viz::set(&mut self.comp, layer, col, &group, &key, value);
+                        self.send_viz_state(layer, col, 0);
+                    }
+                },
                 NotaCommand::VizPlayback { layer, col, speed, sync, play_mode, trigger } => {
                     self.mark_visual_edit(&[(layer, col)], &[layer], format!("play:{layer}:{col}"), 0.8);
                     crate::viz::set_playback(
@@ -998,11 +1031,27 @@ impl App {
                     );
                     self.send_viz_state(layer, col, 0);
                 }
-                NotaCommand::VizFx { layer, col, op, a, b, id, value } => {
+                NotaCommand::VizFx { scope, layer, col, op, a, b, id, value } => {
                     let coalesce = if matches!(op.as_str(), "mix" | "bypass") { 0.6 } else { 0.0 };
-                    self.mark_visual_edit(&[(layer, col)], &[layer], format!("fx:{layer}:{col}:{op}:{id}"), coalesce);
-                    crate::viz::fx_op(&mut self.comp, layer, col, &op, a, b, &id, value);
-                    self.send_viz_state(layer, col, 0);
+                    match scope.as_str() {
+                        "layer" => {
+                            self.mark_visual_edit(&[], &[layer], format!("layer-fx:{layer}:{op}:{id}"), coalesce);
+                            crate::viz::layer_fx_op(&mut self.comp, layer, &op, a, b, &id, value);
+                            self.grid_dirty = true;
+                            self.send_layer_state(layer, 0);
+                        }
+                        "comp" => {
+                            self.mark_comp_edit(format!("comp-fx:{op}:{id}"), coalesce);
+                            crate::viz::comp_fx_op(&mut self.comp, &op, a, b, &id, value);
+                            self.grid_dirty = true;
+                            self.send_comp_state(0);
+                        }
+                        _ => {
+                            self.mark_visual_edit(&[(layer, col)], &[layer], format!("fx:{layer}:{col}:{op}:{id}"), coalesce);
+                            crate::viz::fx_op(&mut self.comp, layer, col, &op, a, b, &id, value);
+                            self.send_viz_state(layer, col, 0);
+                        }
+                    }
                 }
                 NotaCommand::VizAssign { layer, col, kind, id, path, app, server } => {
                     self.mark_visual_edit(&[(layer, col)], &[layer], format!("assign:{layer}:{col}"), 0.0);
@@ -1052,11 +1101,14 @@ impl App {
                 NotaCommand::VizDecks { names, counts, current } => {
                     self.reconcile_decks(&names, &counts, current)
                 }
-                NotaCommand::VizLayer { layer, opacity, blend, bypass } => {
+                NotaCommand::VizLayer { scope, layer, opacity, transition, blend, bypass } => {
                     self.mark_visual_edit(&[], &[layer], format!("layer:{layer}"), 0.8);
                     if let Some(l) = self.comp.layers.get_mut(layer) {
                         if let Some(o) = opacity {
                             l.opacity = o.clamp(0.0, 1.0);
+                        }
+                        if let Some(t) = transition {
+                            l.transition_secs = t.clamp(0.0, 4.0);
                         }
                         if let Some(b) = blend.as_deref().and_then(crate::viz::blend_by_name) {
                             l.blend = b;
@@ -1066,9 +1118,27 @@ impl App {
                         }
                     }
                     self.grid_dirty = true;
-                    // Echo the layer the edit belongs to; openVJ's selection may be elsewhere.
-                    let col = self.selected.filter(|(l, _)| *l == layer).map_or(0, |(_, c)| c);
-                    self.send_viz_state(layer, col, 0);
+                    if scope == "layer" {
+                        self.send_layer_state(layer, 0);
+                    } else {
+                        // Echo the layer the edit belongs to; openVJ's selection may be elsewhere.
+                        let col = self.selected.filter(|(l, _)| *l == layer).map_or(0, |(_, c)| c);
+                        self.send_viz_state(layer, col, 0);
+                    }
+                }
+                NotaCommand::VizComp { master, crossfader, curve } => {
+                    self.mark_comp_edit("comp".to_owned(), 0.8);
+                    if let Some(m) = master {
+                        self.comp.master = m.clamp(0.0, 1.0);
+                    }
+                    if let Some(x) = crossfader {
+                        self.comp.crossfader.position = x.clamp(0.0, 1.0);
+                    }
+                    if let Some(name) = curve {
+                        crate::viz::set_curve(&mut self.comp, &name);
+                    }
+                    self.grid_dirty = true;
+                    self.send_comp_state(0);
                 }
                 NotaCommand::VizOutput { show } => self.show_output_window(out, show),
                 NotaCommand::VizUi { show } => self.show_ui_window(ui, show),
@@ -1484,6 +1554,21 @@ impl App {
     /// Sends one slot's viz state (and remembers it as the last one sent).
     fn send_viz_state(&mut self, layer: usize, col: usize, seq: u64) {
         let mut value = crate::viz::state(&self.comp, layer, col);
+        value["scope"] = serde_json::json!("clip");
+        self.send_state(value, seq);
+    }
+
+    fn send_layer_state(&mut self, layer: usize, seq: u64) {
+        let value = crate::viz::layer_state(&self.comp, layer);
+        self.send_state(value, seq);
+    }
+
+    fn send_comp_state(&mut self, seq: u64) {
+        let value = crate::viz::comp_state(&self.comp);
+        self.send_state(value, seq);
+    }
+
+    fn send_state(&mut self, mut value: serde_json::Value, seq: u64) {
         let base = value.to_string();
         value["t"] = serde_json::json!("vizState");
         value["seq"] = serde_json::json!(seq);
@@ -1749,11 +1834,12 @@ impl App {
         }
         self.viz_at = now;
         let Some((layer, col)) = self.selected else { return };
-        let current = crate::viz::state(&self.comp, layer, col).to_string();
+        let mut value = crate::viz::state(&self.comp, layer, col);
+        value["scope"] = serde_json::json!("clip");
+        let current = value.to_string();
         if current == self.viz_last {
             return;
         }
-        let mut value: serde_json::Value = serde_json::from_str(&current).unwrap_or_default();
         value["t"] = serde_json::json!("vizState");
         value["seq"] = serde_json::json!(0);
         let line = value.to_string();

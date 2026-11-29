@@ -6,7 +6,7 @@
 //! ranges and units can never drift apart.
 
 use openvj_core::{library, ClipId, EffectType};
-use openvj_core::{Clip, ClipSource, Composition, Effect, GeneratorKind};
+use openvj_core::{Clip, ClipSource, Composition, CrossfadeCurve, Effect, GeneratorKind};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -197,6 +197,72 @@ pub fn set(comp: &mut Composition, layer: usize, col: usize, group: &str, key: &
     }
 }
 
+/// The state of one openVJ layer, for the NotA OpenVJ tab's Layer mode.
+pub fn layer_state(comp: &Composition, layer: usize) -> Value {
+    let Some(l) = comp.layers.get(layer) else {
+        return json!({ "has_visual": false, "scope": "layer", "layer": layer });
+    };
+    let effects = l
+        .effects
+        .iter()
+        .enumerate()
+        .map(|(i, fx)| effect_json(&format!("fx:{i}"), &fx.name(), fx))
+        .collect::<Vec<_>>();
+    json!({
+        "has_visual": true,
+        "scope": "layer",
+        "layer": layer,
+        "name": l.name,
+        "opacity": l.opacity,
+        "blend": l.blend.name(),
+        "bypass": l.bypass,
+        "transition": l.transition_secs,
+        "effects": effects,
+    })
+}
+
+/// The composition's master/crossfader/effect state, for Composition mode.
+pub fn comp_state(comp: &Composition) -> Value {
+    let effects = comp
+        .effects
+        .iter()
+        .enumerate()
+        .map(|(i, fx)| effect_json(&format!("fx:{i}"), &fx.name(), fx))
+        .collect::<Vec<_>>();
+    json!({
+        "has_visual": true,
+        "scope": "comp",
+        "master": comp.master,
+        "crossfader": comp.crossfader.position,
+        "curve": comp.crossfader.curve.name(),
+        "effects": effects,
+    })
+}
+
+/// A layer/comp effect-chain parameter (group "fx:N").
+pub fn set_layer(comp: &mut Composition, layer: usize, group: &str, key: &str, value: f32) {
+    let Some(l) = comp.layers.get_mut(layer) else { return };
+    set_chain_param(&mut l.effects, group, key, value);
+}
+
+pub fn set_comp(comp: &mut Composition, group: &str, key: &str, value: f32) {
+    set_chain_param(&mut comp.effects, group, key, value);
+}
+
+fn set_chain_param(chain: &mut [Effect], group: &str, key: &str, value: f32) {
+    if let Some(i) = group.strip_prefix("fx:").and_then(|s| s.parse::<usize>().ok())
+        && let Some(fx) = chain.get_mut(i)
+    {
+        set_channel(fx, key, value);
+    }
+}
+
+pub fn set_curve(comp: &mut Composition, name: &str) {
+    if let Some(curve) = CrossfadeCurve::ALL.iter().find(|c| c.name().eq_ignore_ascii_case(name)) {
+        comp.crossfader.curve = *curve;
+    }
+}
+
 fn set_channel(fx: &mut Effect, key: &str, value: f32) {
     let Some(ty) = fx.ty() else { return };
     let Some(ch) = ty.channels.iter().find(|c| c.key == key) else { return };
@@ -253,30 +319,43 @@ pub fn set_playback(
 /// Effect chain edits: add, remove, move, bypass, dry/wet.
 pub fn fx_op(comp: &mut Composition, layer: usize, col: usize, op: &str, a: usize, b: usize, id: &str, value: f32) {
     let Some(clip) = comp.clip_mut(layer, col) else { return };
+    chain_op(&mut clip.effects, op, a, b, id, value);
+}
+
+pub fn layer_fx_op(comp: &mut Composition, layer: usize, op: &str, a: usize, b: usize, id: &str, value: f32) {
+    let Some(l) = comp.layers.get_mut(layer) else { return };
+    chain_op(&mut l.effects, op, a, b, id, value);
+}
+
+pub fn comp_fx_op(comp: &mut Composition, op: &str, a: usize, b: usize, id: &str, value: f32) {
+    chain_op(&mut comp.effects, op, a, b, id, value);
+}
+
+fn chain_op(chain: &mut Vec<Effect>, op: &str, a: usize, b: usize, id: &str, value: f32) {
     match op {
         "add" => {
             if !id.is_empty() {
-                clip.effects.push(Effect::new(id));
+                chain.push(Effect::new(id));
             }
         }
         "remove" => {
-            if a < clip.effects.len() {
-                clip.effects.remove(a);
+            if a < chain.len() {
+                chain.remove(a);
             }
         }
         "move" => {
-            if a < clip.effects.len() && b < clip.effects.len() && a != b {
-                let fx = clip.effects.remove(a);
-                clip.effects.insert(b, fx);
+            if a < chain.len() && b < chain.len() && a != b {
+                let fx = chain.remove(a);
+                chain.insert(b, fx);
             }
         }
         "enabled" => {
-            if let Some(fx) = clip.effects.get_mut(a) {
+            if let Some(fx) = chain.get_mut(a) {
                 fx.enabled = value >= 0.5;
             }
         }
         "mix" => {
-            if let Some(fx) = clip.effects.get_mut(a) {
+            if let Some(fx) = chain.get_mut(a) {
                 fx.mix.value = value.clamp(0.0, 1.0);
             }
         }

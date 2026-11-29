@@ -3,6 +3,16 @@
 Base revisions are listed in [ATTRIBUTION.md](ATTRIBUTION.md). This is a summary; the exact
 diffs are in `patches/`.
 
+## OpenVJ layer and composition panels (1.0.2)
+
+- The OpenVJ tab follows the Session selection: a clip slot edits the clip, a **track header**
+  edits that track's openVJ **layer**, and **Master** edits the **composition**.
+- Layer panel: opacity, transition, blend, bypass and the layer effect chain, with the same
+  add/remove/order/bypass/mix/parameter controls as a clip.
+- Composition panel: visual master, A/B crossfader, curve and the composition effect chain.
+- The bridge gained a `scope` on state/parameter/effect commands (`clip | layer | comp`);
+  undo/redo snapshots now include layer effects/transition and composition settings/effects.
+
 ## Syntetika branding and What's New
 
 - The app ships its own `CHANGELOG.syntetika.md` as the embedded What's New source, plus

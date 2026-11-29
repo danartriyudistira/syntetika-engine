@@ -30,6 +30,7 @@ public sealed class VisualParamsView : UserControl
 {
     private readonly StackPanel _root = new() { Spacing = 8, Margin = new Thickness(14, 8, 14, 18) };
     private readonly DispatcherTimer _timer;
+    private string _scope = "clip";   // "clip" | "layer" | "comp"
     private int _layer = -1, _col = -1;
     private DateTime _lastEditAt;
     private bool _offlineShown;
@@ -147,6 +148,7 @@ public sealed class VisualParamsView : UserControl
     /// <summary>Shows a message instead of parameters (no Session clip, engine offline…).</summary>
     public void ShowHint(string text)
     {
+        _scope = "clip";
         _layer = -1;
         _col = -1;
         _hasVisual = false;
@@ -158,21 +160,60 @@ public sealed class VisualParamsView : UserControl
     /// <summary>Points the tab at a slot (track's layer + scene) and asks openVJ for its state.</summary>
     public void SetTarget(int layer, int col)
     {
-        if (layer == _layer && col == _col) return;
+        if (_scope == "clip" && layer == _layer && col == _col) return;
+        _scope = "clip";
         _layer = layer;
         _col = col;
-        _offlineShown = false;
-        _stateKey = "";
-        _root.Children.Clear();
-        _root.Children.Add(Text(Loc.T("visual.loading"), NotaPalette.TextSecondary, 12));
-        Bridge?.VizGet(layer, col);
+        BeginLoad();
+        RequestCurrent();
     }
 
-    /// <summary>Re-reads the current slot after the layer/scene structure changed.</summary>
+    /// <summary>The tab follows a track header: edit that openVJ layer.</summary>
+    public void SetLayer(int layer)
+    {
+        if (_scope == "layer" && layer == _layer) return;
+        _scope = "layer";
+        _layer = layer;
+        _col = 0;
+        BeginLoad();
+        RequestCurrent();
+    }
+
+    /// <summary>The tab follows the Master column: edit the composition.</summary>
+    public void SetComposition()
+    {
+        if (_scope == "comp") return;
+        _scope = "comp";
+        _layer = 0;
+        _col = 0;
+        BeginLoad();
+        RequestCurrent();
+    }
+
+    private void BeginLoad()
+    {
+        _offlineShown = false;
+        _stateKey = "";
+        SyncActionState();
+        _root.Children.Clear();
+        _root.Children.Add(Text(Loc.T("visual.loading"), NotaPalette.TextSecondary, 12));
+    }
+
+    private void RequestCurrent()
+    {
+        switch (_scope)
+        {
+            case "layer": if (_layer >= 0) Bridge?.VizGet("layer", _layer, 0); break;
+            case "comp": Bridge?.VizGet("comp", 0, 0); break;
+            default: if (_layer >= 0) Bridge?.VizGet(_layer, _col); break;
+        }
+    }
+
+    /// <summary>Re-reads the current slot/layer/composition after a structural change.</summary>
     public void Reload()
     {
         _stateKey = "";
-        if (_layer >= 0) Bridge?.VizGet(_layer, _col);
+        RequestCurrent();
     }
 
     private void Pump()
@@ -194,7 +235,7 @@ public sealed class VisualParamsView : UserControl
         if (!_wasConnected)
         {
             _wasConnected = true;
-            if (_layer >= 0) Bridge.VizGet(_layer, _col);   // fresh state after a reconnect
+            RequestCurrent();   // fresh state after a reconnect
         }
         while (Bridge.TakeMessage() is { } line) Handle(line);
     }
@@ -203,10 +244,14 @@ public sealed class VisualParamsView : UserControl
     /// cleared visual back; only the actions that need a live slot or a visual are disabled.</summary>
     private void SyncActionState()
     {
-        bool ready = Bridge is { Connected: true } && _layer >= 0;
-        _replaceBtn.IsEnabled = ready;
-        _removeBtn.IsEnabled = ready && _hasVisual;
-        _speedRow.IsEnabled = ready && _hasVisual;
+        bool clip = _scope == "clip";
+        bool ready = Bridge is { Connected: true } && (_scope == "comp" || _layer >= 0);
+        _replaceBtn.IsVisible = clip;
+        _removeBtn.IsVisible = clip;
+        _speedRow.IsVisible = clip;
+        _replaceBtn.IsEnabled = ready && clip;
+        _removeBtn.IsEnabled = ready && clip && _hasVisual;
+        _speedRow.IsEnabled = ready && clip && _hasVisual;
     }
 
     private void Handle(string line)
@@ -220,9 +265,19 @@ public sealed class VisualParamsView : UserControl
             var t = v.TryGetProperty("t", out var te) ? te.GetString() : null;
             if (t == "vizState")
             {
-                if (!v.TryGetProperty("layer", out var l) || !l.TryGetInt32(out int layer)) return;
-                if (!v.TryGetProperty("col", out var c) || !c.TryGetInt32(out int col)) return;
-                if (layer == _layer && col == (Bridge?.ColumnForScene(_col) ?? -1)) ApplyState(v);
+                string scope = v.TryGetProperty("scope", out var se) ? se.GetString() ?? "clip" : "clip";
+                if (scope != _scope) return;
+                if (scope == "clip")
+                {
+                    if (!v.TryGetProperty("layer", out var l) || !l.TryGetInt32(out int layer) || layer != _layer) return;
+                    if (!v.TryGetProperty("col", out var c) || !c.TryGetInt32(out int col)) return;
+                    if (col != (Bridge?.ColumnForScene(_col) ?? -1)) return;
+                }
+                else if (scope == "layer")
+                {
+                    if (!v.TryGetProperty("layer", out var l) || !l.TryGetInt32(out int layer) || layer != _layer) return;
+                }
+                ApplyState(v);
             }
             else if (t == "vizCatalog")
             {
@@ -267,6 +322,11 @@ public sealed class VisualParamsView : UserControl
     private void ApplyStateCore(JsonElement v)
     {
         _root.Children.Clear();
+        switch (_scope)
+        {
+            case "layer": ApplyLayerState(v); return;
+            case "comp": ApplyCompState(v); return;
+        }
 
         bool has = v.TryGetProperty("has_visual", out var h) && h.GetBoolean();
         _hasVisual = has;
@@ -385,6 +445,135 @@ public sealed class VisualParamsView : UserControl
         SyncActionState();
     }
 
+    private Control ActionsColumn()
+    {
+        var transport = new StackPanel { Spacing = 4 };
+        if (_actions.Parent is Panel old) old.Children.Remove(_actions);
+        transport.Children.Add(_actions);
+        return Area(transport);
+    }
+
+    /// <summary>The effects column shared by Clip, Layer and Composition modes.</summary>
+    private void AddEffectChain(JsonElement effects, StackPanel right)
+    {
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        header.Children.Add(Section(Loc.T("visual.effects")));
+        var add = new Button { Content = Loc.T("visual.add_effect"), Margin = new Thickness(8, 0, 0, 0) };
+        add.Click += (_, _) => OpenCatalog("effects", item =>
+            Bridge?.VizFx(_scope, _layer, _col, "add", id: item.GetProperty("id").GetString()));
+        header.Children.Add(add);
+        right.Children.Add(header);
+
+        if (effects.ValueKind != JsonValueKind.Array) return;
+        int i = 0;
+        foreach (var card in effects.EnumerateArray())
+        {
+            AddEffectCard(card, isTransform: false, index: i, right);
+            i++;
+        }
+    }
+
+    private void ApplyLayerState(JsonElement v)
+    {
+        _hasVisual = true;
+        string name = v.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 10 };
+        columns.Children.Add(ActionsColumn());
+
+        var left = new StackPanel { Spacing = 4 };
+        left.Children.Add(Text(name.Length > 0 ? name : Loc.F("visual.layer_n", _layer + 1), NotaPalette.TextHeading, 13, FontWeight.SemiBold));
+        left.Children.Add(Section(Loc.T("visual.layer")));
+
+        double opacity = v.TryGetProperty("opacity", out var op) ? op.GetDouble() : 1.0;
+        left.Children.Add(NotaSliderRow(Loc.T("visual.opacity"), 0, 100, opacity * 100, "%",
+            value => Bridge?.VizLayer("layer", _layer, opacity: value / 100.0, blend: null, bypass: null)));
+
+        double transition = v.TryGetProperty("transition", out var tr) ? tr.GetDouble() : 0.0;
+        left.Children.Add(NotaSliderRow(Loc.T("visual.transition"), 0, 4, transition, " s",
+            value => Bridge?.VizLayer("layer", _layer, opacity: null, blend: null, bypass: null, transition: value)));
+
+        string blend = v.TryGetProperty("blend", out var bl) ? bl.GetString() ?? "Normal" : "Normal";
+        var blends = new[] { "Normal", "Add", "Screen", "Multiply", "Overlay", "Difference", "Lighten", "Darken", "Subtract" };
+        var blendCombo = new ComboBox
+        {
+            ItemsSource = blends,
+            SelectedIndex = Math.Max(0, Array.IndexOf(blends, blend)),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        blendCombo.SelectionChanged += (_, _) =>
+        {
+            if (blendCombo.SelectedItem is string m)
+                Bridge?.VizLayer("layer", _layer, opacity: null, blend: m, bypass: null);
+        };
+        left.Children.Add(ParamRowRaw(Text(Loc.T("visual.blend"), NotaPalette.TextSecondary, 11), blendCombo, null, labelW: 64));
+
+        bool bypass = v.TryGetProperty("bypass", out var by) && by.GetBoolean();
+        var bypassBox = new CheckBox { IsChecked = bypass, Content = Loc.T("visual.bypass") };
+        bypassBox.IsCheckedChanged += (_, _) =>
+            Bridge?.VizLayer("layer", _layer, opacity: null, blend: null, bypass: bypassBox.IsChecked == true);
+        left.Children.Add(ParamRowRaw(Text("", NotaPalette.TextSecondary, 11), bypassBox, null, labelW: 64));
+
+        var leftCard = Area(left);
+        Grid.SetColumn(leftCard, 1);
+        columns.Children.Add(leftCard);
+
+        var right = new StackPanel { Spacing = 4 };
+        AddEffectChain(v.TryGetProperty("effects", out var fx) ? fx : default, right);
+        var rightCard = Area(right);
+        Grid.SetColumn(rightCard, 2);
+        columns.Children.Add(rightCard);
+
+        _root.Children.Add(columns);
+        SyncActionState();
+    }
+
+    private void ApplyCompState(JsonElement v)
+    {
+        _hasVisual = true;
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 10 };
+        columns.Children.Add(ActionsColumn());
+
+        var left = new StackPanel { Spacing = 4 };
+        left.Children.Add(Text(Loc.T("visual.composition"), NotaPalette.TextHeading, 13, FontWeight.SemiBold));
+        left.Children.Add(Section(Loc.T("visual.master_crossfader")));
+
+        double master = v.TryGetProperty("master", out var m) ? m.GetDouble() : 1.0;
+        left.Children.Add(NotaSliderRow(Loc.T("visual.visual_master"), 0, 100, master * 100, "%",
+            value => Bridge?.VizComp(master: value / 100.0)));
+
+        double crossfader = v.TryGetProperty("crossfader", out var x) ? x.GetDouble() : 0.5;
+        left.Children.Add(NotaSliderRow(Loc.T("visual.crossfader"), 0, 100, crossfader * 100, "%",
+            value => Bridge?.VizComp(crossfader: value / 100.0)));
+
+        var curves = new[] { Loc.T("visual.curve_linear"), Loc.T("visual.curve_full_centre") };
+        string curve = v.TryGetProperty("curve", out var c) ? c.GetString() ?? curves[0] : curves[0];
+        var curveCombo = new ComboBox
+        {
+            ItemsSource = curves,
+            SelectedIndex = Math.Max(0, Array.IndexOf(curves, curve)),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        curveCombo.SelectionChanged += (_, _) =>
+        {
+            int pick = Math.Clamp(curveCombo.SelectedIndex, 0, curves.Length - 1);
+            Bridge?.VizComp(curve: curves[pick]);
+        };
+        left.Children.Add(ParamRowRaw(Text(Loc.T("visual.curve"), NotaPalette.TextSecondary, 11), curveCombo, null, labelW: 64));
+
+        var leftCard = Area(left);
+        Grid.SetColumn(leftCard, 1);
+        columns.Children.Add(leftCard);
+
+        var right = new StackPanel { Spacing = 4 };
+        AddEffectChain(v.TryGetProperty("effects", out var fx) ? fx : default, right);
+        var rightCard = Area(right);
+        Grid.SetColumn(rightCard, 2);
+        columns.Children.Add(rightCard);
+
+        _root.Children.Add(columns);
+        SyncActionState();
+    }
+
     /// <summary>One of the three framed areas.</summary>
     private static Control Area(Control content)
     {
@@ -410,7 +599,7 @@ public sealed class VisualParamsView : UserControl
         if (!isTransform)
         {
             var on = new CheckBox { IsChecked = enabled, VerticalAlignment = VerticalAlignment.Center };
-            on.IsCheckedChanged += (_, _) => Bridge?.VizFx(_layer, _col, "enabled", index, value: on.IsChecked == true ? 1 : 0);
+            on.IsCheckedChanged += (_, _) => Bridge?.VizFx(_scope, _layer, _col, "enabled", index, value: on.IsChecked == true ? 1 : 0);
             head.Children.Add(on);
         }
         head.Children.Add(Text(title, NotaPalette.TextHeading, 12, FontWeight.SemiBold));
@@ -418,11 +607,11 @@ public sealed class VisualParamsView : UserControl
         if (!isTransform)
         {
             var up = new Button { Content = "↑", Padding = new Thickness(4, 0), MinWidth = 22 };
-            up.Click += (_, _) => Bridge?.VizFx(_layer, _col, "move", index, to: Math.Max(0, index - 1));
+            up.Click += (_, _) => Bridge?.VizFx(_scope, _layer, _col, "move", index, to: Math.Max(0, index - 1));
             var down = new Button { Content = "↓", Padding = new Thickness(4, 0), MinWidth = 22 };
-            down.Click += (_, _) => Bridge?.VizFx(_layer, _col, "move", index, to: index + 1);
+            down.Click += (_, _) => Bridge?.VizFx(_scope, _layer, _col, "move", index, to: index + 1);
             var del = new Button { Content = "×", Padding = new Thickness(4, 0), MinWidth = 22 };
-            del.Click += (_, _) => Bridge?.VizFx(_layer, _col, "remove", index);
+            del.Click += (_, _) => Bridge?.VizFx(_scope, _layer, _col, "remove", index);
             head.Children.Add(up);
             head.Children.Add(down);
             head.Children.Add(del);
@@ -433,7 +622,7 @@ public sealed class VisualParamsView : UserControl
         {
             // Mix on its own row: title + three buttons already fill a narrow column.
             col.Children.Add(NotaSliderRow(Loc.T("visual.mix"), 0, 100, mix * 100, "%",
-                v => Bridge?.VizFx(_layer, _col, "mix", index, value: v / 100.0), labelW: 34));
+                v => Bridge?.VizFx(_scope, _layer, _col, "mix", index, value: v / 100.0), labelW: 34));
         }
 
         if (card.TryGetProperty("params", out var ps) && ps.ValueKind == JsonValueKind.Array)
@@ -515,7 +704,7 @@ public sealed class VisualParamsView : UserControl
             {
                 bool on = p.TryGetProperty("value", out var bv) && bv.GetBoolean();
                 var cb = new CheckBox { IsChecked = on };
-                cb.IsCheckedChanged += (_, _) => Bridge?.VizSet(_layer, _col, group, key, cb.IsChecked == true ? 1 : 0);
+                cb.IsCheckedChanged += (_, _) => Bridge?.VizSet(_scope, _layer, _col, group, key, cb.IsChecked == true ? 1 : 0);
                 return ParamRowRaw(Label(p), cb, null);
             }
             case "long":
@@ -540,14 +729,14 @@ public sealed class VisualParamsView : UserControl
                 combo.SelectionChanged += (_, _) =>
                 {
                     int i = Math.Clamp(combo.SelectedIndex, 0, Math.Max(0, values.Count - 1));
-                    if (i < values.Count) Bridge?.VizSet(_layer, _col, group, key, values[i]);
+                    if (i < values.Count) Bridge?.VizSet(_scope, _layer, _col, group, key, values[i]);
                 };
                 return ParamRowRaw(Label(p), combo, null);
             }
             case "event":
             {
                 var btn = new Button { Content = Loc.T("visual.trigger") };
-                btn.Click += (_, _) => Bridge?.VizSet(_layer, _col, group, key, 1);
+                btn.Click += (_, _) => Bridge?.VizSet(_scope, _layer, _col, group, key, 1);
                 return ParamRowRaw(Label(p), btn, null);
             }
             default:
@@ -557,7 +746,7 @@ public sealed class VisualParamsView : UserControl
                 double value = p.TryGetProperty("value", out var va) ? va.GetDouble() : 0;
                 string unit = p.TryGetProperty("unit", out var un) ? un.GetString() ?? "" : "";
                 return NotaSliderRow(LabelText(p), min, max, value, unit,
-                    v => Bridge?.VizSet(_layer, _col, group, key, v));
+                    v => Bridge?.VizSet(_scope, _layer, _col, group, key, v));
             }
         }
     }

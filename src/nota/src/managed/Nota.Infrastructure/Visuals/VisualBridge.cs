@@ -1523,15 +1523,24 @@ public sealed class VisualBridge : IDisposable
 
     private long NextSeq() => Interlocked.Increment(ref _seq);
 
-    public void VizGet(int layer, int scene)
+    public void VizGet(int layer, int scene) => VizGet("clip", layer, scene);
+
+    /// <summary>Reads a clip slot, one layer, or the composition ("clip" | "layer" | "comp").</summary>
+    public void VizGet(string scope, int layer, int scene)
     {
-        if (LocalCol(scene) is var c and >= 0) Send($"{{\"t\":\"vizGet\",\"layer\":{layer},\"col\":{c},\"seq\":{NextSeq()}}}");
+        int col = scope == "clip" ? LocalCol(scene) : 0;
+        if (scope == "clip" && col < 0) return;
+        Send($"{{\"t\":\"vizGet\",\"scope\":{JsonSerializer.Serialize(scope)},\"layer\":{layer},\"col\":{col},\"seq\":{NextSeq()}}}");
     }
 
     public void VizSet(int layer, int scene, string group, string key, double value)
+        => VizSet("clip", layer, scene, group, key, value);
+
+    public void VizSet(string scope, int layer, int scene, string group, string key, double value)
     {
-        if (LocalCol(scene) is var c and >= 0)
-            Send($"{{\"t\":\"vizSet\",\"layer\":{layer},\"col\":{c},\"group\":{JsonSerializer.Serialize(group)},\"key\":{JsonSerializer.Serialize(key)},\"value\":{Num(value)}}}");
+        int col = scope == "clip" ? LocalCol(scene) : 0;
+        if (scope == "clip" && col < 0) return;
+        Send($"{{\"t\":\"vizSet\",\"scope\":{JsonSerializer.Serialize(scope)},\"layer\":{layer},\"col\":{col},\"group\":{JsonSerializer.Serialize(group)},\"key\":{JsonSerializer.Serialize(key)},\"value\":{Num(value)}}}");
     }
 
     /// <summary>Changes only the named playback fields. Beat sync is cleared only when
@@ -1553,13 +1562,17 @@ public sealed class VisualBridge : IDisposable
     }
 
     public void VizFx(int layer, int scene, string op, int index = 0, int to = 0, string? id = null, double value = 0)
+        => VizFx("clip", layer, scene, op, index, to, id, value);
+
+    public void VizFx(string scope, int layer, int scene, string op, int index = 0, int to = 0, string? id = null, double value = 0)
     {
-        int col = LocalCol(scene);
-        if (col < 0) return;
+        int col = scope == "clip" ? LocalCol(scene) : 0;
+        if (scope == "clip" && col < 0) return;
         var sb = new StringBuilder();
-        sb.Append("{\"t\":\"vizFx\",\"layer\":").Append(layer).Append(",\"col\":").Append(col)
+        sb.Append("{\"t\":\"vizFx\",\"scope\":").Append(JsonSerializer.Serialize(scope))
+          .Append(",\"layer\":").Append(layer).Append(",\"col\":").Append(col)
           .Append(",\"op\":").Append(JsonSerializer.Serialize(op)).Append(",\"index\":").Append(index);
-        if (to > 0) sb.Append(",\"to\":").Append(to);
+        if (op == "move") sb.Append(",\"to\":").Append(to);
         if (id is not null) sb.Append(",\"id\":").Append(JsonSerializer.Serialize(id));
         if (value != 0) sb.Append(",\"value\":").Append(Num(value));
         sb.Append('}');
@@ -1590,12 +1603,30 @@ public sealed class VisualBridge : IDisposable
     }
 
     public void VizLayer(int layer, double? opacity, string? blend, bool? bypass)
+        => VizLayer("clip", layer, opacity, blend, bypass);
+
+    /// <summary>Layer edits from the Layer panel; scope "layer" echoes the layer's own state.</summary>
+    public void VizLayer(string scope, int layer, double? opacity, string? blend, bool? bypass, double? transition = null)
     {
         var sb = new StringBuilder();
-        sb.Append("{\"t\":\"vizLayer\",\"layer\":").Append(layer);
+        sb.Append("{\"t\":\"vizLayer\",\"scope\":").Append(JsonSerializer.Serialize(scope))
+          .Append(",\"layer\":").Append(layer);
         if (opacity is { } o) sb.Append(",\"opacity\":").Append(Num(o));
+        if (transition is { } t) sb.Append(",\"transition\":").Append(Num(t));
         if (blend is not null) sb.Append(",\"blend\":").Append(JsonSerializer.Serialize(blend));
         if (bypass is { } b) sb.Append(",\"bypass\":").Append(b ? "true" : "false");
+        sb.Append('}');
+        Send(sb.ToString());
+    }
+
+    /// <summary>Composition master/crossfader/curve (values 0..1).</summary>
+    public void VizComp(double? master = null, double? crossfader = null, string? curve = null)
+    {
+        var sb = new StringBuilder();
+        sb.Append("{\"t\":\"vizComp\"");
+        if (master is { } m) sb.Append(",\"master\":").Append(Num(m));
+        if (crossfader is { } x) sb.Append(",\"crossfader\":").Append(Num(x));
+        if (curve is not null) sb.Append(",\"curve\":").Append(JsonSerializer.Serialize(curve));
         sb.Append('}');
         Send(sb.ToString());
     }

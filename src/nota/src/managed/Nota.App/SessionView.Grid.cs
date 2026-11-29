@@ -331,9 +331,10 @@ public sealed partial class SessionView
                 if (pp.IsRightButtonPressed) { e.Handled = true; o.ShowHeaderMenu(this, c); return; }
                 if (!pp.IsLeftButtonPressed) return;
                 // A Return / Master column selects that track (Devices follow); it has no slots (#314).
-                if (c.Kind is ColKind.Return or ColKind.Master) { o.Select(new Selection(SelKind.Bus, o.BusId(c), o._sel.Scene)); return; }
+                if (c.Kind is ColKind.Return or ColKind.Master) { o.Select(new Selection(SelKind.Bus, o.BusId(c), o._sel.Scene), renotify: true); return; }
                 if (e.ClickCount == 2) { o.PromptRenameTrack(this, c.TrackId); return; }
-                o.Select(new Selection(SelKind.Slot, c.TrackId, o._sel.Scene));
+                // A track header selects its openVJ layer; a slot click goes back to the clip.
+                o.Select(new Selection(SelKind.Slot, c.TrackId, o._sel.Scene), renotify: true, layerFocus: true);
             };
             Sync();
         }

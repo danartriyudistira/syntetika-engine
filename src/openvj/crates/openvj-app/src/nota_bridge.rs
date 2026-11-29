@@ -71,14 +71,16 @@ pub enum Command {
     Layout { tracks: Vec<LayoutTrack>, scenes: Vec<String> },
     /// Mirror NotA's selected slot: show that clip in Preview/Properties.
     Select { layer: usize, col: usize },
-    /// OpenVJ tab: read or edit one slot's visual.
-    VizGet { layer: usize, col: usize, seq: u64 },
+    /// OpenVJ tab: read one slot, layer or the composition ("clip" | "layer" | "comp").
+    VizGet { scope: String, layer: usize, col: usize, seq: u64 },
     /// Undo/redo the last visual edit; the engine answers with `vizHistory` counts.
     VizUndo,
     VizRedo,
-    VizSet { layer: usize, col: usize, group: String, key: String, value: f32 },
+    /// One parameter. `scope` routes it to the clip, a layer's effect chain or the
+    /// composition's effect chain.
+    VizSet { scope: String, layer: usize, col: usize, group: String, key: String, value: f32 },
     VizPlayback { layer: usize, col: usize, speed: Option<f32>, sync: Option<Option<f32>>, play_mode: Option<String>, trigger: Option<String> },
-    VizFx { layer: usize, col: usize, op: String, a: usize, b: usize, id: String, value: f32 },
+    VizFx { scope: String, layer: usize, col: usize, op: String, a: usize, b: usize, id: String, value: f32 },
     VizAssign { layer: usize, col: usize, kind: String, id: String, path: String, app: String, server: String },
     VizClear { layer: usize, col: usize, at_beat: Option<f64> },
     VizCatalog { kind: String, query: String, seq: u64 },
@@ -98,7 +100,9 @@ pub enum Command {
     VizDeckDuplicate { index: usize },
     VizDeckRename { index: usize, name: String },
     VizDecks { names: Vec<String>, counts: Vec<usize>, current: usize },
-    VizLayer { layer: usize, opacity: Option<f32>, blend: Option<String>, bypass: Option<bool> },
+    VizLayer { scope: String, layer: usize, opacity: Option<f32>, transition: Option<f32>, blend: Option<String>, bypass: Option<bool> },
+    /// Composition master, A/B crossfader and curve.
+    VizComp { master: Option<f32>, crossfader: Option<f32>, curve: Option<String> },
     /// Show or hide the output window (Nota's View ▸ Visual Output).
     VizOutput { show: bool },
     /// Show or hide the editor window (Nota's View ▸ OpenVJ).
@@ -306,18 +310,20 @@ fn handle(line: &str, tx: &Sender<Command>, clock: &Arc<Mutex<Option<ClockSample
             let _ = tx.send(Command::VizRedo);
         }
         Some("vizGet") => {
+            let scope = v.get("scope").and_then(|x| x.as_str()).unwrap_or("clip").to_owned();
             let layer = v.get("layer").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
             let col = v.get("col").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
             let seq = v.get("seq").and_then(|x| x.as_u64()).unwrap_or(0);
-            let _ = tx.send(Command::VizGet { layer, col, seq });
+            let _ = tx.send(Command::VizGet { scope, layer, col, seq });
         }
         Some("vizSet") => {
+            let scope = v.get("scope").and_then(|x| x.as_str()).unwrap_or("clip").to_owned();
             let layer = v.get("layer").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
             let col = v.get("col").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
             let group = v.get("group").and_then(|x| x.as_str()).unwrap_or("").to_owned();
             let key = v.get("key").and_then(|x| x.as_str()).unwrap_or("").to_owned();
             let value = v.get("value").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
-            let _ = tx.send(Command::VizSet { layer, col, group, key, value });
+            let _ = tx.send(Command::VizSet { scope, layer, col, group, key, value });
         }
         Some("vizPlayback") => {
             let layer = v.get("layer").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
@@ -329,6 +335,7 @@ fn handle(line: &str, tx: &Sender<Command>, clock: &Arc<Mutex<Option<ClockSample
             let _ = tx.send(Command::VizPlayback { layer, col, speed, sync, play_mode, trigger });
         }
         Some("vizFx") => {
+            let scope = v.get("scope").and_then(|x| x.as_str()).unwrap_or("clip").to_owned();
             let layer = v.get("layer").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
             let col = v.get("col").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
             let op = v.get("op").and_then(|x| x.as_str()).unwrap_or("").to_owned();
@@ -336,7 +343,7 @@ fn handle(line: &str, tx: &Sender<Command>, clock: &Arc<Mutex<Option<ClockSample
             let b = v.get("to").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
             let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_owned();
             let value = v.get("value").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
-            let _ = tx.send(Command::VizFx { layer, col, op, a, b, id, value });
+            let _ = tx.send(Command::VizFx { scope, layer, col, op, a, b, id, value });
         }
         Some("vizAssign") => {
             let layer = v.get("layer").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
@@ -415,11 +422,19 @@ fn handle(line: &str, tx: &Sender<Command>, clock: &Arc<Mutex<Option<ClockSample
             let _ = tx.send(Command::VizReset);
         }
         Some("vizLayer") => {
+            let scope = v.get("scope").and_then(|x| x.as_str()).unwrap_or("clip").to_owned();
             let layer = v.get("layer").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
             let opacity = v.get("opacity").and_then(|x| x.as_f64()).map(|x| x as f32);
+            let transition = v.get("transition").and_then(|x| x.as_f64()).map(|x| x as f32);
             let blend = v.get("blend").and_then(|x| x.as_str()).map(str::to_owned);
             let bypass = v.get("bypass").and_then(|x| x.as_bool());
-            let _ = tx.send(Command::VizLayer { layer, opacity, blend, bypass });
+            let _ = tx.send(Command::VizLayer { scope, layer, opacity, transition, blend, bypass });
+        }
+        Some("vizComp") => {
+            let master = v.get("master").and_then(|x| x.as_f64()).map(|x| x as f32);
+            let crossfader = v.get("crossfader").and_then(|x| x.as_f64()).map(|x| x as f32);
+            let curve = v.get("curve").and_then(|x| x.as_str()).map(str::to_owned);
+            let _ = tx.send(Command::VizComp { master, crossfader, curve });
         }
         Some("vizOutput") => {
             // Missing field means "show": a bare request should not hide the window.

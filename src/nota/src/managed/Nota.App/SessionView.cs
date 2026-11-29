@@ -86,6 +86,8 @@ public sealed partial class SessionView : UserControl
     private bool _showIO = true, _showSends, _showMixer = true;
     private bool _selectNextOnLaunch;
     private Selection _sel = new(SelKind.Slot, 0, 0);
+    /// <summary>The last click was a track header: the OpenVJ tab follows the layer, not a clip.</summary>
+    private bool _layerFocus;
 
     private int _blinkFrame;
     private bool _blinkOn = true;
@@ -409,14 +411,16 @@ public sealed partial class SessionView : UserControl
 
     // renotify: a click on the slot that is already selected still raises SlotSelected, so a
     // filled slot can reopen its clip after the detail panel moved to Devices (#334).
-    private void Select(Selection sel, bool renotify = false)
+    private void Select(Selection sel, bool renotify = false, bool layerFocus = false)
     {
         var prev = _sel;
+        bool focusChanged = _layerFocus != layerFocus;
+        _layerFocus = layerFocus;
         _sel = sel;
         InvalidateAll();
         RebuildInspector();
         bool selectable = sel.Kind == SelKind.Slot ? ColumnFor(sel.TrackId) is not null : sel.Kind == SelKind.Bus && BusColumn(sel.TrackId) is not null;
-        if (selectable && (prev != sel || renotify))
+        if (selectable && (prev != sel || renotify || focusChanged))
             SlotSelected?.Invoke(sel.TrackId, sel.Scene);
         // Syntetika Engine: the visual engine follows the selection (Preview + Properties).
         if (sel.Kind == SelKind.Slot && ColumnFor(sel.TrackId) is { Kind: ColKind.Track })
@@ -426,6 +430,15 @@ public sealed partial class SessionView : UserControl
     /// <summary>What is selected: a slot, a scene row or a Return / Master column (specs/107: the
     /// controller's track step keeps the row, Remote outlines it).</summary>
     internal Selection CurrentSelection => _sel;
+
+    /// <summary>The last click was a track header: the OpenVJ tab edits that layer.</summary>
+    internal bool LayerFocus => _layerFocus;
+
+    /// <summary>The selected Return/Master column is the master bus.</summary>
+    internal bool IsMasterSelected => _sel.Kind == SelKind.Bus && BusColumn(_sel.TrackId) is { Kind: ColKind.Master };
+
+    /// <summary>The openVJ layer for the focused track header.</summary>
+    internal int FocusedVisualLayer => _sel.Kind == SelKind.Slot ? VisualLayer(_sel.TrackId) : -1;
 
     /// <summary>The track and group columns in order, as shown — a group folded here hides its
     /// tracks (the Session keeps its own folds): what Track ◀ / ▶ walk while the Session shows.</summary>

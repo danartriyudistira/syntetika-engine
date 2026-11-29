@@ -9,7 +9,7 @@
 //! is playing. If the layer was playing a clip that the restored state removes, the layer is
 //! left without an active clip instead of pointing at something that no longer exists.
 
-use openvj_core::{BlendMode, Clip, Composition};
+use openvj_core::{BlendMode, Clip, Composition, Crossfader, Effect};
 
 const MAX_STEPS: usize = 100;
 
@@ -20,19 +20,30 @@ pub(crate) struct SlotShot {
     clip: Option<Clip>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct LayerShot {
     pub(crate) layer: usize,
     opacity: f32,
     blend: BlendMode,
     bypass: bool,
+    transition_secs: f32,
+    effects: Vec<Effect>,
 }
 
-/// One undo step: the clips and layer settings to put back.
+/// The composition's own settings and effect chain.
+#[derive(Clone)]
+pub(crate) struct CompShot {
+    master: f32,
+    crossfader: Crossfader,
+    effects: Vec<Effect>,
+}
+
+/// One undo step: the clips, layers and composition settings to put back.
 #[derive(Clone)]
 pub(crate) struct VisualEdit {
     pub(crate) slots: Vec<SlotShot>,
     pub(crate) layers: Vec<LayerShot>,
+    pub(crate) comp: Option<CompShot>,
 }
 
 pub(crate) struct VisualHistory {
@@ -63,6 +74,7 @@ impl VisualHistory {
         comp: &Composition,
         slots: &[(usize, usize)],
         layers: &[usize],
+        composition: bool,
         key: String,
         now: f64,
         coalesce: f64,
@@ -75,8 +87,8 @@ impl VisualHistory {
             self.last = Some((now, key));
             return false;
         }
-        let edit = snapshot(comp, slots, layers);
-        if edit.slots.is_empty() && edit.layers.is_empty() {
+        let edit = snapshot(comp, slots, layers, composition);
+        if edit.slots.is_empty() && edit.layers.is_empty() && edit.comp.is_none() {
             return false;
         }
         self.undo.push(edit);
@@ -115,7 +127,7 @@ impl VisualHistory {
     }
 }
 
-fn snapshot(comp: &Composition, slots: &[(usize, usize)], layers: &[usize]) -> VisualEdit {
+fn snapshot(comp: &Composition, slots: &[(usize, usize)], layers: &[usize], composition: bool) -> VisualEdit {
     let mut seen = Vec::new();
     let mut slot_shots = Vec::new();
     for &(layer, col) in slots {
@@ -137,17 +149,29 @@ fn snapshot(comp: &Composition, slots: &[(usize, usize)], layers: &[usize]) -> V
         .into_iter()
         .filter_map(|layer| {
             let l = comp.layers.get(layer)?;
-            Some(LayerShot { layer, opacity: l.opacity, blend: l.blend, bypass: l.bypass })
+            Some(LayerShot {
+                layer,
+                opacity: l.opacity,
+                blend: l.blend,
+                bypass: l.bypass,
+                transition_secs: l.transition_secs,
+                effects: l.effects.clone(),
+            })
         })
         .collect();
-    VisualEdit { slots: slot_shots, layers: layer_shots }
+    let comp_shot = composition.then(|| CompShot {
+        master: comp.master,
+        crossfader: comp.crossfader,
+        effects: comp.effects.clone(),
+    });
+    VisualEdit { slots: slot_shots, layers: layer_shots, comp: comp_shot }
 }
 
 /// The current state at the same places an edit touches, for the opposite stack.
 fn snapshot_like(comp: &Composition, edit: &VisualEdit) -> VisualEdit {
     let slots: Vec<(usize, usize)> = edit.slots.iter().map(|s| (s.layer, s.col)).collect();
     let layers: Vec<usize> = edit.layers.iter().map(|l| l.layer).collect();
-    snapshot(comp, &slots, &layers)
+    snapshot(comp, &slots, &layers, edit.comp.is_some())
 }
 
 fn apply(comp: &mut Composition, edit: &VisualEdit) {
@@ -163,7 +187,14 @@ fn apply(comp: &mut Composition, edit: &VisualEdit) {
             layer.opacity = l.opacity;
             layer.blend = l.blend;
             layer.bypass = l.bypass;
+            layer.transition_secs = l.transition_secs;
+            layer.effects = l.effects.clone();
         }
+    }
+    if let Some(c) = &edit.comp {
+        comp.master = c.master;
+        comp.crossfader = c.crossfader;
+        comp.effects = c.effects.clone();
     }
     // A layer must not keep playing a clip the step removed.
     for s in &edit.slots {

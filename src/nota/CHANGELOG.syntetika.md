@@ -4,6 +4,22 @@ Syntetika Engine's own changes. The underlying Nota engine keeps its version in 
 and its own changelog in the patch sources; this file is what the app's **What's New**
 window shows.
 
+## [1.0.2] — 2026-11-29
+
+### Added
+
+- **Layer panel in the OpenVJ tab**: clicking a Session track header now edits that track's
+  openVJ layer — opacity, transition, blend, bypass and the layer's own effect chain.
+- **Composition panel in the OpenVJ tab**: selecting **Master** edits the visual master,
+  A/B crossfader, curve and the composition effect chain.
+- Both panels support the same add/remove/reorder/bypass/mix/parameter editing as the clip
+  panel, with undo/redo, and save with the project.
+
+### Fixed
+
+- App version text and the What's New lookup now use the product version separately from the
+  Nota engine version.
+
 ## [1.0.1] — 2026-11-29
 
 ### Added
