@@ -176,6 +176,10 @@ int32_t Engine::resyncPlayingSlots() {
         const int32_t scene = sp.playing.load(std::memory_order_relaxed);
         if (scene < 0 || scene >= static_cast<int32_t>(t->sessionSlots.size())) continue;
         if (!t->sessionSlots[scene].hasClip) continue;
+        // A take being recorded keeps its own clock: restarting it would punch a hole in it.
+        if (sessionSlotRecording(t->id(), scene) ||
+            (recording_.load(std::memory_order_relaxed) && recordSessionTrackId_ == t->id() && recordSessionScene_ == scene))
+            continue;
         // Keep the launch-velocity gain: resync restarts the clip, it doesn't make it louder.
         sp.requestLaunch(scene, 0.0, false, sp.pendingGain.load(std::memory_order_relaxed), 0);
         ++n;
@@ -196,6 +200,9 @@ int32_t Engine::resyncSessionSlots(const std::vector<std::pair<int32_t, int32_t>
         if (scene < 0 || scene >= static_cast<int32_t>(t->sessionSlots.size())) continue;
         const SessionSlot& s = t->sessionSlots[scene];
         if (!s.hasClip) continue;
+        if (sessionSlotRecording(trackId, scene) ||
+            (recording_.load(std::memory_order_relaxed) && recordSessionTrackId_ == trackId && recordSessionScene_ == scene))
+            continue;
         // Resolume-style resync: a hard restart at the next block (local position 0), not
         // a wait for the next launch quantum. Every slot in the call resets together.
         t->sessionPlayer->requestLaunch(scene, 0.0, false,

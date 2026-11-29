@@ -81,5 +81,48 @@ internal static class SessionResyncTests
             $"playing resync lines both loop clocks up ({na:0.###} / {nb:0.###})");
         yield return (e.SessionPlayingSlot(empty) == -1 && e.SessionPlayingSlot(idle) == -1,
             "playing resync leaves stopped tracks alone (empty and filled)");
+
+        // Audio path and launch gain: a take launched at 50% velocity restarts from 0 without
+        // becoming twice as loud (the hard restart must not reset gain to 1.0).
+        string wav = Path.Combine(Path.GetTempPath(), $"nota-resync-{Guid.NewGuid():N}.wav");
+        try
+        {
+            WavWriter.WriteSine(wav, 1.0, 220, 48000);
+            using var ae = new NotaEngine();
+            ae.SetBpm(120);
+            ae.SetLaunchQuant(0);
+            int at = ae.AddAudioTrack();
+            bool added = ae.AddSessionAudioFile(at, 0, wav);
+            bool props = ae.TryGetSessionClipProps(at, 0, out var p);
+            p.VelocityAmount = 1.0f;
+            bool set = ae.SetSessionClipProps(at, 0, p);
+            ae.LaunchSlotVelocity(at, 0, 0.5f);
+            var abuf = new float[512];
+            void RenderA(int blocks)
+            {
+                for (int i = 0; i < blocks; i++) { ae.RenderOffline(abuf, 256, 48000); ae.Poll(); }
+            }
+            RenderA(3);
+            float before = Rms(abuf, 256);
+            int audioRestarted = ae.ResyncPlayingSlots();
+            RenderA(3);
+            float after = Rms(abuf, 256);
+            yield return (added && props && set && before > 0.05f,
+                $"audio resync: a take launched at 50% velocity is audible ({before:0.###})");
+            yield return (audioRestarted == 1, $"audio resync restarts the sounding take ({audioRestarted})");
+            yield return (Math.Abs(after - before) <= before * 0.1f,
+                $"audio resync keeps the launch gain ({before:0.###} / {after:0.###})");
+        }
+        finally
+        {
+            try { File.Delete(wav); } catch (IOException) { }
+        }
+    }
+
+    private static float Rms(float[] buf, int frames)
+    {
+        double sum = 0;
+        for (int i = 0; i < frames * 2; i++) sum += buf[i] * (double)buf[i];
+        return (float)Math.Sqrt(sum / (frames * 2));
     }
 }

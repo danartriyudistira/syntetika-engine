@@ -4572,6 +4572,7 @@
     "session.resync.done": { "one": "Resynced {0} playing clip", "other": "Resynced {0} playing clips" },
     "session.resync.nothing": "No Session clips are playing right now.",
     "session.resync.playing": "Resync playing clips",
+    "session.resync.recording": "The recording take keeps its own clock; stop it before resyncing.",
     "session.toolbar.resync": "Resync",
     "session.toolbar.resync_playing": "Re-trigger every playing clip from position 0 (Resolume-style)",
     "session.toolbar.record_into_the_armed_track": "Record into the armed track at the selected scene · click again to keep the take",

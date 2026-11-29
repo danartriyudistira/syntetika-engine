@@ -17,7 +17,8 @@ diffs are in `patches/`.
   The selection is untouched; stopped tracks and empty slots are skipped and no unrelated
   track stops. Resync keeps each clip's launch gain and restarts its picture too, even for
   Toggle-mode clips (a normal launch would stop them). It works before Session is opened, and
-  folding a group no longer moves a track's openVJ layer.
+  folding a group no longer moves a track's openVJ layer. A take that is still being recorded
+  keeps its own clock: Resync skips it (sound and picture) instead of punching a hole in it.
 
 ## Deck arrangements and clarity (1.0.3)
 

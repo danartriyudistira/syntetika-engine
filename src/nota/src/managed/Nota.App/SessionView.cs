@@ -758,16 +758,30 @@ public sealed partial class SessionView : UserControl
     {
         // Read the engine, not the grid: the transport button works before the Session view
         // has ever been opened (the columns are only built by Refresh).
+        bool take = _engine.TryGetSessionRecordTarget(out _, out _, out _);
         var playing = new List<(int trackId, int scene)>();
         for (int i = 0; i < _engine.TrackCount; i++)
         {
             if (!_engine.TryGetTrackInfo(i, out var ti)) continue;
             int scene = _engine.SessionPlayingSlot(ti.Id);
-            if (scene >= 0) playing.Add((ti.Id, scene));
+            // State 3 is playing. A take being recorded reports 4/5 even while its player
+            // holds the slot; it keeps its own clock and must not be restarted (audio or video).
+            if (scene >= 0 && _engine.SessionSlotState(ti.Id, scene) == 3)
+                playing.Add((ti.Id, scene));
         }
-        if (playing.Count == 0) { Say(Loc.T("session.resync.nothing")); return false; }
+        if (playing.Count == 0)
+        {
+            if (take) Say(Loc.T("session.resync.recording"));
+            else Say(Loc.T("session.resync.nothing"));
+            return false;
+        }
         int n = _engine.ResyncPlayingSlots();
-        if (n <= 0) { Say(Loc.T("session.resync.nothing")); return false; }
+        if (n <= 0)
+        {
+            if (take) Say(Loc.T("session.resync.recording"));
+            else Say(Loc.T("session.resync.nothing"));
+            return false;
+        }
         // Restart the pictures on the same clip: a Toggle-mode clip is playing, so the normal
         // launch path would stop it; resync forces a launch. openVJ shows one deck at a time,
         // so a clip from another deck keeps playing but has no column here to relaunch.
