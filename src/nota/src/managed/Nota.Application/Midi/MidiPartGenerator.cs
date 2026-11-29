@@ -181,6 +181,11 @@ public static class MidiPartGenerator
         Style("lo-fi",
             Pulse((0, .90), (3, .40), (6, .85), (10, .80), (14, .40)), .50, .10, DeepLoops,
             4, true, 1.0, 1, Pulse((0, .50), (4, .40), (7, .40), (10, .45), (14, .30)), .60, 7, 2),
+        Style("idm",
+            Pulse((0, 1), (2, .70), (3, .50), (6, .90), (8, .90), (10, .70), (11, .50), (14, .80)), .14, .25,
+            new[] { new[] { 0, 5, 2, 6 }, new[] { 0, 0, 5, 3 } },
+            2, false, 1.0, 1,
+            Pulse((0, .80), (1, .50), (2, .70), (3, .40), (4, .80), (6, .70), (8, .80), (10, .70), (12, .80), (14, .60), (15, .40)), .55, 6, 1),
     };
 
     /// <summary>Every genre, in menu order (popular first, the same order as the drum book).</summary>

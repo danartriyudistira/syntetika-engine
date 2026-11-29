@@ -83,6 +83,16 @@ public static class DrumPatternGenerator
         return a;
     }
 
+    /// <summary>A 16-step profile at <paramref name="floor"/>, with the listed steps lifted.</summary>
+    private static double[] Grid(double floor, params (int Step, double P)[] hits)
+    {
+        var a = new double[16];
+        Array.Fill(a, Math.Clamp(floor, 0, 1));
+        foreach (var (step, p) in hits)
+            if (step is >= 0 and < 16) a[step] = Math.Max(a[step], Math.Clamp(p, 0, 1));
+        return a;
+    }
+
     private static readonly GenreSpec[] s_specs =
     {
         new("house", "House",
@@ -183,6 +193,17 @@ public static class DrumPatternGenerator
             P((2, .2), (6, .2), (10, .2), (14, .25)), None, None,
             P((0, .7), (2, .6), (4, .7), (6, .6), (8, .7), (10, .6), (12, .7), (14, .6)),
             None, None, None, P((0, .4))),
+        new("idm", "IDM",
+            P((0, 1), (1, .75), (3, .8), (6, .9), (8, .9), (9, .7), (11, .8), (14, .6), (15, .4)),
+            P((4, 1), (12, 1), (7, .3), (15, .25)),
+            P((2, .35), (6, .3), (10, .35), (14, .3)),
+            P((4, .5), (12, .5)),
+            P((3, .45), (7, .35), (11, .45), (15, .35)),
+            Grid(.55, (0, 1), (2, .8), (4, .95), (6, .8), (8, 1), (10, .8), (12, .95), (14, .8)),
+            P((2, .35), (6, .35), (10, .35), (14, .35)),
+            P((3, .5), (7, .45), (11, .5), (15, .45)),
+            P((13, .3)),
+            P((0, .85))),
     };
 
     /// <summary>Every genre, in menu order (popular first).</summary>

@@ -21,6 +21,15 @@ diffs are in `patches/`.
   pad overlap ≤ 12, every pad renders on level, all 45 kits audition as Drum Rack and Rhythm,
   and every base kit is recognised by `Identify()`.
 
+## IDM random genre
+
+- New **IDM** entry (21st genre) in the random drum and random MIDI-part books: 16th kick
+  accents with syncopated snares, ghost notes, 16th hats, metallic percussion and a four-bar
+  fill — the broken industrial feel of the Limbo Slice reference (~140 BPM), not a straight
+  four-on-floor. The same id and order in both books keeps their menus in step.
+- Tests: `--drum-genre` and `--midi-part` pass, including the book parity and every genre's
+  notes.
+
 ## Arrangement MIDI clip loop
 
 - The **Loop** switch in the MIDI clip inspector now works. A new clip loops over its own
