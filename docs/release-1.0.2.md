@@ -1,7 +1,8 @@
-# Syntetika Engine 1.0.2 — layer & composition panels (macOS arm64)
+# Syntetika Engine 1.0.2 — pre-release · layer & composition panels (macOS arm64)
 
-Rilis ini menambahkan panel **Layer** dan **Composition** ke tab OpenVJ, plus ikon aplikasi
-baru. Build macOS arm64; installer Windows x64 menyusul setelah build di PC Windows.
+Rilis ini ditandai **Pre-release** di GitHub. Panel **Layer** dan **Composition** serta ikon
+baru tersedia untuk uji coba macOS arm64; **1.0.1 tetap rilis stabil terbaru**. Installer
+Windows x64 menyusul setelah build di PC Windows.
 
 ## Yang baru
 
