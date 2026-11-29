@@ -1410,6 +1410,9 @@ int32_t Engine::currentDeck() const { return currentDeck_.load(std::memory_order
 
 bool Engine::switchDeck(int32_t deck) {
     if (deck < 0 || deck >= graphDeckCount(*authoring_)) return false;
+    // The grid doesn't change under a take (like removeDeck): switching during a take would
+    // move what the take is writing into. Refuse; the UI says why.
+    if (recording_.load(std::memory_order_relaxed)) return false;
     currentDeck_.store(deck, std::memory_order_relaxed);
     return true;
 }

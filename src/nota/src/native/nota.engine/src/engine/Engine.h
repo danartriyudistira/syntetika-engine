@@ -604,7 +604,7 @@ class Engine {
     // devices and the mixer are shared. Switching never stops a playing clip.
     int32_t deckCount() const;
     int32_t currentDeck() const;
-    bool switchDeck(int32_t deck);                        // UI: no undo entry, keeps players
+    bool switchDeck(int32_t deck);                        // UI: no undo entry, keeps players; refused while recording
     void setCurrentDeck(int32_t deck);                    // load/restore: clamp only
     int32_t deckSceneStart(int32_t deck) const;
     int32_t deckSceneCount(int32_t deck) const;

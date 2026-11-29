@@ -61,8 +61,10 @@ public sealed partial class ArrangementView
         var label = new TextBlock
         {
             Text = Loc.T("arrangement.sections.sections_shared"), Classes = { "SectionLabel" },
-            HorizontalAlignment = HorizontalAlignment.Left,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(NameGap, 0, 0, 0),
         };
         ToolTip.SetTip(label, Loc.T("arrangement.sections.shared_hint"));

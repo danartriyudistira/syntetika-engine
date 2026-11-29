@@ -122,7 +122,7 @@ public interface IAudioEngine : IDisposable
     int DeckCount { get; }
     int CurrentDeck { get; }
     /// <summary>Shows another deck in the grid. Playing clips keep playing (no undo step).</summary>
-    void SwitchDeck(int deck);
+    bool SwitchDeck(int deck);
     /// <summary>Restores the open deck after a load (clamped, no undo step).</summary>
     void SetCurrentDeck(int deck);
     int DeckSceneStart(int deck);

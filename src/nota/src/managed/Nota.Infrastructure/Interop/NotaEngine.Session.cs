@@ -213,8 +213,8 @@ public sealed partial class NotaEngine
     public int CurrentDeck { get { ThrowIfDisposed(); return NativeMethods.SessionCurrentDeck(_handle); } }
 
     /// <summary>Shows another deck in the grid. Playing clips keep playing (no undo step).</summary>
-    public void SwitchDeck(int deck)
-    { ThrowIfDisposed(); Check(NativeMethods.SessionSwitchDeck(_handle, deck)); }
+    public bool SwitchDeck(int deck)
+    { ThrowIfDisposed(); return NativeMethods.SessionSwitchDeck(_handle, deck) == NativeMethods.NotaResult.Ok; }
 
     /// <summary>Restores the open deck after a load (clamped, no undo step).</summary>
     public void SetCurrentDeck(int deck)

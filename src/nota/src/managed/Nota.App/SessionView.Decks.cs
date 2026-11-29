@@ -101,7 +101,13 @@ public sealed partial class SessionView
     internal bool SwitchDeckFromOpenVJ(int index)
     {
         if (index < 0 || index >= _engine.DeckCount || index == _engine.CurrentDeck) return false;
-        _engine.SwitchDeck(index);
+        if (!_engine.SwitchDeck(index))
+        {
+            // A take owns the grid: keep Nota where it is and move the visual tab back.
+            VisualBridge.Current?.SwitchDeck(_engine.CurrentDeck);
+            Say(Loc.T("session.deck.recording_switch"));
+            return false;
+        }
         Refresh();
         DeckChanged?.Invoke();
         return true;
@@ -110,7 +116,7 @@ public sealed partial class SessionView
     private void SwitchDeck(int index)
     {
         if (index == _engine.CurrentDeck) return;
-        _engine.SwitchDeck(index);
+        if (!_engine.SwitchDeck(index)) { Say(Loc.T("session.deck.recording_switch")); return; }
         VisualBridge.Current?.SwitchDeck(index);
         Refresh();
         DeckChanged?.Invoke();
@@ -121,6 +127,11 @@ public sealed partial class SessionView
 
     /// <summary>The Arrangement's deck bar asked for a deck: the Session's + Deck behaviour.</summary>
     internal void AddDeckFromArrangement() => AddNewDeck();
+
+    /// <summary>The Arrangement's deck menu: the Session tab's rename/duplicate/delete.</summary>
+    internal void RenameDeckFromArrangement(int index) => RenameDeck(index);
+    internal void DuplicateDeckFromArrangement(int index) => DuplicateDeck(index);
+    internal void RemoveDeckFromArrangement(int index) => RemoveDeck(index);
 
     private void AddNewDeck()
     {
@@ -178,5 +189,6 @@ public sealed partial class SessionView
         _engine.RenameDeck(index, name.Trim());
         VisualBridge.Current?.RenameDeck(index, name.Trim());
         Refresh();
+        DeckChanged?.Invoke();
     }
 }

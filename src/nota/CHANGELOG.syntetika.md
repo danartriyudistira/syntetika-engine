@@ -11,6 +11,8 @@ window shows.
 - **Deck strip in the Arrangement**: the open deck, its tabs and a **+ Deck** key now sit
   above the Overview, with a visible note that the arrangement and sections are still shared
   by every deck.
+- **Deck tab menu in the Arrangement**: right-click a deck to rename, duplicate or delete it
+  without going back to the Session.
 
 ### Changed
 
@@ -22,6 +24,8 @@ window shows.
 - **Copy section to Session follows the Session's local scene numbering** and groups its
   scenes by deck. Its "New scene" now lands at the end of the open deck, not the last deck
   in the project.
+- **Switching decks is refused while recording**, so a take always writes into the grid it
+  started on.
 
 ## [1.0.2] — 2026-11-29
 

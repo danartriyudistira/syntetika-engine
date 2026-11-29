@@ -1548,7 +1548,7 @@ NOTA_API NotaResult nota_session_move_scene(NotaEngine* engine, int32_t from, in
    each deck >= 1 scene. */
 NOTA_API int32_t    nota_session_deck_count(const NotaEngine* engine);
 NOTA_API int32_t    nota_session_current_deck(const NotaEngine* engine);
-NOTA_API NotaResult nota_session_switch_deck(NotaEngine* engine, int32_t deck);      /* UI, no undo */
+NOTA_API NotaResult nota_session_switch_deck(NotaEngine* engine, int32_t deck);      /* UI, no undo; refused while recording */
 NOTA_API NotaResult nota_session_set_current_deck(NotaEngine* engine, int32_t deck); /* load/restore */
 NOTA_API int32_t    nota_session_deck_scene_start(const NotaEngine* engine, int32_t deck);
 NOTA_API int32_t    nota_session_deck_scene_count(const NotaEngine* engine, int32_t deck);

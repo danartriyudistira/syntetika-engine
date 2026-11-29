@@ -76,6 +76,32 @@ internal static class SessionDeckTests
             yield return (!e.RemoveDeck(0) && e.DeckCount == 1, "the last deck can't be removed");
         }
 
+        using (var e = new NotaEngine())
+        {
+            int before = e.SceneCount;
+            int deck = e.AddDeck(8);
+            yield return (deck == 1 && e.DeckCount == 2 && e.DeckSceneCount(1) == 8
+                          && e.SceneCount == before + 8 && e.CurrentDeck == 1,
+                "add deck with eight scenes appends them and opens it");
+            yield return (e.Undo() && e.DeckCount == 1 && e.SceneCount == before,
+                "undo removes the deck and all eight rows");
+        }
+
+        // A take owns the grid: a deck switch is refused until it ends.
+        using (var e = new NotaEngine())
+        {
+            e.AddDeck();
+            int fixedDeck = e.CurrentDeck;
+            int armed = e.AddInstrumentTrack();
+            e.SetTrackArmed(armed, true);
+            e.SetRecording(true);
+            yield return (!e.SwitchDeck(0) && e.CurrentDeck == fixedDeck,
+                "switching decks is refused while recording");
+            e.SetRecording(false);
+            yield return (e.SwitchDeck(0) && e.CurrentDeck == 0,
+                "switching works again after the take");
+        }
+
         // --- undo ---------------------------------------------------------
         using (var e = new NotaEngine())
         {

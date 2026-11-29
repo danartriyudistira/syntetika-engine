@@ -29,6 +29,10 @@ public sealed partial class ArrangementView
     public event Action<int>? DeckSwitchRequested;
     /// <summary>The deck strip's + Deck key: the host adds a deck like the Session's.</summary>
     public event Action? NewDeckRequested;
+    /// <summary>The deck strip's tab menu: the Session tab's rename/duplicate/delete.</summary>
+    public event Action<int>? DeckRenameRequested;
+    public event Action<int>? DeckDuplicateRequested;
+    public event Action<int>? DeckRemoveRequested;
 
     private Border BuildDeckRow()
     {
@@ -86,6 +90,9 @@ public sealed partial class ArrangementView
         return row;
     }
 
+    /// <summary>The host's light refresh after a deck switch: the strip only, not the timeline.</summary>
+    public void RefreshDeckStrip() => RefreshDeckBar();
+
     /// <summary>Rebuilds the deck chips when the engine's deck set, names or open deck changed.</summary>
     private void RefreshDeckBar()
     {
@@ -121,6 +128,14 @@ public sealed partial class ArrangementView
             };
             ToolTip.SetTip(tab, Loc.F("arrangement.decks.open", name));
             tab.Click += (_, _) => DeckSwitchRequested?.Invoke(index);
+
+            var menu = new ContextMenu();
+            menu.Items.Add(MenuKit.Item(Loc.T("common.rename"), GlyphKind.Edit, () => DeckRenameRequested?.Invoke(index)));
+            menu.Items.Add(MenuKit.Item(Loc.T("common.duplicate"), GlyphKind.Duplicate, () => DeckDuplicateRequested?.Invoke(index)));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(MenuKit.Danger(Loc.T("common.delete"), GlyphKind.Trash, () => DeckRemoveRequested?.Invoke(index)));
+            tab.ContextMenu = menu;
+
             _deckChips.Children.Add(tab);
         }
     }

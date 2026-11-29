@@ -2781,6 +2781,7 @@
     "session.deck.removed": "Removed the deck",
     "session.deck.last": "The last deck can't be removed.",
     "session.deck.recording": "A deck can't be removed while recording.",
+    "session.deck.recording_switch": "Can't switch decks while recording.",
     "session.deck.name": "Deck name",
     "session.scene_launched_from_openvj": "Scene launched from openVJ",
     "session.the_scene_is_not_in_this_deck": "That scene is in another deck.",
