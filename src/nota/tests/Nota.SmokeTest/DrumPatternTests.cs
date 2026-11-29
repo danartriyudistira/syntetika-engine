@@ -35,6 +35,21 @@ internal static class DrumPatternTests
         yield return (DrumPatternGenerator.Genres.Select(g => g.Id).Distinct().Count()
                       == DrumPatternGenerator.Genres.Count, "genre ids are unique");
 
+        // Density 0 + Variation 0 is the basic groove: kick/snare/clap/hats only — no crash,
+        // ride, rim, perc or tom fills leaking in.
+        var basicVoices = new HashSet<int> { 36, 38, 39, 42, 46 };
+        int basicExtra = 0, basicNoKick = 0, basicNoHat = 0;
+        foreach (var genre in DrumPatternGenerator.Genres)
+        {
+            var notes = Gen(genre.Id, length: 16, density: 0, variation: 0);
+            if (notes.Any(n => !basicVoices.Contains(n.Pitch))) basicExtra++;
+            if (!notes.Any(n => n.Pitch == 36)) basicNoKick++;
+            if (!notes.Any(n => n.Pitch is 42 or 46)) basicNoHat++;
+        }
+        yield return (basicExtra == 0, $"density 0 keeps the basic voices only ({basicExtra} genres leaked a crash/perc/tom)");
+        yield return (basicNoKick == 0, $"density 0 always has a kick ({basicNoKick} genres without one)");
+        yield return (basicNoHat == 0, $"density 0 always has a hat ({basicNoHat} genres without one)");
+
         // Roles.
         var named = DrumPatternGenerator.MapRoles(new[]
         {

@@ -320,9 +320,15 @@ public static class DrumPatternGenerator
         public double[] GhostP { get; init; } = new double[16];
     }
 
-    private static double Scale(double p, double density, double weight)
+    private static double Scale(double p, double density, double weight, bool keepPattern = false)
     {
         if (p <= 0) return 0;
+        if (density <= 0)
+        {
+            // Basic: the core pattern stays, but only signature steps of the optional roles.
+            if (keepPattern) return p;
+            return p >= 1 ? 1 : 0;
+        }
         if (p >= 1) return 1;
         double s = 0.35 + 1.3 * Math.Clamp(density, 0, 1);
         return Math.Clamp(p * (1 + (s - 1) * weight), 0, 1);
@@ -337,7 +343,7 @@ public static class DrumPatternGenerator
                                      IReadOnlyDictionary<DrumRole, DrumVoice> roles, Random rng, double density)
     {
         var plan = new BarPlan();
-        void Add(DrumRole role, double[] pa, double[]? pb, double weight = 1.0)
+        void Add(DrumRole role, double[] pa, double[]? pb, double weight = 1.0, bool keepPattern = false)
         {
             if (!roles.ContainsKey(role)) return;
             var hit = new bool[16];
@@ -345,18 +351,22 @@ public static class DrumPatternGenerator
             for (int t = 0; t < 16; t++)
             {
                 double p = pb is null ? pa[t] : pa[t] * (1 - mix) + pb[t] * mix;
-                prob[t] = Scale(p, density, weight);
+                prob[t] = Scale(p, density, weight, keepPattern);
                 hit[t] = rng.NextDouble() < prob[t];
             }
             plan.Roles[role] = new RolePlan(hit, prob);
         }
 
-        Add(DrumRole.Kick, a.Kick, b?.Kick);
-        Add(DrumRole.Snare, a.Snare, b?.Snare);
-        Add(DrumRole.Clap, a.Clap, b?.Clap);
+        // The core groove (kick / snare / clap / hats) is the basic pattern at Density 0; the
+        // rim, perc, tom, crash and ghost layers are what Density adds on top.
+        Add(DrumRole.Kick, a.Kick, b?.Kick, keepPattern: true);
+        Add(DrumRole.Snare, a.Snare, b?.Snare, keepPattern: true);
+        Add(DrumRole.Clap, a.Clap, b?.Clap, keepPattern: true);
         Add(DrumRole.Rim, a.Rim, b?.Rim);
-        Add(DrumRole.OpenHat, a.Open, b?.Open);
-        Add(DrumRole.ClosedHat, a.Hat, b?.Hat);
+        // Hats carry the basic groove: at Density 0 they keep the genre's pattern, while the
+        // extra roles (rim, perc, crash, ghost, tom) are silent.
+        Add(DrumRole.OpenHat, a.Open, b?.Open, keepPattern: true);
+        Add(DrumRole.ClosedHat, a.Hat, b?.Hat, keepPattern: true);
         Add(DrumRole.Perc, a.Perc, b?.Perc);
 
         // A ghost snare lives on the snare pad but at a low velocity. It is a separate plan so
@@ -487,9 +497,10 @@ public static class DrumPatternGenerator
             }
 
             // A crash marks the top of the clip and every eight bars (if the genre wants one).
-            if (roles.TryGetValue(DrumRole.Crash, out var crash) && (bar == 0 || bar % 8 == 0))
+            // Density 0 is the basic groove: no crash/ride accent.
+            if (density > 1e-6 && roles.TryGetValue(DrumRole.Crash, out var crash) && (bar == 0 || bar % 8 == 0))
             {
-                double chance = bar == 0 ? a.Spec.Crash[0] : a.Spec.Crash[0] * 0.7;
+                double chance = (bar == 0 ? a.Spec.Crash[0] : a.Spec.Crash[0] * 0.7) * Math.Clamp(density, 0, 1);
                 if (rng.NextDouble() < chance) AddNote(crash, bar * barBeats, 1.0, .9);
             }
 

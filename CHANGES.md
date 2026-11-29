@@ -21,6 +21,14 @@ diffs are in `patches/`.
   pad overlap ≤ 12, every pad renders on level, all 45 kits audition as Drum Rack and Rhythm,
   and every base kit is recognised by `Identify()`.
 
+## Random drum density 0
+
+- **Density 0 is the basic groove**: kick, snare/clap and closed/open hats keep the genre's
+  pattern. The rim, perc, tom, ghost and crash/ride layers are silent; Variation 0 also drops
+  fills. Crash/ride accents are scaled by Density, so a sparse test never triggers a cymbal.
+- Density above 0 brings the optional layers back; Variation still controls fills/ghosts.
+- Tests: every genre at Density 0 has a kick and a hat and no crash/perc/tom voice.
+
 ## IDM random genre
 
 - New **IDM** entry (21st genre) in the random drum and random MIDI-part books: 16th kick

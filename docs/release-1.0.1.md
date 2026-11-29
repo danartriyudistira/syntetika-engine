@@ -73,6 +73,8 @@ DMG macOS 1.0.1 dan installer Windows 1.0.1 di-rebuild dari `main` yang sama dan
 - **Genre IDM** ditambahkan ke buku Random drum dan Random MIDI parts (21 genre): kick 16th
   syncopated, snare/ghost, hat 16th, perc metal, fill 4 bar — untuk menguji Monolith dengan
   karakter referensi (~140 BPM industrial/IDM).
+- **Density 0 = basic**: hanya kick, snare/clap, closed/open hat; crash/ride, rim, perc, tom
+  dan ghost tidak lagi ikut. Crash/ride diskalakan oleh Density; Variation 0 tanpa fill.
 
 ## macOS
 
@@ -128,5 +130,5 @@ Persyaratan: Windows 10/11 x64. Tanpa .NET/VC++/FFmpeg terpasang pun jalan.
 
 ```
 4cf0e01dc3be94642d868bfa16033bc082a50858bbd6945df90a44df8122ab65  Syntetika-Engine-Setup-1.0.1-x64.exe
-e76950420f8de53830dae76bc5e8ced69125b68846e3cf1d3b9456e0457c1669  Syntetika-Engine-1.0.1-arm64.dmg
+9ba00e1bf7a261eb6591c9c1a682361cdfe83ee2cde30c29cad25c760f75ae70  Syntetika-Engine-1.0.1-arm64.dmg
 ```
