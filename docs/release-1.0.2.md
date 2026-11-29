@@ -1,8 +1,8 @@
-# Syntetika Engine 1.0.2 — pre-release · layer, composition & section-to-Session (macOS arm64)
+# Syntetika Engine 1.0.2 — pre-release · layer, composition & section-to-Session (Windows x64 + macOS arm64)
 
 Rilis ini ditandai **Pre-release** di GitHub. Panel **Layer** dan **Composition**, ikon baru,
-serta **Copy section to Session** tersedia untuk uji coba macOS arm64; **1.0.1 tetap rilis
-stabil terbaru**. Installer Windows x64 menyusul setelah build di PC Windows.
+serta **Copy section to Session** tersedia untuk macOS arm64 dan Windows x64;
+**1.0.1 tetap rilis stabil terbaru**.
 
 ## Yang baru
 
@@ -28,6 +28,14 @@ stabil terbaru**. Installer Windows x64 menyusul setelah build di PC Windows.
 - Semua perubahan 1.0.1 tetap ada: Session clip length, openVJ stills, perbaikan playback,
   splash dan branding Syntetika.
 
+## Instalasi Windows
+
+1. Unduh `Syntetika-Engine-Setup-1.0.2-x64.exe`.
+2. Jalankan installer (tanpa hak admin), lalu buka **Syntetika Engine** dari Start Menu.
+3. SmartScreen: **More info → Run anyway**.
+
+Persyaratan: Windows 10/11 x64. Tanpa .NET/VC++/FFmpeg terpasang pun jalan.
+
 ## Instalasi macOS
 
 1. Unduh `Syntetika-Engine-1.0.2-arm64.dmg`.
@@ -46,7 +54,6 @@ Hanya Apple Silicon; belum ada build Intel.
 ## Checksums
 
 ```
+5bd8e4ba441fad5ef059b94946cb7c16dcdc96c00ab0a6a8480b2defcbef3ddb  Syntetika-Engine-Setup-1.0.2-x64.exe
 b2ba322b7065c73937253dbf5a3ad4fb8ef7daebf5da6f7a1a1a559c17667736  Syntetika-Engine-1.0.2-arm64.dmg
 ```
-
-Windows x64 masih memakai installer 1.0.1 sampai build Windows berikutnya.

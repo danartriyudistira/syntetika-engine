@@ -7,6 +7,8 @@ Syntetika Engine is a live audio-visual workspace: Nota's Session view, with an 
 ![Syntetika Engine: the Session grid and OpenVJ tab driving a monochrome ink kaleidoscope in the always-on-top visual output](docs/images/syntetika-engine.png)
 
 > **Syntetika Engine 1.0.1 is the latest release** for Windows x64 and macOS Apple Silicon.
+> **1.0.2 is a pre-release** for testing (layer/composition panels, Copy section to Session)
+> on Windows x64 and macOS arm64.
 > All 0.1.x releases are beta / pre-release and are not supported for daily use.
 > What works, known limits and the roadmap: [docs/04-status-dan-rencana.md](docs/04-status-dan-rencana.md).
 > Next macOS build priorities: [docs/07-macos-prioritas.md](docs/07-macos-prioritas.md).
