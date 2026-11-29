@@ -24,7 +24,7 @@ use openvj_media::dxv::{self, DxvDecoder, DxvFormat, DxvFrame};
 use openvj_media::hap::{self, HapDecoder, HapFormat, HapFrame};
 use openvj_media::live::{self, CameraDevice, LiveSource, LiveStatus, LiveStream, SyphonServer};
 use openvj_media::{LoadedMedia, VideoDecoder, VideoInfo};
-use openvj_render::{BcFrame, BcLayout, Engine, THUMB_SIZE};
+use openvj_render::{BcFrame, BcLayout, Engine, THUMB_SIZE, ThumbnailSource};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 
@@ -43,6 +43,9 @@ use crate::{
 // The output mapping window's side of the app.
 #[path = "mapping_ui.rs"]
 mod mapping_ui;
+
+/// Key prefix for the Session grid's static slot stills in the engine's thumbnail queue.
+pub(crate) const SLOT_THUMB_PREFIX: &str = "nota-slot:";
 pub use mapping_ui::ScreenOutputs;
 
 const _: () = assert!(BAND_COUNT == openvj_audio::BAND_COUNT, "core and audio band counts differ");
@@ -317,6 +320,15 @@ pub struct App {
 
     thumbs: HashMap<ClipId, Image>,
     media: HashMap<ClipId, Media>,
+    /// Poster frames of loaded video/image clips, for the Session grid stills.
+    media_stills: HashMap<ClipId, (u32, u32, Vec<u8>)>,
+    /// Session grid stills: the appearance hash per slot, the hash already sent, and the
+    /// thumbnail jobs in flight. Cleared when the layout or the composition changes.
+    slot_thumb_hash: HashMap<(usize, usize), String>,
+    slot_thumb_sent: HashMap<(usize, usize), String>,
+    slot_thumb_jobs: HashMap<String, (usize, usize, String)>,
+    /// Where the stills are written (`vizPresence`'s `thumbDir`).
+    slot_thumb_dir: PathBuf,
     /// Running decoders, keyed by clip, with the launch time they were opened for.
     decoders: HashMap<ClipId, (f64, Player)>,
     /// The beat at the last frame, to move media overlays on by the beats since.
@@ -547,6 +559,11 @@ impl App {
             browser_dir,
             thumbs: HashMap::new(),
             media: HashMap::new(),
+            media_stills: HashMap::new(),
+            slot_thumb_hash: HashMap::new(),
+            slot_thumb_sent: HashMap::new(),
+            slot_thumb_jobs: HashMap::new(),
+            slot_thumb_dir: PathBuf::new(),
             decoders: HashMap::new(),
             last_beat: None,
             media_browser: crate::media_browser::MediaBrowser::load(),
@@ -719,6 +736,10 @@ impl App {
         self.live_retry.clear();
         self.thumbs.clear();
         self.media.clear();
+        self.media_stills.clear();
+        self.slot_thumb_hash.clear();
+        self.slot_thumb_sent.clear();
+        self.slot_thumb_jobs.clear();
         self.comp = comp;
         self.file = file;
         self.prewarm = Self::effect_queue(&self.comp);
@@ -918,6 +939,10 @@ impl App {
             if connected {
                 self.send_ui_state();
                 self.send_history();
+                // A restarted Nota has no stills in memory: render them once more.
+                self.slot_thumb_hash.clear();
+                self.slot_thumb_sent.clear();
+                self.slot_thumb_jobs.clear();
             }
         }
         // Structural and selection messages are not musical events: apply them on arrival so
@@ -946,6 +971,13 @@ impl App {
                     }
                 }
                 NotaCommand::VizGet { layer, col, seq } => self.send_viz_state(layer, col, seq),
+                NotaCommand::VizPresence { thumb_dir } => self.send_presence(&thumb_dir),
+                NotaCommand::VizThumbNow { layer, col } => {
+                    self.slot_thumb_hash.remove(&(layer, col));
+                    self.slot_thumb_sent.remove(&(layer, col));
+                    self.slot_thumb_jobs.retain(|_, (l, c, _)| !(*l == layer && *c == col));
+                    self.send_presence("");
+                }
                 NotaCommand::VizUndo => self.undo_visual(),
                 NotaCommand::VizRedo => self.redo_visual(),
                 NotaCommand::VizSet { layer, col, group, key, value } => {
@@ -989,6 +1021,8 @@ impl App {
                     if created {
                         self.selected = Some((layer, col));
                         self.selected_layer = layer;
+                        self.grid_dirty = true;
+                        self.props_dirty = true;
                     }
                     self.send_viz_state(layer, col, 0);
                 }
@@ -999,6 +1033,7 @@ impl App {
                         self.mark_visual_edit(&[(layer, col)], &[layer], format!("clear:{layer}:{col}"), 0.0);
                         crate::viz::clear(&mut self.comp, layer, col);
                         self.grid_dirty = true;
+                        self.props_dirty = true;
                         self.send_viz_state(layer, col, 0);
                         eprintln!("openVJ: NOTA clear visual {layer}:{col}");
                     }
@@ -1343,6 +1378,9 @@ impl App {
             }
         }
 
+        self.slot_thumb_hash.clear();
+        self.slot_thumb_sent.clear();
+        self.slot_thumb_jobs.clear();
         self.grid_dirty = true;
         eprintln!(
             "openVJ: NOTA layout -> {} layers / {} columns / {} clips (target {} tracks / {} scenes)",
@@ -1453,6 +1491,126 @@ impl App {
         self.viz_last = base;
         if let Some(bridge) = &self.nota {
             bridge.send(&line);
+        }
+    }
+
+    /// Session grid: which slots of the open deck have a visual, plus a static still for each.
+    /// The still is rendered once through the engine's low-priority thumbnail queue and only
+    /// again when the clip's appearance hash changes; `thumb_dir` is NotA's cache folder.
+    fn send_presence(&mut self, thumb_dir: &str) {
+        if !thumb_dir.is_empty() && self.slot_thumb_dir.as_path() != Path::new(thumb_dir) {
+            self.slot_thumb_dir = PathBuf::from(thumb_dir);
+            let _ = std::fs::create_dir_all(&self.slot_thumb_dir);
+            // A different folder means the old stills can't be reused.
+            self.slot_thumb_hash.clear();
+            self.slot_thumb_sent.clear();
+            self.slot_thumb_jobs.clear();
+        }
+
+        let mut cells = Vec::new();
+        let mut live = HashSet::new();
+        let mut queue = Vec::new();
+        for layer in 0..self.comp.layers.len() {
+            for col in 0..self.comp.columns.len() {
+                let Some(clip) = self.comp.clip(layer, col) else { continue };
+                let (kind, name) = crate::viz::source_name(clip);
+                let hash = slot_clip_hash(clip);
+                live.insert((layer, col));
+                cells.push(serde_json::json!({
+                    "layer": layer, "col": col, "kind": kind, "name": name, "hash": hash,
+                }));
+                let changed = self.slot_thumb_hash.get(&(layer, col)) != Some(&hash);
+                if changed {
+                    // The hash is recorded only once the still exists (or its job is queued):
+                    // a video whose poster hasn't loaded yet is retried on the next poll.
+                    self.slot_thumb_sent.remove(&(layer, col));
+                    queue.push((layer, col, clip.id, hash, clip.clone()));
+                }
+            }
+        }
+        self.slot_thumb_hash.retain(|k, _| live.contains(k));
+        self.slot_thumb_sent.retain(|k, _| live.contains(k));
+        self.slot_thumb_jobs.retain(|_, (l, c, _)| live.contains(&(*l, *c)));
+
+        if !queue.is_empty() {
+            eprintln!("openVJ: presence {} cell(s), {} new still(s) for the Session grid", cells.len(), queue.len());
+        }
+        if !self.slot_thumb_dir.as_os_str().is_empty() {
+            for (layer, col, id, hash, clip) in queue {
+                // Media clips already have a poster frame: no GPU render needed. Wait for it
+                // rather than rendering a black frame with the job's synthetic clip id.
+                if matches!(clip.source, ClipSource::Video { .. } | ClipSource::Image { .. }) {
+                    if let Some((w, h, rgba)) = self.media_stills.get(&id).cloned() {
+                        self.write_slot_still(layer, col, &hash, w, h, &rgba);
+                    }
+                    continue;
+                }
+                let already = self.slot_thumb_jobs.values().any(|(l, c, h)| *l == layer && *c == col && h == &hash);
+                if already {
+                    self.slot_thumb_hash.insert((layer, col), hash);
+                    continue;
+                }
+                let key = format!("{SLOT_THUMB_PREFIX}{layer}:{col}:{hash}:{}", self.frames);
+                eprintln!("openVJ: slot still request L{layer}C{col} hash {hash}");
+                self.engine.request_thumbnail(key.clone(), ThumbnailSource::Clip(Box::new(clip)));
+                self.slot_thumb_hash.insert((layer, col), hash.clone());
+                self.slot_thumb_jobs.insert(key, (layer, col, hash));
+            }
+        }
+
+        if let Some(bridge) = &self.nota {
+            bridge.send(&serde_json::json!({ "t": "vizPresence", "cells": cells }).to_string());
+        }
+    }
+
+    /// A finished Session still: encode it next to the cache and tell NotA where it is.
+    fn finish_slot_still(&mut self, thumb: openvj_render::Thumbnail) {
+        let Some((layer, col, hash)) = self.slot_thumb_jobs.remove(&thumb.key) else { return };
+        eprintln!(
+            "openVJ: slot still done L{layer}C{col} rgba={:?}",
+            thumb.rgba.as_ref().map(|r| r.len())
+        );
+        if self.slot_thumb_hash.get(&(layer, col)) != Some(&hash) {
+            return; // the clip changed while this still rendered
+        }
+        match thumb.rgba {
+            Some(rgba) => self.write_slot_still(layer, col, &hash, thumb.width, thumb.height, &rgba),
+            None => {
+                self.slot_thumb_hash.insert((layer, col), hash.clone());
+                self.slot_thumb_sent.insert((layer, col), hash.clone());
+                if let Some(bridge) = &self.nota {
+                    bridge.send(&serde_json::json!({
+                        "t": "vizThumb", "layer": layer, "col": col, "hash": hash, "path": "",
+                        "w": thumb.width, "h": thumb.height,
+                    }).to_string());
+                }
+            }
+        }
+    }
+
+    fn write_slot_still(&mut self, layer: usize, col: usize, hash: &str, w: u32, h: u32, rgba: &[u8]) {
+        if self.slot_thumb_dir.as_os_str().is_empty() || w == 0 || h == 0 || rgba.len() < (w * h * 4) as usize {
+            return;
+        }
+        // One file per slot: overwriting is atomic (tmp + rename) and the app reloads on mtime,
+        // so a long editing session cannot leave a folder of one PNG per effect tweak.
+        let path = self.slot_thumb_dir.join(format!("slot-{layer}-{col}.png"));
+        let tmp = path.with_extension("png.tmp");
+        if image::save_buffer_with_format(&tmp, rgba, w, h, image::ColorType::Rgba8, image::ImageFormat::Png).is_err() {
+            eprintln!("openVJ: slot still write failed for {path:?}");
+            return;
+        }
+        if std::fs::rename(&tmp, &path).is_err() {
+            eprintln!("openVJ: slot still rename failed for {path:?}");
+            return;
+        }
+        self.slot_thumb_hash.insert((layer, col), hash.to_owned());
+        self.slot_thumb_sent.insert((layer, col), hash.to_owned());
+        if let Some(bridge) = &self.nota {
+            bridge.send(&serde_json::json!({
+                "t": "vizThumb", "layer": layer, "col": col, "hash": hash,
+                "path": path.to_string_lossy(), "w": w, "h": h,
+            }).to_string());
         }
     }
 
@@ -1720,6 +1878,7 @@ impl App {
             .collect();
         self.thumbs.retain(|id, _| alive.contains(id));
         self.media.retain(|id, _| alive.contains(id));
+        self.media_stills.retain(|id, _| alive.contains(id));
         self.decoders.retain(|id, _| alive.contains(id));
         self.engine.retain_clips(&alive);
     }
@@ -1828,6 +1987,9 @@ impl App {
                     let thumb =
                         SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&m.thumb.rgba, m.thumb.width, m.thumb.height);
                     self.thumbs.insert(id, Image::from_rgba8(thumb));
+                    // Keep the poster pixels: the Session grid shows them as a still without
+                    // rendering anything again.
+                    self.media_stills.insert(id, (m.thumb.width, m.thumb.height, m.thumb.rgba.clone()));
                     let detail = match m.video {
                         Some(v) => {
                             let dur = v.duration.map(|d| format!(" · {d:.1} s")).unwrap_or_default();
@@ -2078,7 +2240,10 @@ impl App {
         // Keep the Syphon server discoverable while hidden; a receiving client then forces
         // rendering again instead of leaving it with a frozen frame.
         self.share_out.before_render(&mut self.engine);
-        let render_needed = ui_visible || output_visible || self.mapping_window_open || self.share_out.is_receiving();
+        // A pending Session grid still is a reason to render even when every visual surface is
+        // hidden. Library art does not force frames: the editor is closed, so it can wait.
+        let render_needed = ui_visible || output_visible || self.mapping_window_open
+            || self.share_out.is_receiving() || !self.slot_thumb_jobs.is_empty();
         if render_needed && dt as f64 > 1.5 / self.target_fps.get().max(15) as f64 {
             self.dropped_frames = self.dropped_frames.saturating_add(1);
         }
@@ -2150,6 +2315,11 @@ impl App {
             clip.effects.iter_mut().for_each(Effect::clear_events);
         }
 
+        if !ui_visible {
+            // Hidden editor: only finish Session stills. The library's folder scan and models
+            // stay parked until the editor returns, so a reactive show keeps its frame time.
+            self.pump_hidden_stills();
+        }
         if ui_visible {
             self.update_effect_library(ui);
             self.update_milk_library(ui);
@@ -3205,6 +3375,9 @@ impl App {
     fn after_deck_change(&mut self) {
         self.selected = None;
         self.last_column = None;
+        self.slot_thumb_hash.clear();
+        self.slot_thumb_sent.clear();
+        self.slot_thumb_jobs.clear();
         self.grid_dirty = true;
         self.props_dirty = true;
         self.load_missing_media();
@@ -4080,6 +4253,27 @@ impl App {
         }
     }
 
+    /// Finishes Session stills while openVJ's editor is hidden without waking the library
+    /// (its folder scan and tile models). Non-slot results are still saved by the cache.
+    fn pump_hidden_stills(&mut self) {
+        if self.slot_thumb_jobs.is_empty() {
+            return;
+        }
+        self.engine.pause_thumbnails(false);   // a hidden still must not inherit a visible pause
+        let mut stills = Vec::new();
+        self.library.thumbs.take(&mut self.engine, |thumb| {
+            if thumb.key.starts_with(SLOT_THUMB_PREFIX) {
+                stills.push(thumb.clone());
+                true
+            } else {
+                false
+            }
+        });
+        for still in stills {
+            self.finish_slot_still(still);
+        }
+    }
+
     /// Keeps the library in step with the folders, renders missing thumbnails in the
     /// background and saves `library.json` after changes.
     fn update_library(&mut self, dt: f32) {
@@ -4096,8 +4290,21 @@ impl App {
                 self.discover.started = false;
             }
         }
-        let over_budget = self.frame_time > crate::library::THUMB_FRAME_BUDGET.as_secs_f32();
-        self.library.thumbs.pump(&mut self.engine, over_budget);
+        // Judge by the render itself, not the loop interval: a hidden editor ticks slowly and
+        // used to pause every thumbnail forever. The output's frame cost is what matters.
+        let over_budget = self.render_avg_ms > crate::library::THUMB_FRAME_BUDGET.as_secs_f32() * 1000.0;
+        let mut slot_stills = Vec::new();
+        self.library.thumbs.pump(&mut self.engine, over_budget, true, |thumb| {
+            if thumb.key.starts_with(SLOT_THUMB_PREFIX) {
+                slot_stills.push(thumb.clone());
+                true
+            } else {
+                false
+            }
+        });
+        for still in slot_stills {
+            self.finish_slot_still(still);
+        }
         self.library.save_if_due();
         for id in self.library.thumbs.take_updated() {
             if let Some(path) = self.library.thumbs.path(&id) {
@@ -6451,9 +6658,56 @@ fn describe_source(source: &ClipSource) -> String {
     }
 }
 
+/// A stable hash of everything that changes a clip's picture. The id, name and media length
+/// are left out so renames and a late duration don't re-render the Session still.
+fn slot_clip_hash(clip: &Clip) -> String {
+    let mut c = clip.clone();
+    c.id = ClipId(0);
+    c.name.clear();
+    c.media_secs = None;
+    // `apply_macros` writes live macro values into the authoring values every frame. Hash the
+    // macro's base (`from`), not its audio-driven output, or a reactive show would re-render
+    // every still on every presence poll and stutter the picture.
+    let bases: Vec<(ParamRef, f32)> = c
+        .macros
+        .iter()
+        .flat_map(|m| m.targets.iter().map(|t| (t.param.clone(), t.from)))
+        .collect();
+    for (param, base) in bases {
+        if let Some(p) = c.param_ref_mut(&param) {
+            *p = base;
+        }
+    }
+    // The macro rows carry their live value, so drop them from the hashed copy as well; the
+    // base values set above are the whole authored picture they contribute.
+    c.macros.clear();
+    let bytes = serde_json::to_vec(&c).unwrap_or_default();
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
 #[cfg(test)]
 mod uid_map_tests {
-    use super::App;
+    use super::{slot_clip_hash, App};
+    use openvj_core::{ClipSource, Composition, GeneratorKind, MacroTarget, ModInputs, ParamRef};
+
+    #[test]
+    fn slot_hash_ignores_live_macro_values() {
+        let mut comp = Composition::new(64, 64, 1, 1);
+        comp.set_clip(0, 0, ClipSource::Generator { kind: GeneratorKind::Plasma }).unwrap();
+        let mut clip = comp.clip(0, 0).unwrap().clone();
+        clip.macro_mut(0).unwrap().targets = vec![MacroTarget { param: ParamRef::Source(0), from: 0.2, to: 1.0 }];
+        clip.macros[0].value.value = 0.4;
+        clip.apply_macros(&ModInputs::default());
+        let quiet = slot_clip_hash(&clip);
+        clip.macros[0].value.value = 0.9;
+        clip.apply_macros(&ModInputs::default());
+        assert_eq!(quiet, slot_clip_hash(&clip), "a moving macro must not re-render the still");
+        clip.params[1] = 0.83;
+        assert_ne!(quiet, slot_clip_hash(&clip), "a real parameter edit still changes the still");
+    }
 
     #[test]
     fn saving_without_nota_uids_keeps_the_engine_map() {

@@ -546,6 +546,7 @@ if (args.Length >= 1 && args[0] == "--clipeditor")
 {
     Console.WriteLine("-- clip editor --");
     foreach (var (ok, label) in ClipEditorTests.Run()) Check(ok, label);
+    foreach (var (ok, label) in VisualPresenceTests.Run()) Check(ok, label);
     Console.WriteLine(failures == 0 ? "CLIP EDITOR PASSED" : $"CLIP EDITOR FAILED ({failures})");
     return failures == 0 ? 0 : 1;
 }
@@ -16357,6 +16358,7 @@ foreach (var (ok, label) in ValueEntryTests.Run()) Check(ok, label);
 // --- app: clip editor position / tempo / ruler math (specs/036) ---
 Console.WriteLine("-- clip editor --");
 foreach (var (ok, label) in ClipEditorTests.Run()) Check(ok, label);
+foreach (var (ok, label) in VisualPresenceTests.Run()) Check(ok, label);
 
 // --- project: content-addressed bundle (samples / plugin states named by hash) ---
 Console.WriteLine("-- project: content-addressed bundle --");

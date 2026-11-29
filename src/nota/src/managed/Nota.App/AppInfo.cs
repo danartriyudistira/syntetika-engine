@@ -1,39 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Egor Khindikaynen (Nota). See LICENSES/ for license terms.
 //
-// App-level version + changelog access. The version's single source of truth is
-// the repo-root VERSION file, baked into the assembly at build time by
-// Directory.Build.props (InformationalVersion). Here we read it back at runtime
-// and parse the embedded notes so the About / What's New windows can show them: a
-// released version shows its curated release notes (release-notes/X.Y.Z.en.md, the
-// same text as the GitHub release), and a version without them falls back to its
-// CHANGELOG.md section. Distinct from the native engine version
-// (NotaEngine.Version) — see the About window, which shows both.
+// App-level version + changelog access. The app's product version is Branding.ProductVersion
+// (1.0.x); the Nota engine underneath keeps its own version in VERSION and is read through
+// EngineBuildInfo. Here we also parse the embedded notes so the About / What's New windows
+// can show them: a released version shows its curated release notes
+// (release-notes/X.Y.Z.en.md, the same text as the GitHub release), and a version without
+// them falls back to its CHANGELOG.md section.
 
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using Avalonia.Platform;
 
 namespace Nota.App;
 
 public static class AppInfo
 {
-    /// <summary>Running app version as semver "MAJOR.MINOR.PATCH" (from the VERSION file
-    /// baked in as InformationalVersion). SourceLink may append "+commit"; we strip it.</summary>
-    public static string Version
-    {
-        get
-        {
-            var info = typeof(AppInfo).Assembly
-                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            if (string.IsNullOrWhiteSpace(info))
-                info = typeof(AppInfo).Assembly.GetName().Version?.ToString() ?? "0.0.0";
-            var plus = info.IndexOf('+');
-            return plus >= 0 ? info[..plus] : info;
-        }
-    }
+    /// <summary>The product version ("1.0.1"), independent of the Nota engine version in
+    /// VERSION. Used by the splash, status bar and What's New.</summary>
+    public static string Version => Nota.Application.Branding.ProductVersion;
 
     /// <summary>Parsed changelog entries, newest first. Empty if the resource is missing.
     /// A version that shipped curated release notes gets those in place of its raw
@@ -79,6 +67,24 @@ public static class AppInfo
         using var s = AssetLoader.Open(new Uri(uri));
         using var r = new StreamReader(s);
         return r.ReadToEnd();
+    }
+
+    /// <summary>A fingerprint of the running version's notes. What's New stores it with the
+    /// acknowledged version, so corrected or newly branded notes show once without a bump.</summary>
+    public static string NotesStamp()
+    {
+        ChangelogEntry? current = null;
+        foreach (var e in Changelog())
+            if (e.Version == Version) { current = e; break; }
+        if (current is null) return "";
+        var sb = new StringBuilder();
+        sb.Append(current.Version).Append('\n').Append(current.Lede);
+        foreach (var section in current.Sections)
+        {
+            sb.Append('\n').Append(section.Title).Append('\n').Append(section.Text);
+            foreach (var item in section.Items) sb.Append('\n').Append(item);
+        }
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
     }
 
     /// <summary>Changelog entries strictly newer than <paramref name="sinceVersion"/>

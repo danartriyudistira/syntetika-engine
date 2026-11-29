@@ -41,6 +41,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -48,6 +49,10 @@ using System.Text.Json;
 using System.Threading;
 
 namespace Nota.Infrastructure.Visuals;
+
+/// <summary>What a Session slot's openVJ layer holds, for the grid's thin overlay: the source
+/// kind and name, the appearance hash of the still, and where its cached PNG is.</summary>
+public sealed record SlotVisual(string Kind, string Name, string Hash, string? ThumbPath, bool Live);
 
 public sealed class VisualBridge : IDisposable
 {
@@ -60,6 +65,9 @@ public sealed class VisualBridge : IDisposable
 
     /// <summary>Raised on the UI thread after a layout snapshot was sent.</summary>
     public event Action? LayoutChanged;
+    /// <summary>Raised on a bridge thread when a Session slot's visual or its still changed.
+    /// Handlers that touch controls marshal to the UI thread.</summary>
+    public event Action? PresenceChanged;
     /// <summary>openVJ's own deck tab was clicked; the Session view switches to that Nota deck.</summary>
     public event Action<int>? DeckSwitchRequested;
     /// <summary>openVJ's column trigger: Nota launches the matching scene (audio + visuals).</summary>
@@ -110,6 +118,18 @@ public sealed class VisualBridge : IDisposable
     private int _selectedScene = -1;
     /// <summary>Current .nota bundle, for the `visuals/layout.json` sidecar (null = unsaved).</summary>
     private string? _projectDir;
+    /// <summary>Session grid presence: live cells by (layer, column), and the saved project's
+    /// cells by (track uid, scene) for when the visual engine isn't running.</summary>
+    private readonly object _presenceGate = new();
+    private readonly Dictionary<(int Layer, int Col), (string Kind, string Name, string Hash, string Path)> _liveCells = new();
+    private readonly Dictionary<(string Uid, int Scene), (string Kind, string Name, string Path)> _savedCells = new();
+    /// <summary>Track uid → openVJ layer, bottom-up. Rebuilt with the layout; used by every
+    /// Session cell's presence lookup, so it must not rebuild the list per cell.</summary>
+    private readonly Dictionary<string, int> _layerOf = new(StringComparer.Ordinal);
+    private long _presenceSentAt;
+    private string _presenceDir = "";
+    /// <summary>The deck the saved map was read for, so switching decks re-reads it.</summary>
+    private int _savedDeck = -1;
     /// <summary>Last audio slot length/loop/tempo/trim sent per (track, scene), so only edits travel.</summary>
     private readonly Dictionary<(int TrackId, int Scene), (double Beats, double Bpm, bool Loop, double Start)> _slotTiming = new();
     /// <summary>A new engine connected: forget what was sent so every slot syncs again.</summary>
@@ -241,11 +261,21 @@ public sealed class VisualBridge : IDisposable
     /// <summary>The open project bundle, or null.</summary>
     public string? ProjectDir => _projectDir;
 
-    /// <summary>The open project bundle, or null. The layout sidecar lives in `visuals/`.</summary>
-    public void SetProjectDir(string? dir)
+    /// <summary>The open project bundle, or null. The layout sidecar lives in `visuals/`.
+    /// <paramref name="persist"/> is set by a save: its stills move into the bundle. Opening
+    /// another project drops the old live map (it describes the previous project's layers).</summary>
+    public void SetProjectDir(string? dir, bool persist = false)
     {
+        if (persist && dir is { Length: > 0 }) PersistLiveThumbnails(dir);
+        else if (dir != _projectDir)
+        {
+            lock (_presenceGate) _liveCells.Clear();
+            _livePresence = false;
+        }
         _projectDir = dir;
         _layoutDirty = true;   // re-send (and re-write) for the new project
+        _presenceSentAt = 0;   // ask the engine for the new deck/slots right away
+        LoadSavedPresence();
     }
 
     /// <summary>
@@ -260,6 +290,7 @@ public sealed class VisualBridge : IDisposable
         try
         {
             var tracks = new List<object>();
+            var uidsTopDown = new List<string>();
             var scenes = new List<object>();
             var sig = new StringBuilder(512);
             for (int i = 0; i < _engine.TrackCount; i++)
@@ -269,8 +300,11 @@ public sealed class VisualBridge : IDisposable
                 string name = _engine.GetTrackName(ti.Id) ?? "";
                 string uid = Nota.Application.TrackUids.UidFor(ti.Id);
                 sig.Append(ti.Id).Append(':').Append(uid).Append(':').Append(name).Append('|');
+                uidsTopDown.Add(uid);
                 tracks.Add(new { uid, name, kind = ti.Type, id = ti.Id });
             }
+            _layerOf.Clear();
+            for (int i = 0; i < uidsTopDown.Count; i++) _layerOf[uidsTopDown[i]] = uidsTopDown.Count - 1 - i;
             var (rowStart, rowCount) = OpenDeckRows;
             for (int i = 0; i < rowCount; i++)
             {
@@ -280,6 +314,8 @@ public sealed class VisualBridge : IDisposable
                 scenes.Add(new { index = i, name });
             }
             int deck = _engine.CurrentDeck;
+            // Deck switch without the visual engine: the saved map is per deck too.
+            if (deck != _savedDeck && _projectDir is { Length: > 0 }) LoadSavedPresence();
             sig.Append("cur:").Append(deck).Append('|');
             var decks = new List<object>();
             for (int d = 0; d < _engine.DeckCount; d++)
@@ -304,6 +340,7 @@ public sealed class VisualBridge : IDisposable
             _layoutDirty = false;
             _layoutSignature = signature;
             _sentEpoch = epoch;
+            _presenceSentAt = 0;   // layers moved: re-ask on the next poll
 
             string json = JsonSerializer.Serialize(new { t = "layout", v = 2, deck, decks, tracks, scenes });
             AppLog($"layout sent: {tracks.Count} tracks / {scenes.Count} scenes · deck {deck} of {decks.Count}");
@@ -562,6 +599,264 @@ public sealed class VisualBridge : IDisposable
         catch (ObjectDisposedException) { }
     }
 
+    // ---- Session grid presence ----------------------------------------------
+
+    /// <summary>A live presence answer was seen for the current connection; an empty answer
+    /// then means "no visual", not "the engine hasn't replied yet".</summary>
+    private volatile bool _livePresence;
+
+    /// <summary>Asks the visual engine which open-deck slots have a visual, and where its
+    /// static stills should be written. Throttled: the layout poll calls it a few times a
+    /// second; the engine only re-renders a still whose appearance hash changed.</summary>
+    public void PublishPresence(bool force = false)
+    {
+        if (!Connected) return;
+        long now = Environment.TickCount64;
+        if (!force && now - _presenceSentAt < 1500) return;
+        _presenceSentAt = now;
+        if (_presenceDir.Length == 0) _presenceDir = NotaPaths.SubDir("visual-thumbs");
+        Send(JsonSerializer.Serialize(new { t = "vizPresence", thumbDir = _presenceDir }));
+    }
+
+    /// <summary>Re-renders one slot's still now (Session's right-click "Update thumbnail").</summary>
+    public void RequestSlotThumb(int layer, int scene)
+    {
+        int col = LocalCol(scene);
+        if (col < 0) return;
+        Send($"{{\"t\":\"vizThumbNow\",\"layer\":{layer},\"col\":{col}}}");
+    }
+
+    /// <summary>The visual on a Session slot, or false. Live data wins while the engine is
+    /// connected; without it, the project's saved composition supplies the same answer.</summary>
+    public bool TryGetSlotVisual(int trackId, int scene, out SlotVisual visual)
+    {
+        visual = null!;
+        if (trackId <= 0 || scene < 0) return false;
+        string uid = Nota.Application.TrackUids.UidFor(trackId);
+        int layer = _layerOf.TryGetValue(uid, out int found) ? found : -1;
+        var (start, count) = OpenDeckRows;
+        int col = scene - start;
+        lock (_presenceGate)
+        {
+            if (_livePresence)
+            {
+                if (layer < 0 || col < 0 || col >= count || !_liveCells.TryGetValue((layer, col), out var live))
+                    return false;
+                // The first live answer has no still yet: keep the saved project's frame on
+                // screen until the new one is rendered instead of blanking the slot.
+                string path = live.Path;
+                if (path.Length == 0 && _savedCells.TryGetValue((uid, scene), out var savedStill)) path = savedStill.Path;
+                visual = new SlotVisual(live.Kind, live.Name, live.Hash, path.Length > 0 ? path : null, true);
+                return true;
+            }
+            if (!_savedCells.TryGetValue((uid, scene), out var saved)) return false;
+            visual = new SlotVisual(saved.Kind, saved.Name, "", saved.Path.Length > 0 ? saved.Path : null, false);
+            return true;
+        }
+    }
+
+    /// <summary>Re-reads the saved composition after a project save wrote it, so the grid's
+    /// offline map and still paths match what just went to disk. UI thread.</summary>
+    public void ReloadSavedPresence() => LoadSavedPresence();
+
+    /// <summary>Copies the current stills into a saved bundle (call once the engine has written
+    /// the composition, so the project has the newest frames). UI thread.</summary>
+    public void PersistProjectStills(string dir) => PersistLiveThumbnails(dir);
+
+    /// <summary>Runs on the bridge thread: a `vizPresence` map or a finished `vizThumb`.</summary>
+    private bool HandlePresenceLine(string line)
+    {
+        if (!line.Contains("\"t\":\"vizPresence\"", StringComparison.Ordinal)
+            && !line.Contains("\"t\":\"vizThumb\"", StringComparison.Ordinal)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            var v = doc.RootElement;
+            string t = v.TryGetProperty("t", out var te) ? te.GetString() ?? "" : "";
+            if (t == "vizPresence")
+            {
+                var next = new Dictionary<(int, int), (string, string, string, string)>();
+                if (v.TryGetProperty("cells", out var cells) && cells.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var cell in cells.EnumerateArray())
+                    {
+                        if (!cell.TryGetProperty("layer", out var l) || !l.TryGetInt32(out int layer)) continue;
+                        if (!cell.TryGetProperty("col", out var c) || !c.TryGetInt32(out int col)) continue;
+                        string kind = cell.TryGetProperty("kind", out var k) ? k.GetString() ?? "" : "";
+                        string name = cell.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+                        string hash = cell.TryGetProperty("hash", out var h) ? h.GetString() ?? "" : "";
+                        next[(layer, col)] = (kind, name, hash, "");
+                    }
+                }
+                bool wasLive = _livePresence, changed;
+                lock (_presenceGate)
+                {
+                    // Keep the last still on screen while an edit's new one renders; a hash change
+                    // alone used to blank the thumbnail after every effect tweak. A different
+                    // source (or a moved layer) does drop it, so a slot never shows another clip.
+                    foreach (var ((layer, col), cell) in next.ToList())
+                        if (_liveCells.TryGetValue((layer, col), out var old)
+                            && old.Path.Length > 0 && old.Kind == cell.Item1 && old.Name == cell.Item2)
+                            next[(layer, col)] = (cell.Item1, cell.Item2, cell.Item3, old.Path);
+                    changed = _liveCells.Count != next.Count;
+                    if (!changed)
+                        foreach (var kv in next)
+                            if (!_liveCells.TryGetValue(kv.Key, out var old) || old != kv.Value) { changed = true; break; }
+                    if (changed)
+                    {
+                        _liveCells.Clear();
+                        foreach (var kv in next) _liveCells[kv.Key] = kv.Value;
+                    }
+                }
+                _livePresence = true;
+                // The same answer every 1.5 s must not repaint the whole grid.
+                if (changed || !wasLive) RaisePresenceChanged();
+                return true;
+            }
+            if (t == "vizThumb")
+            {
+                if (!v.TryGetProperty("layer", out var l) || !l.TryGetInt32(out int layer)) return true;
+                if (!v.TryGetProperty("col", out var c) || !c.TryGetInt32(out int col)) return true;
+                string hash = v.TryGetProperty("hash", out var h) ? h.GetString() ?? "" : "";
+                string path = v.TryGetProperty("path", out var p) ? p.GetString() ?? "" : "";
+                AppLog($"[viz<-] thumb L{layer} C{col} {(path.Length > 0 ? Path.GetFileName(path) : "none")}");
+                bool changed = false;
+                lock (_presenceGate)
+                {
+                    if (_liveCells.TryGetValue((layer, col), out var cell) && (hash.Length == 0 || cell.Hash == hash))
+                    {
+                        if (cell.Path != path) _liveCells[(layer, col)] = (cell.Kind, cell.Name, cell.Hash, path);
+                        // Even the same path is a fresh render (Update thumbnail overwrites it):
+                        // repaint so the decoded bitmap is re-read from its new write time.
+                        changed = true;
+                    }
+                }
+                if (changed) RaisePresenceChanged();
+                return true;
+            }
+        }
+        catch (JsonException) { }
+        return true;
+    }
+
+    private void RaisePresenceChanged()
+    {
+        try { PresenceChanged?.Invoke(); }
+        catch (Exception ex) { AppLog("presence handler failed: " + ex.Message); }
+    }
+
+    /// <summary>Copies the live stills into the project bundle so the grid can show them
+    /// offline; the file name is the slot, so an edit overwrites the old still.</summary>
+    private void PersistLiveThumbnails(string dir)
+    {
+        Dictionary<(int, int), (string Kind, string Name, string Hash, string Path)> live;
+        lock (_presenceGate) live = new(_liveCells);
+        if (live.Count == 0) return;
+        var uids = CurrentLayoutUids();
+        var (start, count) = OpenDeckRows;
+        string thumbs = Path.Combine(dir, "visuals", "thumbnails");
+        try { Directory.CreateDirectory(thumbs); } catch { return; }
+        foreach (var ((layer, col), cell) in live)
+        {
+            if (cell.Path.Length == 0 || layer >= uids.Count || col < 0 || col >= count) continue;
+            if (!File.Exists(cell.Path)) continue;
+            try { File.Copy(cell.Path, Path.Combine(thumbs, $"{uids[layer]}-{start + col}.png"), overwrite: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>Reads `visuals/composition.json` so presence (and the last still) survives a
+    /// project opened without the visual engine. Live data replaces it once received.</summary>
+    private void LoadSavedPresence()
+    {
+        var saved = new Dictionary<(string, int), (string Kind, string Name, string Path)>();
+        int stills = 0;
+        int deck = Math.Clamp(_engine.CurrentDeck, 0, Math.Max(0, _engine.DeckCount - 1));
+        _savedDeck = deck;
+        if (_projectDir is { Length: > 0 } dir)
+        {
+            string file = Path.Combine(dir, "visuals", "composition.json");
+            if (File.Exists(file))
+            {
+                try
+                {
+                    int start = _engine.DeckSceneStart(deck);
+                    foreach (var cell in ParseSavedPresence(File.ReadAllText(file), start))
+                    {
+                        string thumb = Path.Combine(dir, "visuals", "thumbnails", $"{cell.Uid}-{cell.Scene}.png");
+                        bool has = File.Exists(thumb);
+                        if (has) stills++;
+                        saved[(cell.Uid, cell.Scene)] = (cell.Kind, cell.Name, has ? thumb : "");
+                    }
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                catch (JsonException) { }
+            }
+        }
+        lock (_presenceGate)
+        {
+            _savedCells.Clear();
+            foreach (var kv in saved) _savedCells[kv.Key] = kv.Value;
+        }
+        if (saved.Count > 0) AppLog($"[viz] saved presence: {saved.Count} slot(s), {stills} still(s)");
+        RaisePresenceChanged();
+    }
+
+    /// <summary>The open deck's visuals in a saved `visuals/composition.json`, mapped to
+    /// (track uid, global scene). The open deck's clips live in `composition.layers`;
+    /// `decks[current]` is stored empty.</summary>
+    internal static List<(string Uid, int Scene, string Kind, string Name)> ParseSavedPresence(string json, int sceneStart)
+    {
+        var found = new List<(string, int, string, string)>();
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (!root.TryGetProperty("layout_uids", out var uidsEl) || uidsEl.ValueKind != JsonValueKind.Array
+            || !root.TryGetProperty("composition", out var comp)
+            || !comp.TryGetProperty("layers", out var layers) || layers.ValueKind != JsonValueKind.Array)
+            return found;
+        var uids = uidsEl.EnumerateArray().Select(e => e.GetString() ?? "").ToList();
+        int layer = 0;
+        foreach (var row in layers.EnumerateArray())
+        {
+            if (row.TryGetProperty("clips", out var clips) && clips.ValueKind == JsonValueKind.Array)
+            {
+                int col = 0;
+                foreach (var cell in clips.EnumerateArray())
+                {
+                    if (cell.ValueKind == JsonValueKind.Object && layer < uids.Count && uids[layer].Length > 0)
+                    {
+                        var (kind, name) = SavedSource(cell);
+                        found.Add((uids[layer], sceneStart + col, kind, name));
+                    }
+                    col++;
+                }
+            }
+            layer++;
+        }
+        return found;
+    }
+
+    private static (string Kind, string Name) SavedSource(JsonElement clip)
+    {
+        if (!clip.TryGetProperty("source", out var src) || src.ValueKind != JsonValueKind.Object) return ("visual", "Visual");
+        string kind = src.TryGetProperty("type", out var k) ? k.GetString() ?? "visual" : "visual";
+        string name = kind switch
+        {
+            "video" or "image" => Path.GetFileName(src.TryGetProperty("path", out var p) ? p.GetString() ?? "" : ""),
+            "generator" => src.TryGetProperty("kind", out var g) ? g.GetString() ?? "Generator" : "Generator",
+            "isf" => "ISF",
+            "milkdrop" => "MilkDrop",
+            "camera" => "Camera",
+            "syphon" => "Syphon",
+            "router" => "Layer Router",
+            _ => kind,
+        };
+        if (name.Length == 0) name = kind;
+        return (kind, name);
+    }
+
     /// <summary>True while the open bundle still exists as a project. Once the user deletes
     /// or moves it, a later visual write must not recreate the folder as a visual-only shell.</summary>
     private static bool BundlePresent(string dir)
@@ -759,7 +1054,7 @@ public sealed class VisualBridge : IDisposable
             }
 
             AppLog("media test: save through the project path");
-            SetProjectDir(bundle);
+            SetProjectDir(bundle, persist: true);
             SaveProject();
             AppLog($"media test: save ack={WaitForSave(1500)}");
             Thread.Sleep(1500);
@@ -903,6 +1198,9 @@ public sealed class VisualBridge : IDisposable
             }
             _layoutDirty = true;
             _clientEpoch++;
+            lock (_presenceGate) _liveCells.Clear();
+            _livePresence = false;
+            _presenceSentAt = 0;
             _slotTimingDirty = true;
             _resumePending = true;
             _canUndo = false;
@@ -948,6 +1246,7 @@ public sealed class VisualBridge : IDisposable
                 if (line.Length > 0)
                 {
                     if (HandleControlMessage(line)) continue;
+                    if (HandlePresenceLine(line)) continue;
                     if (line.Contains("\"vizSaved\"", StringComparison.Ordinal)) _saved.Set();
                     LogIncoming(line);
                     // Only the OpenVJ tab's view reads the inbox, and it handles just these two
@@ -963,6 +1262,20 @@ public sealed class VisualBridge : IDisposable
         catch (IOException) { }
         catch (ObjectDisposedException) { }
         catch (SocketException) { }
+        finally
+        {
+            // The reader ends when the engine is gone: fall back to the saved project map.
+            // A newer client may have connected in the meantime; don't wipe its answer.
+            bool current;
+            lock (_writeGate) current = ReferenceEquals(_client, client);
+            if (current)
+            {
+                lock (_presenceGate) _liveCells.Clear();
+                _livePresence = false;
+                _presenceSentAt = 0;
+                RaisePresenceChanged();
+            }
+        }
     }
 
     private void LogIncoming(string line)
@@ -1026,8 +1339,8 @@ public sealed class VisualBridge : IDisposable
     }
 
     /// <summary>Undo or redo the last visual edit (the engine owns the history).</summary>
-    public void VisualUndo() => Send("{\"t\":\"vizUndo\"}");
-    public void VisualRedo() => Send("{\"t\":\"vizRedo\"}");
+    public void VisualUndo() { Send("{\"t\":\"vizUndo\"}"); PublishPresence(force: true); }
+    public void VisualRedo() { Send("{\"t\":\"vizRedo\"}"); PublishPresence(force: true); }
 
     /// <summary>Copy or move a slot's visual with its Session clip (copy/paste, duplicate, drag).</summary>
     public void VizCopy(int fromLayer, int fromCol, int toLayer, int toCol, bool move)
@@ -1257,6 +1570,7 @@ public sealed class VisualBridge : IDisposable
     {
         if (LocalCol(scene) is var c and >= 0)
             Send($"{{\"t\":\"vizAssign\",\"layer\":{layer},\"col\":{c},\"kind\":{JsonSerializer.Serialize(kind)},\"id\":{JsonSerializer.Serialize(id)}}}");
+        PublishPresence(force: true);
     }
 
     /// <summary>Assigns a video/image already prepared by <see cref="MediaFiles"/>.</summary>
@@ -1264,6 +1578,7 @@ public sealed class VisualBridge : IDisposable
     {
         if (LocalCol(scene) is var c and >= 0)
             Send($"{{\"t\":\"vizAssign\",\"layer\":{layer},\"col\":{c},\"kind\":{JsonSerializer.Serialize(kind)},\"id\":\"\",\"path\":{JsonSerializer.Serialize(path)}}}");
+        PublishPresence(force: true);
     }
 
     /// <summary>Assigns a camera or Syphon server by its openVJ name/id.</summary>
@@ -1271,6 +1586,7 @@ public sealed class VisualBridge : IDisposable
     {
         if (LocalCol(scene) is var c and >= 0)
             Send($"{{\"t\":\"vizAssign\",\"layer\":{layer},\"col\":{c},\"kind\":{JsonSerializer.Serialize(kind)},\"id\":{JsonSerializer.Serialize(id)},\"app\":{JsonSerializer.Serialize(app)},\"server\":{JsonSerializer.Serialize(server)}}}");
+        PublishPresence(force: true);
     }
 
     public void VizLayer(int layer, double? opacity, string? blend, bool? bypass)
@@ -1462,6 +1778,7 @@ public sealed class VisualBridge : IDisposable
         Send(atBeat is { } b
             ? $"{{\"t\":\"vizClear\",\"layer\":{layer},\"col\":{col},\"atBeat\":{Num(VisualBeat(b))}}}"
             : $"{{\"t\":\"vizClear\",\"layer\":{layer},\"col\":{col}}}");
+        PublishPresence(force: true);
     }
 
     public void VizCatalog(string kind, string query, long tag)

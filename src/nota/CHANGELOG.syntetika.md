@@ -1,0 +1,43 @@
+# Changelog — Syntetika Engine
+
+Syntetika Engine's own changes. The underlying Nota engine keeps its version in `VERSION`
+and its own changelog in the patch sources; this file is what the app's **What's New**
+window shows.
+
+## [1.0.1] — 2026-11-29
+
+### Added
+
+- **Syntetika drum collection**: twenty curated Drum Rack kits in one **Syntetika** browser
+  folder — seven rock-hard IDM kits, seven glitch/IDM kits and six soft acoustic kits.
+  **Monolith** uses the supplied kick, snare and clap one-shots; its other pads stay
+  synthesized.
+- **IDM** as the 21st random genre in both the drum and MIDI-part books: 16th kick accents,
+  syncopated snares, ghost notes, metallic percussion and a four-bar fill.
+- **Density 0** is now the basic groove: kick, snare/clap and closed/open hats keep the
+  pattern; rim, perc, tom, ghost and crash/ride stay silent. Variation 0 drops fills.
+- **Editable Session clip length** in the clip strip: 1/2 beats, 1–32 bars or a typed value
+  in beats, with the Loop switch for the same slot.
+- **openVJ stills in the Session grid**: slots with a visual show a faint static frame, a
+  thin teal edge line and the source name on hover. A right-click item re-renders it.
+
+### Changed
+
+- **Branding**: the welcome screen and What's New now speak as Syntetika Engine, with this
+  changelog and its own release notes instead of the upstream Nota history.
+- **Stills stay current without opening openVJ**: the visual engine renders a pending
+  Session still with its editor hidden; the library's browser work stays parked until the
+  editor returns.
+- **Last frame while an effect renders**: editing a visual keeps the previous still on
+  screen until the new frame is ready, instead of blanking the slot.
+
+### Fixed
+
+- **Playback stutter** after adding stills: the appearance hash now uses macro base values,
+  not the audio-driven values applied every frame, so a reactive show no longer re-renders
+  stills on every presence poll.
+- **Video stills** wait for the poster frame instead of rendering black, and stills use one
+  stable file per slot rather than one file per tweak.
+- **Offline presence** is re-read after a project save, and a slot shows its last saved frame
+  while the first live still renders.
+- **Session inspector length** now refreshes an open clip editor and Pattern view.

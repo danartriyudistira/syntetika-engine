@@ -89,6 +89,9 @@ internal static partial class DesignTokenCheck
         foreach (var f in files)
         {
             var rel = RelManaged(root, f);
+            // The splash is a brand card, not a DAW label surface: its display type is
+            // uppercased from the product site and deliberately outside the label rules.
+            if (rel.EndsWith("SplashWindow.cs", StringComparison.Ordinal)) continue;
             foreach (var (line, key, text, viaLabel) in LabelLiterals(f, rel, defs))
             {
                 if (Shouts(text, fixedMap)) { if (!viaLabel) caps.Add(new Hit(rel, line, key)); }

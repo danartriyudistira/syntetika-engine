@@ -25,6 +25,12 @@
 //!   {"t":"vizSlotPhase","layer":0,"col":0,"phase":3.5}
 //!   {"t":"vizCopy","fromLayer":0,"fromCol":0,"toLayer":0,"toCol":1,"move":false}
 //!   {"t":"vizColumnInsert","index":2}
+//!   {"t":"vizPresence","thumbDir":"/path/to/cache"}
+//!
+//! Replies for NotA's OpenVJ tab and the Session grid:
+//!   {"t":"vizState", ...}
+//!   {"t":"vizPresence","cells":[{"layer":0,"col":1,"kind":"generator","name":"…","hash":"…"}]}
+//!   {"t":"vizThumb","layer":0,"col":1,"hash":"…","path":"/path/slot-0-1-….png","w":256,"h":144}
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
@@ -76,6 +82,11 @@ pub enum Command {
     VizAssign { layer: usize, col: usize, kind: String, id: String, path: String, app: String, server: String },
     VizClear { layer: usize, col: usize, at_beat: Option<f64> },
     VizCatalog { kind: String, query: String, seq: u64 },
+    /// Session grid: which slots have a visual, plus a static thumbnail rendered once into
+    /// `thumb_dir` and cached by the clip's appearance hash.
+    VizPresence { thumb_dir: String },
+    /// Re-render one slot's still regardless of its hash (Session's "Update thumbnail").
+    VizThumbNow { layer: usize, col: usize },
     VizSave { path: String, uids: Vec<String>, media_dirs: Vec<String>, gc: bool },
     VizLoad { path: String, media_dir: String },
     /// A new project: drop the previous project's clips, effects and decks.
@@ -477,6 +488,15 @@ fn handle(line: &str, tx: &Sender<Command>, clock: &Arc<Mutex<Option<ClockSample
             let query = v.get("query").and_then(|x| x.as_str()).unwrap_or("").to_owned();
             let seq = v.get("seq").and_then(|x| x.as_u64()).unwrap_or(0);
             let _ = tx.send(Command::VizCatalog { kind, query, seq });
+        }
+        Some("vizPresence") => {
+            let thumb_dir = v.get("thumbDir").and_then(|x| x.as_str()).unwrap_or("").to_owned();
+            let _ = tx.send(Command::VizPresence { thumb_dir });
+        }
+        Some("vizThumbNow") => {
+            let layer = v.get("layer").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+            let col = v.get("col").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+            let _ = tx.send(Command::VizThumbNow { layer, col });
         }
         Some("layout") => {
             let tracks: Vec<LayoutTrack> = v

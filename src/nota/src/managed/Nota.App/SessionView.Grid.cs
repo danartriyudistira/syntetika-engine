@@ -14,6 +14,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Nota.Application;
 using Nota.Application.Localization;
 using Nota.Infrastructure.Visuals;
@@ -451,7 +452,8 @@ public sealed partial class SessionView
             if (hl != _hoverLaunch || hc != _hoverCentre) { _hoverLaunch = hl; _hoverCentre = hc; InvalidateVisual(); }
             Cursor = (_filled || Recording) && hl || !_filled && hc ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
             bool queuedTip = _filled && hl && _o._engine.SessionSlotLaunchQueued(_c.TrackId, _scene);
-            if (queuedTip != (ToolTip.GetTip(this) is not null)) ToolTip.SetTip(this, queuedTip ? Loc.T("session.grid.queued_alt_click_to_cancel") : null);
+            string? tip = queuedTip ? Loc.T("session.grid.queued_alt_click_to_cancel") : _o.VisualTip(_c.TrackId, _scene);
+            if (!Equals(ToolTip.GetTip(this), tip)) ToolTip.SetTip(this, tip);
 
             if (_pressed && _filled && !_dragging && Math.Abs(p.X - _pressAt.X) + Math.Abs(p.Y - _pressAt.Y) > 5) _dragging = true;
             if (_dragging)
@@ -551,12 +553,21 @@ public sealed partial class SessionView
             var eng = _o._engine;
             bool selected = _o._sel.Kind == SelKind.Slot && _o._sel.TrackId == _c.TrackId && _o._sel.Scene == _scene;
             bool dropTarget = _dropHover || _o._dragTarget == (_c.TrackId, _scene);
+            var visual = _o.SlotVisualFor(_c.TrackId, _scene);
+            var still = VisualThumbCache.Get(visual?.ThumbPath);
 
             if (Recording) { RenderRecording(ctx, r); if (selected) DrawSelection(ctx, r); return; }
 
             if (!_filled)
             {
                 FillCell(ctx, r, NotaPalette.Well, dropTarget ? NotaPalette.Accent : null);
+                if (visual is not null)
+                {
+                    DrawVisualStill(ctx, new Rect(2, 2, r.Width - 4, r.Height - 4), still, 0.32);
+                    var vj = Ft("VJ", NotaFonts.Measure, 9, NotaPalette.TealBright, 30);
+                    ctx.DrawText(vj, new Point(r.Width - 6 - vj.Width, 4));
+                    DrawVisualEdge(ctx, r);
+                }
                 var c = r.Center;
                 if (_o._armed.Contains(_c.TrackId))
                     ctx.DrawEllipse(null, new Pen(_hoverCentre ? NotaPalette.Record : NotaPalette.TextMuted, 1.5), c, 3.25, 3.25);
@@ -613,6 +624,12 @@ public sealed partial class SessionView
             ctx.DrawText(nameFt, new Point(27, (TopRowH - nameFt.Height) / 2));
 
             var area = new Rect(7, 25, r.Width - 14, r.Height - 31);
+            if (visual is not null)
+            {
+                // The static openVJ frame sits under the notes, faint enough to read both.
+                DrawVisualStill(ctx, area, still, 0.34);
+                DrawVisualEdge(ctx, r);
+            }
             DrawPreview(ctx, area);
             if (playing)
             {
@@ -620,6 +637,28 @@ public sealed partial class SessionView
                 ctx.DrawLine(PlayheadPen, new Point(Math.Round(x) + 0.5, area.Y - 2), new Point(Math.Round(x) + 0.5, area.Bottom + 2));
             }
             if (selected) DrawSelection(ctx, r);
+        }
+
+        /// <summary>The visual's saved still, cover-cropped into the preview area. No still yet
+        /// (or no engine): the caller's edge line still marks the slot.</summary>
+        private static void DrawVisualStill(DrawingContext ctx, Rect area, Bitmap? image, double opacity)
+        {
+            if (image is null || area.Width <= 0 || area.Height <= 0) return;
+            var px = image.PixelSize;
+            if (px.Width <= 0 || px.Height <= 0) return;
+            double scale = Math.Max(area.Width / px.Width, area.Height / px.Height);
+            double sw = area.Width / scale, sh = area.Height / scale;
+            var src = new Rect((px.Width - sw) / 2, (px.Height - sh) / 2, sw, sh);
+            using var clip = ctx.PushClip(area);
+            using var fade = ctx.PushOpacity(opacity);
+            ctx.DrawImage(image, src, area);
+        }
+
+        /// <summary>The thin "has a visual" line at the slot's bottom edge.</summary>
+        private static void DrawVisualEdge(DrawingContext ctx, Rect r)
+        {
+            if (r.Width <= 14) return;
+            ctx.DrawRectangle(NotaPalette.TealBright, null, new Rect(7, r.Height - 3, r.Width - 14, 2), 1, 1);
         }
 
         private bool QueuedElsewhere()
@@ -1005,6 +1044,8 @@ public sealed partial class SessionView
     private void ShowSlotMenu(Control anchor, Column c, int scene)
     {
         bool filled = SlotFilled(c.TrackId, scene);
+        bool hasVisual = SlotVisualFor(c.TrackId, scene) is not null;
+        bool canUpdateThumb = hasVisual && VisualBridge.Current is { Connected: true };
         var f = new MenuFlyout();
         if (filled)
         {
@@ -1018,6 +1059,7 @@ public sealed partial class SessionView
                     _engine.SessionSlotLaunchQueued(c.TrackId, scene)
                         ? MenuKit.Item(Loc.T("session.grid.cancel_launch"), GlyphKind.Close, () => CancelSlotLaunch(c.TrackId, scene)) : null,
                     MenuKit.Item(Loc.T("common.edit"), GlyphKind.Edit, () => SlotEditRequested?.Invoke(c.TrackId, scene)),
+                    canUpdateThumb ? MenuKit.Item(Loc.T("session.grid.update_visual_thumbnail"), GlyphKind.Update, () => UpdateVisualThumb(c.TrackId, scene)) : null,
                     MenuKit.Item(Loc.T("common.rename"), GlyphKind.Edit, () => RenameSelection(), new KeyGesture(Key.F2)),
                     c.IsAudio ? MenuKit.Item(Loc.T("session.grid.import_video"), GlyphKind.Play, () => VideoImportRequested?.Invoke(c.TrackId, scene)) : null,
                 }.OfType<Control>().ToArray(),
@@ -1033,6 +1075,7 @@ public sealed partial class SessionView
             var create = new List<Control>();
             if (c.IsInstrument) create.Add(MenuKit.Item(Loc.T("session.insert_midi_clip"), GlyphKind.Plus, () => InsertMidiClip(c.TrackId, scene)));
             if (c.IsAudio) create.Add(MenuKit.Item(Loc.T("session.grid.import_video"), GlyphKind.Play, () => VideoImportRequested?.Invoke(c.TrackId, scene)));
+            if (canUpdateThumb) create.Add(MenuKit.Item(Loc.T("session.grid.update_visual_thumbnail"), GlyphKind.Update, () => UpdateVisualThumb(c.TrackId, scene)));
             create.Add(MenuKit.Item(Loc.T("session.record_here"), GlyphKind.Record, () => { _engine.RecordSessionSlot(c.TrackId, scene); Refresh(); }));
             bool stop = _engine.GetSessionSlotStopButton(c.TrackId, scene);
             create.Add(MenuKit.Item(stop ? Loc.T("session.grid.remove_stop_button") : Loc.T("session.grid.add_stop_button"), GlyphKind.Stop, () => { _engine.SetSessionSlotStopButton(c.TrackId, scene, !stop); RefreshSlot(c.TrackId, scene); }));

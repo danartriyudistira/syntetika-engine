@@ -96,6 +96,9 @@ public sealed partial class SessionView : UserControl
 
     /// <summary>Raised to edit a filled slot's notes / audio (trackId, scene).</summary>
     public event Action<int, int>? SlotEditRequested;
+    /// <summary>Raised after the inspector changes a Session slot's length (trackId, scene),
+    /// so an open clip editor can follow the new span.</summary>
+    public event Action<int, int>? SlotLengthChanged;
     /// <summary>Raised when the selection lands on another slot, or on a Return / Master column
     /// (trackId, scene).</summary>
     public event Action<int, int>? SlotSelected;
@@ -158,6 +161,17 @@ public sealed partial class SessionView : UserControl
         // Preferences → Session grid turns the view at once (specs/108).
         AttachedToVisualTree += (_, _) => { if (SettingsSvc is { } st) st.Changed += OnSettingsChanged; if (AcrossSetting != _across) Refresh(); };
         DetachedFromVisualTree += (_, _) => { if (SettingsSvc is { } st) st.Changed -= OnSettingsChanged; };
+        // The grid's faint openVJ stills and presence line follow the bridge, live or saved.
+        AttachedToVisualTree += (_, _) =>
+        {
+            if (VisualBridge.Current is not { } bridge) return;
+            bridge.PresenceChanged -= OnPresenceChanged;
+            bridge.PresenceChanged += OnPresenceChanged;
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            if (VisualBridge.Current is { } bridge) bridge.PresenceChanged -= OnPresenceChanged;
+        };
         Focusable = true;
         FocusAdorner = null;
 
@@ -427,6 +441,34 @@ public sealed partial class SessionView : UserControl
     {
         foreach (var c in _cols) { foreach (var cell in c.Cells) cell.InvalidateVisual(); c.Header?.Sync(); }
         foreach (var sc in _sceneCells) sc.InvalidateVisual();
+    }
+
+    private void OnPresenceChanged()
+    {
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) InvalidateAll();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(InvalidateAll);
+    }
+
+    /// <summary>The openVJ visual on a slot, or null. Live while the engine is connected,
+    /// else the saved project's composition.</summary>
+    internal SlotVisual? SlotVisualFor(int trackId, int scene)
+        => VisualBridge.Current is { } bridge && bridge.TryGetSlotVisual(trackId, scene, out var visual) ? visual : null;
+
+    /// <summary>Re-renders this slot's openVJ still (the slot menu's "Update thumbnail").</summary>
+    internal void UpdateVisualThumb(int trackId, int scene)
+    {
+        if (VisualBridge.Current is not { } bridge) return;
+        bridge.RequestSlotThumb(VisualLayer(trackId), scene);
+        Status?.Invoke(Loc.T("session.grid.updating_thumbnail"));
+    }
+
+    /// <summary>The slot's hover hint: its visual's name, so the marker isn't a mystery.</summary>
+    internal string? VisualTip(int trackId, int scene)
+    {
+        var visual = SlotVisualFor(trackId, scene);
+        if (visual is null) return null;
+        string name = visual.Name.Length > 0 ? visual.Name : visual.Kind;
+        return Loc.F("session.grid.has_visual", name);
     }
 
     // Rebuild one slot's cell (after an edit to it) instead of the whole grid, plus the group

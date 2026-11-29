@@ -230,15 +230,19 @@ public partial class MainWindow
     {
         var settings = App.Services.GetRequiredService<ISettingsService>();
         var seen = settings.Current.LastSeenVersion;
-        if (seen == AppInfo.Version) return; // already acknowledged this build
+        string stamp = AppInfo.NotesStamp();
+        // Same version and the same notes: nothing new. A corrected or newly branded entry
+        // changes the stamp and shows again without bumping the app version.
+        if (seen == AppInfo.Version && settings.Current.LastSeenNotes == stamp) return;
 
-        var unseen = AppInfo.UnseenSince(seen);
+        var unseen = seen == AppInfo.Version ? AppInfo.UnseenSince("") : AppInfo.UnseenSince(seen);
         if (unseen.Count > 0)
             await new WhatsNewWindow(unseen).ShowDialog(this);
 
-        // Mark this version acknowledged even when there were no notes, so a fresh
-        // install with an empty changelog doesn't re-check on every launch.
+        // Mark this version and its notes acknowledged even when there were no notes, so a
+        // fresh install with an empty changelog doesn't re-check on every launch.
         settings.Current.LastSeenVersion = AppInfo.Version;
+        settings.Current.LastSeenNotes = stamp;
         settings.Save();
     }
 

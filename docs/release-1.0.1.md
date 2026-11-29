@@ -79,6 +79,40 @@ DMG macOS 1.0.1 dan installer Windows 1.0.1 di-rebuild dari `main` yang sama dan
 - **Density 0 = basic**: hanya kick, snare/clap, closed/open hat; crash/ride, rim, perc, tom
   dan ghost tidak lagi ikut. Crash/ride diskalakan oleh Density; Variation 0 tanpa fill.
 
+## Session clip length
+
+- **Length** di strip clip editor Session sekarang dropdown: 1/2 beat, 1–32 bar, atau nilai
+  bebas dalam beat. **Loop** mengubah switch slot yang sama dengan inspector.
+- Panjang dibaca sebagai “2 bars” untuk bar penuh; nilai kustom tetap memakai bar.beat.16th.
+- Perubahan langsung menyegarkan grid Session, piano roll, Pattern view, dan clip editor yang
+  sedang terbuka.
+
+## Visual openVJ di Session
+
+- Slot yang punya visual menampilkan **frame diam samar** di belakang MIDI/waveform, garis
+  tepi teal, dan nama sumber saat hover. Slot visual-only mendapat badge **VJ**.
+- Still dirender **sekali** oleh engine openVJ, di-cache per hash, dan disimpan ke
+  `visuals/thumbnails/` saat project disimpan. Tanpa engine, presence dibaca dari
+  `visuals/composition.json` dan still terakhir tetap tampil.
+- Klik kanan slot → **Update visual thumbnail** untuk render ulang (mis. live input).
+- Engine tetap merender still saat jendela openVJ tersembunyi; frame lama dipertahankan saat
+  effect diubah, jadi thumbnail tidak hilang/blank.
+- **Perbaikan playback**: hash still memakai nilai dasar macro, bukan nilai audio-reactive
+  per frame, sehingga show reaktif tidak memicu render still berulang dan playback tidak
+  patah-patah. Library openVJ tidak lagi diproses saat editor tersembunyi.
+
+## Branding, splash & What's New
+
+- **Splash baru** mengikuti bahasa visual situs Syntetika: hitam `#050705`, aksen hijau
+  neon `#8CFF32`, grid teknis, ring sinyal, corner bracket, dan tipografi uppercase.
+  Tagline: *Audio and visuals, on the same beat.*
+- Welcome screen dan What's New sekarang memakai **Syntetika Engine**, changelog Syntetika
+  sendiri, dan release notes `1.0.1` — bukan riwayat Nota 0.60.x.
+- Versi aplikasi yang tampil di splash/status bar memakai **1.0.1** (versi engine Nota tetap
+  terpisah).
+- What's New tetap muncul sekali setelah update ini walau versi 1.0.1 sudah pernah
+  di-acknowledge, lewat fingerprint catatan.
+
 ## macOS
 
 `Syntetika-Engine-1.0.1-arm64.dmg` — macOS 12+, Apple Silicon.

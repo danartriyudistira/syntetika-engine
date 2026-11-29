@@ -20,6 +20,7 @@ using Nota.Application;
 using Nota.Application.Editing;
 using Nota.Presentation;
 using Nota.Application.Localization;
+using Nota.Infrastructure.Visuals;
 
 namespace Nota.App;
 
@@ -1171,6 +1172,14 @@ public partial class MainWindow
     private bool ClipEditorShown(Control editor)
         => ReferenceEquals(ClipDetailHost.Content, editor) && (DetailFloating || DetailPanel.IsVisible);
 
+    /// <summary>The Session inspector changed a slot's length: an open editor on that slot
+    /// follows the new span instead of keeping the old bar count until it is reopened.</summary>
+    private void OnSessionSlotLengthChanged(int trackId, int scene)
+    {
+        if (_sessionSlotTrack == trackId && _sessionSlotScene == scene) ReloadEditorNotes();
+        else if (_patternView is not null && _patternTrackId == trackId && _patternScene == scene) _patternView.Reload();
+    }
+
     private void ReloadEditorNotes()
     {
         _patternView?.Reload();   // the step grid is a second view of the same notes
@@ -1673,7 +1682,31 @@ public partial class MainWindow
         _editorRoll = roll;
         _editorTrackId = -1;  // session slot: recording-tick reload N/A
         _editorClipIndex = -1;
-        _clipEditor = new ClipEditorView(roll, Loc.F("main.detail.track_scene", trackId, scene + 1), 0);
+        // The clip strip edits the same slot length and loop switch as the inspector, so a
+        // Session clip can be lengthened right where its notes are. The roll and the open
+        // Pattern view follow the new span; the grid cell and its timing read-out refresh too.
+        var span = new ClipSpanAccess(
+            () => { double l = Engine.SessionSlotLength(trackId, scene); return l > 0 ? l : slotLen; },
+            beats =>
+            {
+                Engine.SetSessionSlotLength(trackId, scene, beats);
+                double len = Engine.SessionSlotLength(trackId, scene);
+                roll.SettlePlacement();
+                roll.SetNotes(Engine.GetSessionNotes(trackId, scene), len > 0 ? len : beats);
+                if (_patternView is not null && _patternTrackId == trackId && _patternScene == scene) _patternView.Reload();
+                _session?.Refresh();
+                VisualBridge.Current?.PublishSlotTiming(force: true);
+            },
+            () => Engine.TryGetSessionClipProps(trackId, scene, out var p) && p.Loop != 0,
+            on =>
+            {
+                if (!Engine.TryGetSessionClipProps(trackId, scene, out var p)) return;
+                p.Loop = on ? 1 : 0;
+                Engine.SetSessionClipProps(trackId, scene, p);
+                _session?.Refresh();
+                VisualBridge.Current?.PublishSlotTiming(force: true);
+            });
+        _clipEditor = new ClipEditorView(roll, Loc.F("main.detail.track_scene", trackId, scene + 1), 0, span: span);
         _lastClipEditor = _clipEditor;
         if (show || DetailFloating) SetHost(ClipDetailHost, _clipEditor);   // docked, hosting it is the switch to Clip
         SetDetailChip(trackId);

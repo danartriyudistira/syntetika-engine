@@ -1549,7 +1549,9 @@ impl Engine {
                 }
             }
         }
-        let thumbnail_done = if self.live_thumbs { self.thumbnail_step(&mut passes, &t) } else { None };
+        // The queue also serves the library and the Session grid's static stills, so it runs
+        // even when the live grid thumbnails are off (Nota hosts the engine in performance mode).
+        let thumbnail_done = self.thumbnail_step(&mut passes, &t);
         // Performance mode: paint each grid thumbnail once so the cells show their clip
         // instead of black, without the per-frame refresh/readback that stalls the GPU.
         if !self.live_thumbs {

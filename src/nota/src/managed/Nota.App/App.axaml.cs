@@ -139,6 +139,7 @@ public partial class App : Avalonia.Application
             {
                 var bridge = Services.GetService<VisualBridge>();
                 bridge?.PublishLayout();
+                bridge?.PublishPresence();     // which Session slots have a visual (throttled)
                 bridge?.PublishSlotTiming();   // video follows audio trim/loop (throttled)
                 bridge?.PublishSlotPhase();    // and its playing phase
                 bridge?.ResumePlayingVisuals();

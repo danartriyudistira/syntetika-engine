@@ -323,8 +323,11 @@ impl ThumbCache {
     }
 
     /// Keeps the engine fed with thumbnails to render and saves the finished ones. Call
-    /// once per frame; `over_budget` pauses the work.
-    pub fn pump(&mut self, engine: &mut Engine, over_budget: bool) {
+    /// once per frame; `over_budget` pauses the work. `request` is false while the editor is
+    /// hidden, so a background Session still doesn't wake the whole library queue. `handled`
+    /// sees every finished thumbnail first, so the grid's own stills aren't saved as art.
+    pub fn pump(&mut self, engine: &mut Engine, over_budget: bool, request: bool,
+                mut handled: impl FnMut(&Thumbnail) -> bool) {
         if let Some(keys) = self.keys_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.keys_rx = None;
             // Keep the Player's clips queued; the library's items are listed again below.
@@ -340,7 +343,7 @@ impl ThumbCache {
             }
         }
         engine.pause_thumbnails(over_budget);
-        while !over_budget && self.in_flight.len() < IN_FLIGHT {
+        while request && !over_budget && self.in_flight.len() < IN_FLIGHT {
             let Some(id) = self.todo.pop_front() else { break };
             let Some(key) = self.keys.get(&id) else { continue };
             if self.on_disk.contains(key) || self.in_flight.values().any(|k| k == key) {
@@ -355,7 +358,16 @@ impl ThumbCache {
             engine.request_thumbnail(key.clone(), source);
             self.in_flight.insert(id, key.clone());
         }
+        self.take(engine, handled);
+    }
+
+    /// Drops finished thumbnails without requesting new ones, for the hidden editor: the
+    /// Session grid's stills still arrive, library art is saved for when the UI returns.
+    pub fn take(&mut self, engine: &mut Engine, mut handled: impl FnMut(&Thumbnail) -> bool) {
         for thumb in engine.take_thumbnails() {
+            if handled(&thumb) {
+                continue;
+            }
             self.save(thumb);
         }
         while let Ok((key, id)) = self.saved_rx.try_recv() {

@@ -23,6 +23,13 @@ namespace Nota.App;
 /// <summary>The active arrangement clip's loop state, read/written through the engine.</summary>
 public sealed record ClipLoopAccess(Func<(bool On, double Length)> Read, Action<bool, double> Set);
 
+/// <summary>A clip's span, read/written through the engine. Arrangement clips are trimmed on
+/// the timeline, so only a Session slot passes one: its inspector and this strip edit the same
+/// slot length, and <paramref name="ReadLoop"/> / <paramref name="SetLoop"/> drive its loop
+/// switch (a Session clip loops a whole pass, so loop end = length).</summary>
+public sealed record ClipSpanAccess(Func<double> ReadLength, Action<double> SetLength,
+    Func<bool>? ReadLoop = null, Action<bool>? SetLoop = null);
+
 public sealed class ClipPropsView : UserControl
 {
     // Quantize steps (the app-wide Settings.QuantizeStep, independent of the snap grid and
@@ -44,6 +51,7 @@ public sealed class ClipPropsView : UserControl
     private int _transpose;
     private double _strength = 0.8;
     private readonly ClipLoopAccess? _loopAccess;
+    private readonly ClipSpanAccess? _span;
     private readonly TextBox _loopBox = new()
     {
         Width = 46, Height = 26, MinHeight = 0, FontSize = NotaType.Caption,
@@ -63,15 +71,19 @@ public sealed class ClipPropsView : UserControl
     /// a Session slot.</param>
     /// <param name="loopAccess">The active arrangement clip's per-clip loop; null for a
     /// Session slot (its inspector owns the loop) or an unavailable clip.</param>
-    public ClipPropsView(PianoRollView roll, double startBeat, Control? mode = null, ClipLoopAccess? loopAccess = null)
+    /// <param name="span">A Session slot's length and loop switch; null for an arrangement
+    /// clip (trimmed on the timeline) or an unavailable clip.</param>
+    public ClipPropsView(PianoRollView roll, double startBeat, Control? mode = null, ClipLoopAccess? loopAccess = null,
+        ClipSpanAccess? span = null)
     {
         _roll = roll;
         _loopAccess = loopAccess;
+        _span = span;
         _startText.Text = Position(startBeat);
         _gridText.Text = roll.Grids.Quantize.Label;
 
-        // Clip — a per-clip loop for arrangement MIDI; Session slots keep their own switch in
-        // the Session inspector, so there it stays greyed with the read-only length.
+        // Clip — a per-clip loop for arrangement MIDI; a Session slot edits its slot length
+        // and loop switch right here (the inspector stays in sync), so nothing is a dead read-out.
         _loopBox.LostFocus += (_, _) => CommitLoopLength();
         _loopBox.KeyDown += (_, e) =>
         {
@@ -84,23 +96,38 @@ public sealed class ClipPropsView : UserControl
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Children = { _loopBox, _loopUnit },
         };
-        var loop = SwitchRow(Loc.T("common.loop"),
-            () => _loopAccess?.Read().On ?? true,
-            ToggleLoop,
-            out var syncLoop,
-            loopTrailing, StripField);
-        _loopBox.IsEnabled = _loopAccess is not null;
-        _loopSync = syncLoop;
-        if (_loopAccess is null)
+        Border loop;
+        if (_span?.ReadLoop is not null)
         {
-            loop.IsEnabled = false;
-            ToolTip.SetTip(loop, Loc.T("clip_props.clips_always_loop"));
+            // A Session slot: one pass per loop, so the switch is all there is to set — the
+            // length beside it is the loop end, and the inspector shows the same two values.
+            loop = SwitchRow(Loc.T("common.loop"), _span.ReadLoop, ToggleSpanLoop, out var syncSpanLoop);
+            _loopSync = syncSpanLoop;
+            ToolTip.SetTip(loop, Loc.T("clip_props.loop_runs_one_pass"));
         }
-        else ToolTip.SetTip(loop, Loc.T("clip_props.loop_repeats_the_clip"));
+        else
+        {
+            loop = SwitchRow(Loc.T("common.loop"),
+                () => _loopAccess?.Read().On ?? true,
+                ToggleLoop,
+                out var syncLoop,
+                loopTrailing, StripField);
+            _loopBox.IsEnabled = _loopAccess is not null;
+            _loopSync = syncLoop;
+            if (_loopAccess is null)
+            {
+                loop.IsEnabled = false;
+                ToolTip.SetTip(loop, Loc.T("clip_props.clips_always_loop"));
+            }
+            else ToolTip.SetTip(loop, Loc.T("clip_props.loop_repeats_the_clip"));
+        }
         var clipItems = new System.Collections.Generic.List<Control>();
         if (mode is not null) clipItems.Add(mode);
         clipItems.Add(StripLabel(Loc.T("common.start"))); clipItems.Add(Sized(StripValue(_startText), 58));
-        clipItems.Add(StripLabel(Loc.T("common.length"))); clipItems.Add(Sized(StripValue(_lengthText), 58));
+        clipItems.Add(StripLabel(Loc.T("common.length")));
+        clipItems.Add(_span is null
+            ? Sized(StripValue(_lengthText), 58)
+            : (Control)Sized(Dropdown(_lengthText, ShowLengthMenu), 88));
         clipItems.Add(loop);
         var clip = StripGroup(Loc.T("common.clip"), clipItems.ToArray());
 
@@ -173,8 +200,75 @@ public sealed class ClipPropsView : UserControl
         OnRollChanged();
     }
 
+    private void ToggleSpanLoop()
+    {
+        if (_span?.ReadLoop is null || _span.SetLoop is null) return;
+        _span.SetLoop(!_span.ReadLoop());
+        OnRollChanged();
+    }
+
     /// <summary>The active clip changed (multi-clip editor): follow its loop state.</summary>
     public void SyncLoop() => OnRollChanged();
+
+    // A Session slot's length: the inspector's list, plus a typed value in beats. The menu
+    // keeps the strip self-sufficient, so the length never has to be hunted for elsewhere.
+    private void ShowLengthMenu(Control anchor)
+    {
+        if (_span is null) return;
+        double bpb = Meter.BeatsPerBar;
+        var steps = new (double Beats, string Label)[]
+        {
+            (1, Loc.T("session.inspector.1_beat")),
+            (2, Loc.T("session.inspector.2_beats")),
+            (bpb, Loc.T("common.1_bar")),
+            (bpb * 2, Loc.T("session.inspector.2_bars")),
+            (bpb * 4, Loc.T("session.inspector.4_bars")),
+            (bpb * 8, Loc.T("session.inspector.8_bars")),
+            (bpb * 16, Loc.T("session.inspector.16_bars")),
+            (bpb * 32, Loc.Plural("session.bars", 32)),
+        };
+        double len = _span.ReadLength();
+        int current = Array.FindIndex(steps, s => Math.Abs(s.Beats - len) < 1e-6);
+        var labels = new string[steps.Length + 1];
+        for (int i = 0; i < steps.Length; i++) labels[i] = steps[i].Label;
+        labels[^1] = Loc.T("clip_props.custom_length");
+        ShowMenu(anchor, labels, current, i =>
+        {
+            if (i < steps.Length)
+            {
+                _span.SetLength(steps[i].Beats);
+                OnRollChanged();
+            }
+            else PromptCustomLength();
+        });
+    }
+
+    private async void PromptCustomLength()
+    {
+        if (_span is null) return;
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        string current = string.Format(NotaNum.Culture, "{0:0.##}", _span.ReadLength());
+        string? text = await new TextPromptWindow(Loc.T("clip_props.custom_length"),
+            Loc.T("clip_props.length_in_beats"), current).ShowDialog<string?>(owner);
+        if (text is null) return;
+        if (!double.TryParse(text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double beats)) return;
+        // The strip and the inspector share one slot length: keep it inside a sane slot.
+        _span.SetLength(Math.Clamp(beats, 1, 256));
+        OnRollChanged();
+    }
+
+    // Whole bars read as "2 bars"; the rest stays in the strip's bar.beat.16th form.
+    private static string LengthLabel(double beats)
+    {
+        double bpb = Meter.BeatsPerBar;
+        double bars = beats / bpb;
+        if (beats >= bpb && Math.Abs(bars - Math.Round(bars)) < 1e-9)
+            return Loc.Plural("session.bars", (int)Math.Round(bars));
+        if (Math.Abs(beats - 1) < 1e-9) return Loc.T("session.inspector.1_beat");
+        if (Math.Abs(beats - 2) < 1e-9) return Loc.T("session.inspector.2_beats");
+        return Duration(beats);
+    }
 
     // The loop period, typed in beats: a long clip can repeat a short pattern without
     // re-creating it. Enter / leaving the field applies it; Escape restores the read-out.
@@ -195,7 +289,7 @@ public sealed class ClipPropsView : UserControl
     private void OnRollChanged()
     {
         double len = _roll.ActiveLengthBeats;   // the active clip's own length, several clips open or one
-        _lengthText.Text = Duration(len);
+        _lengthText.Text = _span is null ? Duration(len) : LengthLabel(len);
         // The loop read-out is the repetition period (the clip's own length when it was
         // never set), not the timeline length: that is what the loop switch turns on/off.
         double? storedPeriod = _loopAccess?.Read().Length;

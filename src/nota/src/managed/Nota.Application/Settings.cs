@@ -77,6 +77,9 @@ public sealed class Settings
     /// <summary>Last app version whose "What's New" the user has already seen ("" = never).
     /// Compared against the running app version on launch to show the changelog once.</summary>
     public string LastSeenVersion { get; set; } = "";
+    /// <summary>Fingerprint of the notes acknowledged for <see cref="LastSeenVersion"/>. A
+    /// corrected or newly branded entry shows again without a version bump.</summary>
+    public string LastSeenNotes { get; set; } = "";
     /// <summary>Recently opened/saved project bundle paths, most-recent first. Shown on the
     /// welcome screen; capped and pruned of missing folders when displayed.</summary>
     public List<string> RecentProjects { get; set; } = new();

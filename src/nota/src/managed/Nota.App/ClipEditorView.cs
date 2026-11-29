@@ -44,7 +44,7 @@ public sealed class ClipEditorView : UserControl
 
     public ClipEditorView(PianoRollView roll, string clipName, double startBeat,
                           IAudioEngine? engine = null, int trackId = -1, int clipIndex = -1, double lengthBeats = 4,
-                          Action<bool>? setTrackMode = null)
+                          Action<bool>? setTrackMode = null, ClipSpanAccess? span = null)
     {
         Roll = roll;
         _engine = engine;
@@ -75,7 +75,7 @@ public sealed class ClipEditorView : UserControl
                     if (a.ClipIndex >= 0) engine.SetClipLoop(a.TrackId, a.ClipIndex, on, period);
                 });
         }
-        _props = new ClipPropsView(roll, startBeat, ModeControl(roll, setTrackMode), loopAccess);
+        _props = new ClipPropsView(roll, startBeat, ModeControl(roll, setTrackMode), loopAccess, span);
         _tools = new MidiToolsView(roll) { IsVisible = false };
         DockPanel.SetDock(_tools, Dock.Right);
         var body = new DockPanel { Children = { _tools, roll } };

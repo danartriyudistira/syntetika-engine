@@ -86,7 +86,10 @@ internal static class ReleaseNotesTests
         yield return (root is not null, "release notes: repo root found");
         if (root is null) yield break;
 
-        var changelog = ChangelogParser.Parse(File.ReadAllText(Path.Combine(root, "CHANGELOG.md")));
+        var changelog = ChangelogParser.Parse(File.ReadAllText(Path.Combine(root, "CHANGELOG.md"))).ToList();
+        // Syntetika ships its own changelog asset; its notes pair with that, not upstream Nota's.
+        string ownChangelog = Path.Combine(root, "CHANGELOG.syntetika.md");
+        if (File.Exists(ownChangelog)) changelog.AddRange(ChangelogParser.Parse(File.ReadAllText(ownChangelog)));
         var files = Directory.EnumerateFiles(Path.Combine(root, "release-notes"), "*.en.md").OrderBy(f => f).ToList();
         yield return (files.Count > 0, $"release notes: shipped EN notes found ({files.Count})");
         foreach (var f in files)

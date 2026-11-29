@@ -19,7 +19,7 @@ fn ffmpeg_ok() -> bool {
     *OK.get_or_init(openvj_media::ffmpeg_available)
 }
 
-fn source_name(clip: &Clip) -> (String, String) {
+pub(crate) fn source_name(clip: &Clip) -> (String, String) {
     match &clip.source {
         ClipSource::Generator { kind } => ("generator".into(), kind.name().to_string()),
         ClipSource::Isf { generator } => ("isf".into(), generator.name()),

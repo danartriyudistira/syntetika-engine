@@ -531,6 +531,7 @@ public partial class MainWindow : Window
             RecordPreview = _recordPreview,
         };
         _session.SlotEditRequested += (t, s) => OpenSessionClipEditor(t, s);
+        _session.SlotLengthChanged += OnSessionSlotLengthChanged;
         _session.ShowInModularRequested += id => ShowInModular(id);   // specs/095
         _session.ItemDropped += OnSessionDrop;                        // browser drag & drop (M7-5)
         _session.VideoImportRequested += (t, s) => _ = ImportVideoToSlotAsync(t, s);   // Syntetika: video + its audio

@@ -246,7 +246,13 @@ public sealed partial class SessionView
         bool loop = p.Loop != 0;
         s.Children.Add(TwoUp(
             Field(Loc.T("common.length"), FormatLength(len), NotaPalette.TextPrimary, a => Pick(a, LengthSteps, b => Math.Abs(b - len) < 1e-6,
-                b => { _engine.SetSessionSlotLength(id, scene, b); RefreshSlot(id, scene); VisualBridge.Current?.PublishSlotTiming(force: true); })),
+                b =>
+                {
+                    _engine.SetSessionSlotLength(id, scene, b);
+                    RefreshSlot(id, scene);
+                    VisualBridge.Current?.PublishSlotTiming(force: true);
+                    SlotLengthChanged?.Invoke(id, scene);   // an open clip editor follows the span
+                })),
             Field(Loc.T("common.loop"), loop ? "On" : Loc.T("session.inspector.off_one_shot"), loop ? NotaPalette.TextPrimary : NotaPalette.Warning,
                 _ => { Set(x => { x.Loop = loop ? 0 : 1; return x; }); VisualBridge.Current?.PublishSlotTiming(force: true); }),
             Field(Loc.T("common.start"), "1.1.1", NotaPalette.TextSecondary, null),

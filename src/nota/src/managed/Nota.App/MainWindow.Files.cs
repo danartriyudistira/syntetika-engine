@@ -584,7 +584,7 @@ public partial class MainWindow
             _projectPath = dir!;
             _projectFile = container;
             var bridge = VisualBridge.Current;
-            bridge?.SetProjectDir(dir!);
+            bridge?.SetProjectDir(dir!, persist: true);
             string? legacyMedia = migratedFrom is { Length: > 0 } ? System.IO.Path.Combine(migratedFrom, "visuals", "media") : null;
             bridge?.VizSave(dir!, legacyMedia);
             // The engine writes composition.json after it answers, so wait for that
@@ -594,6 +594,11 @@ public partial class MainWindow
             // disk is the current one, so there is nothing to write and nothing to warn about.
             bool visualsSaved = bridge is not { Connected: true }
                 || await Task.Run(() => bridge.WaitForSave(1200));
+            if (visualsSaved)
+            {
+                bridge?.PersistProjectStills(dir!);   // newest frames into the bundle
+                bridge?.ReloadSavedPresence();        // the file just written is the map now
+            }
             // Staged media is copied in before the composition is written; prune what this
             // composition (and older versions) does not use so a new project does not carry the
             // previous project's videos.

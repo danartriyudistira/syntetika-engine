@@ -3,6 +3,18 @@
 Base revisions are listed in [ATTRIBUTION.md](ATTRIBUTION.md). This is a summary; the exact
 diffs are in `patches/`.
 
+## Syntetika branding and What's New
+
+- The app ships its own `CHANGELOG.syntetika.md` as the embedded What's New source, plus
+  `release-notes/1.0.1.en.md`; the upstream Nota 0.60.x history no longer appears.
+- Welcome/update text says **Syntetika Engine**; `AppInfo.Version` is the product version
+  (1.0.1), not the Nota engine version.
+- **Splash** redesigned from the Syntetika product site: `#050705` ground, `#8CFF32` signal
+  accent, technical grid, signal rings, corner brackets, mono eyebrow/status and the
+  *Audio and visuals, on the same beat.* tagline.
+- What's New is keyed by a notes fingerprint as well as the version, so a corrected or
+  newly branded entry shows once without a version bump.
+
 ## Syntetika drum collection
 
 - Twenty curated Drum Rack kits in one **Syntetika** browser folder: seven rock-hard IDM kits
@@ -40,6 +52,42 @@ diffs are in `patches/`.
   four-on-floor. The same id and order in both books keeps their menus in step.
 - Tests: `--drum-genre` and `--midi-part` pass, including the book parity and every genre's
   notes.
+
+## Session clip length in the clip strip
+
+- A Session slot's **Length** in the bottom clip editor is now a dropdown: 1/2 beats,
+  1–32 bars, or **Custom…** in beats. The **Loop** switch edits the same slot loop as the
+  Session inspector, so a clip can be lengthened where its notes are edited.
+- Length reads as "2 bars" instead of the bar.beat.16th form; whole bars stay whole, custom
+  lengths keep the bar.beat.16th display. Both controls write through the engine and refresh
+  the grid, piano roll and Pattern view.
+
+## Session visual stills
+
+- Session slots whose openVJ layer has a visual now show a **static still** faintly behind
+  their MIDI notes/waveform, with a thin teal edge line. Hovering gives the source name.
+- The still is rendered **once** by openVJ's low-priority thumbnail queue (256×144) and
+  cached by the clip's appearance hash; edits re-render it, playback does not. The openVJ
+  engine only renders it while it is running.
+- Saved projects copy their stills to `visuals/thumbnails/<track-uid>-<scene>.png`, and the
+  grid reads the saved composition (`layers` + `layout_uids`) when the visual engine is off,
+  so the marker (and the last still) survive a reopen without starting openVJ.
+- The DAW-hosted engine no longer disables the thumbnail queue (it still turns off the live
+  per-frame grid thumbnails), which is what lets the static stills render at all. The queue
+  also runs with openVJ's editor hidden: rendering is requested while a still is pending and
+  the pause test now uses render time, not the hidden window's slow tick — so assigning a
+  visual updates the Session grid without opening openVJ first.
+- An effect edit re-renders the still but the previous frame stays on screen meanwhile, so
+  the thumbnail no longer blinks out. The slot's right-click menu has **Update visual
+  thumbnail** (while the engine is connected) to force a fresh frame, e.g. for a live input.
+- Playback no longer stutters: the still's appearance hash uses macro **base** values, not
+  the audio-driven values `apply_macros` writes every frame, so a reactive show doesn't
+  re-render stills on every presence poll. With the editor hidden only Session stills are
+  pumped; the library's folder scan/tile models stay parked. Stills use one stable file per
+  slot (atomic overwrite), so an editing session doesn't create one PNG per tweak.
+- Tests: `--clipeditor` covers the saved-composition presence mapping (video name, generator
+  name, global scene offset, empty layers); the protocol was checked against the real engine
+  (presence + a 256×144 PNG).
 
 ## Arrangement MIDI clip loop
 
