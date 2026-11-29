@@ -10,7 +10,9 @@
 // while removing the aliasing that gives synthetic percussion its glassy edge.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 
 namespace Nota.Infrastructure.Kits;
 
@@ -25,10 +27,15 @@ public static class KitRenderer
 
     private const int Oversample = 4;
 
+    private static readonly Dictionary<string, RenderedSample> s_samples = new();
+
     /// <summary>Synthesizes <paramref name="pad"/>. <paramref name="seed"/> makes the
-    /// result reproducible — the same kit always renders to the same audio.</summary>
+    /// result reproducible — the same kit always renders to the same audio. A pad with
+    /// <see cref="KitPad.Sample"/> loads that embedded one-shot instead.</summary>
     public static RenderedSample Render(KitPad pad, uint seed)
     {
+        if (pad.Sample is { Length: > 0 } sample) return LoadSample(pad, sample);
+
         double osSr = SampleRate * (double)Oversample;
         int osLen = Math.Max(Oversample * 64, (int)(pad.Length * osSr));
         var buf = new double[osLen];
@@ -83,6 +90,114 @@ public static class KitRenderer
         using (var w = new WavWriter(tmp, s.SampleRate, s.Channels, WavBitDepth.Pcm24))
             w.WriteFrames(s.Interleaved, s.Frames);
         File.Move(tmp, path, overwrite: true);   // never leave a half-written sample behind
+    }
+
+    // ---- sampled pads -------------------------------------------------------------------
+
+    private static RenderedSample LoadSample(KitPad pad, string name)
+    {
+        lock (s_samples)
+            if (s_samples.TryGetValue(name, out var cached)) return ApplySamplePeak(pad, cached);
+
+        var asm = typeof(KitRenderer).Assembly;
+        string? resource = null;
+        foreach (var r in asm.GetManifestResourceNames())
+            if (r.EndsWith(name, StringComparison.OrdinalIgnoreCase)) { resource = r; break; }
+        if (resource is null) throw new InvalidDataException($"kit sample '{name}' is not embedded");
+        using var stream = asm.GetManifestResourceStream(resource)!;
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        var raw = DecodeWav(ms.ToArray());
+        lock (s_samples) s_samples[name] = raw;
+        return ApplySamplePeak(pad, raw);
+    }
+
+    private static RenderedSample ApplySamplePeak(KitPad pad, RenderedSample sample)
+    {
+        double peak = 0;
+        foreach (var v in sample.Interleaved) peak = Math.Max(peak, Math.Abs(v));
+        double gain = peak > 1e-9 ? KitDsp.Db(pad.PeakDb) / peak : 0;
+        var inter = new float[sample.Interleaved.Length];
+        for (int i = 0; i < inter.Length; i++) inter[i] = (float)(sample.Interleaved[i] * gain);
+        return sample with { Interleaved = inter };
+    }
+
+    // Minimal RIFF/WAVE reader for the embedded one-shots: PCM 16/24/32 or IEEE float 32.
+    // The samples are 48 kHz stereo, so no resampling is needed for the shipped files; a
+    // different rate is resampled linearly anyway.
+    private static RenderedSample DecodeWav(byte[] bytes)
+    {
+        if (bytes.Length < 44 || bytes[0] != 'R' || bytes[1] != 'I' || bytes[2] != 'F' || bytes[3] != 'F')
+            throw new InvalidDataException("kit sample is not a RIFF/WAVE file");
+        int pos = 12, fmt = 0, channels = 0, bits = 0, rate = 0;
+        int dataPos = -1, dataLen = 0;
+        while (pos + 8 <= bytes.Length)
+        {
+            int id = BitConverter.ToInt32(bytes, pos);
+            int len = BitConverter.ToInt32(bytes, pos + 4);
+            int body = pos + 8;
+            if (id == 0x20746D66) // "fmt "
+            {
+                fmt = BitConverter.ToUInt16(bytes, body);
+                channels = BitConverter.ToUInt16(bytes, body + 2);
+                rate = BitConverter.ToInt32(bytes, body + 4);
+                bits = BitConverter.ToUInt16(bytes, body + 14);
+            }
+            else if (id == 0x61746164) // "data"
+            {
+                dataPos = body; dataLen = Math.Min(len, bytes.Length - body);
+                break;
+            }
+            pos = body + len + (len & 1);
+        }
+        if (dataPos < 0 || channels <= 0 || rate <= 0 || bits <= 0)
+            throw new InvalidDataException("kit sample has no usable fmt/data chunk");
+
+        int bytesPer = bits / 8;
+        int frames = dataLen / (bytesPer * channels);
+        var src = new float[frames * channels];
+        for (int i = 0; i < frames; i++)
+            for (int c = 0; c < channels; c++)
+            {
+                int o = dataPos + (i * channels + c) * bytesPer;
+                src[i * channels + c] = fmt switch
+                {
+                    3 when bits == 32 => BitConverter.ToSingle(bytes, o),
+                    1 when bits == 16 => BitConverter.ToInt16(bytes, o) / 32768f,
+                    1 when bits == 24 => (bytes[o] | bytes[o + 1] << 8 | (sbyte)bytes[o + 2] << 16) / 8388608f,
+                    1 when bits == 32 => BitConverter.ToInt32(bytes, o) / 2147483648f,
+                    _ => 0f,
+                };
+            }
+
+        if (rate != SampleRate && frames > 1)
+        {
+            int outFrames = Math.Max(1, (int)((long)frames * SampleRate / rate));
+            var dst = new float[outFrames * channels];
+            for (int i = 0; i < outFrames; i++)
+            {
+                double at = (double)i * rate / SampleRate;
+                int a = Math.Min(frames - 1, (int)at), b = Math.Min(frames - 1, a + 1);
+                double t = at - a;
+                for (int c = 0; c < channels; c++)
+                    dst[i * channels + c] = (float)(src[a * channels + c] * (1 - t) + src[b * channels + c] * t);
+            }
+            src = dst; frames = outFrames;
+        }
+
+        // Edge fades: a one-shot with a non-zero first/last sample clicks on retrigger.
+        int fade = Math.Min(96, frames / 50);
+        for (int i = 0; i < fade; i++)
+        {
+            float g = (float)i / fade;
+            for (int c = 0; c < channels; c++)
+            {
+                src[i * channels + c] *= g;
+                int j = frames - 1 - i;
+                src[j * channels + c] *= g;
+            }
+        }
+        return new RenderedSample(src, channels, frames, SampleRate);
     }
 
     // The "analog glue": a low-mid lift and an upper-treble roll-off around a gentle

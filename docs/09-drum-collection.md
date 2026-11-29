@@ -5,6 +5,8 @@ Semua kit adalah **resep** yang di-render menjadi WAV di mesin user saat pertama
 tidak ada audio yang ikut di installer.
 
 - Kode: `src/nota/src/managed/Nota.Infrastructure/Kits/KitCatalog.Syntetika.cs`
+- **Monolith** memakai tiga one-shot embedded untuk kick, snare dan clap
+  (`Kits/Samples/monolith-kick|snare|clap.wav`, sampel dari user). Pad lain tetap resep sintesis.
 - Tes: bagian *Factory drum kits* di `tests/Nota.SmokeTest` (struktur, overlap, render, identify)
 - Render di mesin ini: 20 kit ≈ 35 MB (semua 45 kit ≈ 102 MB), di background saat start.
 

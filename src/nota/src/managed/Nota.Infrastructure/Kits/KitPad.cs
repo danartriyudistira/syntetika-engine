@@ -106,6 +106,10 @@ public sealed record KitPad
     public double Tone { get; init; } = 0.5;
     /// <summary>Model-specific body / resonance amount, 0..1.</summary>
     public double Body { get; init; } = 0.5;
+    /// <summary>Embedded one-shot (WAV under Kits/Samples) — when set, the pad plays this
+    /// sample instead of synthesizing <see cref="Model"/>. The model still names the pad's
+    /// role (kick/snare/…) for the kit's effects.</summary>
+    public string? Sample { get; init; }
     /// <summary>Transient / attack level, 0..1.</summary>
     public double Click { get; init; }
 

@@ -70,6 +70,9 @@ DMG macOS 1.0.1 dan installer Windows 1.0.1 di-rebuild dari `main` yang sama dan
   enam kit lain dibedakan lewat model, tuning, decay, drive/room/tape.
 - **Pass decay (v2.1)**: kick Monolith t30 ≈ 112 ms, snare ≈ 208 ms (referensi snare 131–267 ms),
   room kit dinaikkan ke 0.3; transient tetap tight.
+- **Monolith sampled layers**: kick, snare dan clap memakai one-shot yang Anda berikan
+  (`monolith-kick/snare/clap.wav`, di-rename dan dinormalisasi ke -1/-2/-3.5 dB); 13 pad lain
+  tetap sintesis.
 - **Genre IDM** ditambahkan ke buku Random drum dan Random MIDI parts (21 genre): kick 16th
   syncopated, snare/ghost, hat 16th, perc metal, fill 4 bar — untuk menguji Monolith dengan
   karakter referensi (~140 BPM industrial/IDM).
@@ -130,5 +133,5 @@ Persyaratan: Windows 10/11 x64. Tanpa .NET/VC++/FFmpeg terpasang pun jalan.
 
 ```
 4cf0e01dc3be94642d868bfa16033bc082a50858bbd6945df90a44df8122ab65  Syntetika-Engine-Setup-1.0.1-x64.exe
-9ba00e1bf7a261eb6591c9c1a682361cdfe83ee2cde30c29cad25c760f75ae70  Syntetika-Engine-1.0.1-arm64.dmg
+2293235c11e97407f0e2b6d6d322ab05999c6ec1ba198f3f36fbb49be4b9f2ae  Syntetika-Engine-1.0.1-arm64.dmg
 ```

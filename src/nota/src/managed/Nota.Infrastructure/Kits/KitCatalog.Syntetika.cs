@@ -35,10 +35,10 @@ public static partial class KitCatalog
         FxDrive = 2.0,
         Pads = new List<KitPad>
         {
-            new() { Name = "Kick",        Model = DrumModel.KickPunch,   Note = 36, Freq = 50,  Decay = .24, PitchAmt = 6.0, PitchDecay = .004, Tone = 1.0, Body = .30, Click = 1.0, Drive = .95, Warmth = .15, HpHz = 50, LpHz = 12000, Noise = .80, NoiseDecay = .030, Length = .8, PeakDb = -1 },
+            new() { Name = "Kick",        Model = DrumModel.KickPunch,   Note = 36, Sample = "monolith-kick.wav", Length = .8, PeakDb = -1 },
             new() { Name = "Rivet Rim",   Model = DrumModel.Rim,         Note = 37, Freq = 420, Decay = .04, Tone = .60, Body = .50, Drive = .35, Warmth = .45, HpHz = 250, Length = .3, PeakDb = -9 },
-            new() { Name = "Snare",       Model = DrumModel.SnarePunch,  Note = 38, Freq = 210, Decay = .30, Tone = .65, Body = .55, Noise = 1.0, NoiseDecay = .18, Click = .55, Drive = .80, Warmth = .35, HpHz = 150, LpHz = 9000, Length = .9, PeakDb = -2 },
-            new() { Name = "Iron Clap",   Model = DrumModel.Clap,        Note = 39, Freq = 1300,Decay = .22, Tone = .70, Body = .60, Drive = .50, Warmth = .35, HpHz = 350, Length = .8, PeakDb = -3.5 },
+            new() { Name = "Snare",       Model = DrumModel.SnarePunch,  Note = 38, Sample = "monolith-snare.wav", Length = .9, PeakDb = -2 },
+            new() { Name = "Clap Snare",  Model = DrumModel.Clap,        Note = 39, Sample = "monolith-clap.wav", Length = .8, PeakDb = -3.5 },
             new() { Name = "Crack Snare", Model = DrumModel.SnarePunch,  Note = 40, Freq = 260, Decay = .12, Tone = .62, Body = .45, Noise = 1.0, NoiseDecay = .08, Click = .70, Drive = .80, Warmth = .30, HpHz = 160, LpHz = 8500, Length = .4, PeakDb = -4 },
             new() { Name = "Tom Low",     Model = DrumModel.Tom,         Note = 41, Freq = 78,  Decay = .32, PitchAmt = .60, PitchDecay = .022, Tone = .40, Body = .50, Noise = .25, NoiseDecay = .04, Drive = .60, Warmth = .35, Length = .7, PeakDb = -4.5 },
             new() { Name = "Closed Hat",  Model = DrumModel.HatNoise,    Note = 42, Choke = 1, Freq = 5000, Decay = .04, Tone = .40, Body = .50, Noise = .55, Drive = .60, Warmth = .25, HpHz = 3800, LpHz = 9000, Length = .16, PeakDb = -10 },

@@ -40,6 +40,9 @@
        test have it without a nota-docs checkout. -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\..\assets\manual\manual-index.json.gz" LogicalName="Nota.Manual.manual-index.json.gz" />
+    <!-- Sampled pads for the Syntetika drum collection (Monolith kick/snare), embedded so a
+         factory kit stays self-contained without a loose sample folder. -->
+    <EmbeddedResource Include="Kits\Samples\*.wav" />
   </ItemGroup>
 
 </Project>

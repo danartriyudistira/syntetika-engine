@@ -9,7 +9,10 @@ diffs are in `patches/`.
   (driven kicks, cracked snares, industrial metal), seven glitch/IDM kits (short, metallic,
   crushed) and six soft acoustic kits (warm room, brushes, felt).
 - Kits are recipes, not audio: the WAVs render on the user's machine on first use (~35 MB for
-  the twenty). The 25 factory kits and 20 genre presets are unchanged.
+  the twenty). The 25 factory kits and 20 genre presets are unchanged. **Monolith** is the one
+  exception: its kick, snare and clap are three embedded one-shots (renamed
+  `monolith-kick/snare/clap.wav`), normalized to the pad's level; the other 13 pads stay
+  synthesized.
 - The browser files the collection under Drum Rack and Nota Rhythm. Each kit keeps six pad
   names of its own, so a rack stays identifiable (no two kits share more than ten pads).
 - Sound design pass on the seven rock-hard kits against **Limbo Slice "Monolith"** (htdemucs
