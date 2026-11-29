@@ -23,6 +23,8 @@ window shows.
 
 - **A new deck starts with eight empty scenes, an empty 32-bar arrangement and no sections**,
   instead of one lonely row.
+- **No empty Sections lane**: the lane is drawn only when the open deck has sections. Add the
+  first one from the ruler or the empty area's right-click menu.
 
 ### Fixed
 

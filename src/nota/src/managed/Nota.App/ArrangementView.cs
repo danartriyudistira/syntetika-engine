@@ -2946,6 +2946,9 @@ public sealed partial class ArrangementView : UserControl
         var flyout = new MenuFlyout();
         foreach (var mi in AddTrackItems()) flyout.Items.Add(mi);
         flyout.Items.Add(new Separator());
+        flyout.Items.Add(MenuKit.Item(Loc.T("arrangement.sections.add_section_at_playhead"), GlyphKind.Plus,
+            AddSectionAtPlayhead));
+        flyout.Items.Add(new Separator());
         var paste = new MenuItem { Header = Loc.T("arrangement.paste_track"), IsEnabled = _engine.HasTrackClipboard(), Icon = MenuKit.Icon(GlyphKind.Paste), InputGesture = MenuKit.PasteKey };
         paste.Click += (_, _) => PasteTracksAfter(-1);
         flyout.Items.Add(paste);

@@ -260,7 +260,9 @@ public partial class MainWindow
         if (_vm is null) return;
         _vm.Settings.Current.ArrangementShowSections = Timeline.ShowSections;
         _vm.Settings.Save();
-        _vm.StatusText = Timeline.ShowSections ? Loc.T("main.menu.sections_lane_shown") : Loc.T("main.menu.sections_lane_hidden");
+        _vm.StatusText = !Timeline.ShowSections ? Loc.T("main.menu.sections_lane_hidden")
+            : Timeline.HasSectionsInCurrentDeck ? Loc.T("main.menu.sections_lane_shown")
+            : Loc.T("main.menu.sections_lane_empty");
     }
     // Follow: mirrors the transport bar's Follow button — one state, two surfaces.
     private void OnMenuToggleFollow(object? sender, EventArgs e)

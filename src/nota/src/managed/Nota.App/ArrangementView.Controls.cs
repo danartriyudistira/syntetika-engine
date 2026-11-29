@@ -60,7 +60,7 @@ public sealed partial class ArrangementView
         protected override void OnPointerPressed(PointerPressedEventArgs e)
         {
             var pt = e.GetCurrentPoint(this);
-            if (pt.Properties.IsRightButtonPressed) { ShowMenu(); e.Handled = true; return; }
+            if (pt.Properties.IsRightButtonPressed) { ShowMenu(BeatAt(e)); e.Handled = true; return; }
             if (!pt.Properties.IsLeftButtonPressed) return;
             double x = e.GetPosition(this).X;
             _pressBeat = BeatAt(e); _pressX = x;
@@ -124,9 +124,12 @@ public sealed partial class ArrangementView
 
         // Right-click: the loop region's commands (#125). Clearing forgets the region — unlike
         // turning the loop off, which keeps it for a double-click to bring back.
-        private void ShowMenu()
+        private void ShowMenu(double beat)
         {
             var flyout = new MenuFlyout();
+            flyout.Items.Add(MenuKit.Item(Loc.T("arrangement.sections.add_section_here"), GlyphKind.Plus,
+                () => _o.AddSectionHere(beat)));
+            flyout.Items.Add(new Separator());
             bool has = _o._loopE > _o._loopS;
             var toggle = new MenuItem { Header = _o._loopActive ? Loc.T("arrangement.controls.turn_loop_off") : Loc.T("arrangement.controls.turn_loop_on"), Icon = MenuKit.Icon(GlyphKind.Cycle), InputGesture = MenuKit.LoopKey };
             toggle.Click += (_, _) => _o.SetLoopOn(!_o._loopActive);

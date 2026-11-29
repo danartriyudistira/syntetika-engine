@@ -42,16 +42,31 @@ public sealed partial class ArrangementView
     private readonly SectionsControl _sectionsLane;
     private Border _sectionsRow = null!;
 
-    /// <summary>Show/hide the Sections lane (View ▸ Toggle sections).</summary>
+    private bool _showSections = true;
+
+    /// <summary>The Sections lane is shown when the preference is on AND the open deck has at
+    /// least one section. An empty deck gets no empty lane strip at all.</summary>
     public bool ShowSections
     {
-        get => _sectionsRow.IsVisible;
+        get => _showSections;
         set
         {
-            if (_sectionsRow.IsVisible == value) return;
-            _sectionsRow.IsVisible = value;
-            if (value) _sectionsLane.InvalidateVisual();
+            if (_showSections == value) { UpdateSectionsLaneVisibility(); return; }
+            _showSections = value;
+            UpdateSectionsLaneVisibility();
         }
+    }
+
+    /// <summary>True when the open deck has at least one section (its lane has content).</summary>
+    public bool HasSectionsInCurrentDeck => CurrentDeckSectionCount > 0;
+
+    private void UpdateSectionsLaneVisibility()
+    {
+        if (_sectionsRow is null) return;
+        bool visible = _showSections && HasSectionsInCurrentDeck;
+        if (_sectionsRow.IsVisible == visible) return;
+        _sectionsRow.IsVisible = visible;
+        if (visible) _sectionsLane.InvalidateVisual();
     }
 
     /// <summary>Raised whenever the section list changes, so the host can mark the project dirty.</summary>
@@ -102,6 +117,7 @@ public sealed partial class ArrangementView
             {
                 StartBeat = s.StartBeat, LengthBeats = s.LengthBeats, Name = s.Name, Deck = s.Deck,
             });
+        UpdateSectionsLaneVisibility();
         _sectionsLane.InvalidateVisual();
     }
 
@@ -115,6 +131,7 @@ public sealed partial class ArrangementView
             eng.SetSections(_sections.Select(s => new SectionInfo(s.StartBeat, s.LengthBeats, s.Name, s.Deck)).ToList());
             ReloadSections();
         }
+        UpdateSectionsLaneVisibility();
         _sectionsLane.InvalidateVisual();
         SectionsChanged?.Invoke();
     }
@@ -179,6 +196,16 @@ public sealed partial class ArrangementView
         _sections.Add(s);
         return s;
     }
+
+    /// <summary>Add a section at a beat from a menu that is always reachable (the ruler or
+    /// the empty arrangement area), so a deck with no section lane can still get its first one.</summary>
+    internal void AddSectionHere(double beat)
+    {
+        AddSection(SnapBar(beat), _beatsPerBar * 8);
+        SectionsEdited();
+    }
+
+    internal void AddSectionAtPlayhead() => AddSectionHere(_playheadBeats);
 
     private void RemoveSection(ArrangementSection s)
     {
