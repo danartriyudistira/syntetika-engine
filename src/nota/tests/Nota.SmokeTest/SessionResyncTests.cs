@@ -41,6 +41,8 @@ internal static class SessionResyncTests
         yield return (Math.Abs(pa - pb) > 0.02,
             $"before resync the two loop clocks are offset ({pa:0.###} / {pb:0.###})");
 
+        // Resync is a hard restart: even with a 4-beat launch quantum, it applies now.
+        e.SetLaunchQuant(4.0);
         int queued = e.ResyncSessionSlots(new[] { (a, 0), (b, 0) });
         Render(2);
         double ra = e.SessionSlotPosition(a), rb = e.SessionSlotPosition(b);

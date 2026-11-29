@@ -176,8 +176,9 @@ int32_t Engine::resyncSessionSlots(const std::vector<std::pair<int32_t, int32_t>
         if (scene < 0 || scene >= static_cast<int32_t>(t->sessionSlots.size())) continue;
         const SessionSlot& s = t->sessionSlots[scene];
         if (!s.hasClip) continue;
-        // -1 = the global launch quantum; every clip in the call lands on the same boundary.
-        t->sessionPlayer->requestLaunch(scene, -1.0, false, 1.0f, 0);
+        // Resolume-style resync: a hard restart at the next block (local position 0), not
+        // a wait for the next launch quantum. Every slot in the call resets together.
+        t->sessionPlayer->requestLaunch(scene, 0.0, false, 1.0f, 0);
         ++n;
     }
     if (n > 0 && !transport_.uiIsPlaying()) {

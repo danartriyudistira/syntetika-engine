@@ -534,14 +534,14 @@ public sealed partial class SessionView : UserControl
     }
 
     /// <summary>Syntetika Engine: mirror a clip launch in the visual engine.</summary>
-    private void LaunchSlotVisual(Column c, int scene)
+    private void LaunchSlotVisual(Column c, int scene, bool immediate = false)
     {
         if (VisualBridge.Current is not { } bridge) return;
-        if (c.Kind == ColKind.Group) { foreach (int id in c.Children) SendSlotVisual(bridge, id, scene); }
-        else SendSlotVisual(bridge, c.TrackId, scene);
+        if (c.Kind == ColKind.Group) { foreach (int id in c.Children) SendSlotVisual(bridge, id, scene, immediate); }
+        else SendSlotVisual(bridge, c.TrackId, scene, immediate);
     }
 
-    private void SendSlotVisual(VisualBridge bridge, int trackId, int scene)
+    private void SendSlotVisual(VisualBridge bridge, int trackId, int scene, bool immediate = false)
     {
         int layer = VisualLayer(trackId);
         // Toggle on a playing slot stops it: the audio stop uses the global quantum, and so
@@ -549,8 +549,8 @@ public sealed partial class SessionView : UserControl
         bool toggleStop = _engine.TryGetSessionClipProps(trackId, scene, out var p)
                           && p.LaunchMode == (int)SessionLaunchMode.Toggle
                           && _engine.SessionSlotState(trackId, scene) == 3;
-        if (toggleStop) bridge.StopLayer(layer, bridge.NextQuantumBeat());
-        else bridge.Slot(layer, scene, bridge.NextQuantumBeat(trackId, scene));
+        if (toggleStop) bridge.StopLayer(layer, immediate ? _engine.PositionBeats : bridge.NextQuantumBeat());
+        else bridge.Slot(layer, scene, immediate ? _engine.PositionBeats : bridge.NextQuantumBeat(trackId, scene));
     }
 
     private void StopVisual(Column c)
@@ -782,7 +782,7 @@ public sealed partial class SessionView : UserControl
     {
         if (slots.Length == 0) { Say(Loc.T("session.resync.nothing")); return false; }
         foreach (var (trackId, slotScene) in slots)
-            if (ColumnFor(trackId) is { } c) LaunchSlotVisual(c, slotScene);
+            if (ColumnFor(trackId) is { } c) LaunchSlotVisual(c, slotScene, immediate: true);
         int n = _engine.ResyncSessionSlots(slots);
         if (!_sel.Equals(keep) && keep.Scene >= _deckStart && keep.Scene < _deckEnd)
             Select(keep);
