@@ -138,7 +138,7 @@ public sealed partial class SessionView
         // A deck starts as a usable page, not one lonely row: eight empty scenes, the same
         // shape a fresh project has. The arrangement is still shared (until decks become songs).
         int index = _engine.AddDeck(8);
-        if (index < 0) return;
+        if (index < 0) { Say(Loc.T("session.deck.recording_add")); return; }
         VisualBridge.Current?.AddDeck(index);
         VisualBridge.Current?.SyncDecks();
         Refresh();
@@ -149,7 +149,7 @@ public sealed partial class SessionView
     private void DuplicateDeck(int index)
     {
         int copy = _engine.DuplicateDeck(index);
-        if (copy < 0) return;
+        if (copy < 0) { Say(Loc.T("session.deck.recording_duplicate")); return; }
         VisualBridge.Current?.DuplicateDeck(index);
         VisualBridge.Current?.SyncDecks();
         Refresh();

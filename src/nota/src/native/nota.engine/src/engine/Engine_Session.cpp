@@ -1503,6 +1503,7 @@ bool Engine::renameDeck(int32_t deck, const std::string& name) {
 }
 
 int32_t Engine::addDeck(int32_t scenes) {
+    if (recording_.load(std::memory_order_relaxed)) return -1;   // the grid can't change under a take
     const int32_t total = authoring_->sceneCount;
     const int32_t rows = std::clamp(scenes, 1, 1024);
     auto decks = normalizedDecks(*authoring_);
@@ -1520,6 +1521,7 @@ int32_t Engine::addDeck(int32_t scenes) {
 }
 
 int32_t Engine::duplicateDeck(int32_t deck) {
+    if (recording_.load(std::memory_order_relaxed)) return -1;   // the grid can't change under a take
     auto decks = normalizedDecks(*authoring_);
     if (deck < 0 || deck >= static_cast<int32_t>(decks.size())) return -1;
     const int32_t total = authoring_->sceneCount;

@@ -3,6 +3,9 @@
 Pre-release kedua **1.0.3**: setiap deck sekarang punya arrangement sendiri. **1.0.2 tetap
 rilis stabil terbaru**. Build ini macOS Apple Silicon; installer Windows 1.0.3 menyusul.
 
+> **Catatan format:** project yang disimpan dengan build ini memakai format **v37**; build
+> 1.0.2 tidak dapat membukanya. Simpan salinan project sebelum mencoba.
+
 ## Yang baru
 
 - **Satu arrangement per deck** — setiap deck memiliki rentang arrangement 32 bar pada satu
@@ -54,7 +57,7 @@ Hanya Apple Silicon; belum ada build Intel.
 ## Checksums
 
 ```
-2d60816d6578ff146354c1001acb1c603cf8484d15141bbe658748d24ed366d0  Syntetika-Engine-1.0.3-arm64.dmg
+95acdf8b79d2fa6b600d4ee774024e45ed76c027642af47fc84855d219fde6e6  Syntetika-Engine-1.0.3-arm64.dmg
 ```
 
 Windows x64 masih memakai installer stabil **1.0.2**.

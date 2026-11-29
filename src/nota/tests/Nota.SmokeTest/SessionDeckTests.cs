@@ -100,6 +100,9 @@ internal static class SessionDeckTests
             e.SetRecording(true);
             yield return (!e.SwitchDeck(0) && e.CurrentDeck == fixedDeck,
                 "switching decks is refused while recording");
+            int decksBefore = e.DeckCount;
+            yield return (e.AddDeck(8) < 0 && e.DuplicateDeck(fixedDeck) < 0 && e.DeckCount == decksBefore,
+                "adding or duplicating a deck is refused while recording");
             e.SetRecording(false);
             yield return (e.SwitchDeck(0) && e.CurrentDeck == 0,
                 "switching works again after the take");
