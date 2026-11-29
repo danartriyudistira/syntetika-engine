@@ -1587,6 +1587,10 @@ NOTA_API NotaResult nota_session_set_deck_offsets(NotaEngine* engine, const char
 NOTA_API NotaResult nota_session_launch_slot_vel(NotaEngine* engine, int32_t track_id, int32_t scene, float velocity);
 /* The launch button was released: stops a Gate / Repeat slot. No-op for other modes. */
 NOTA_API NotaResult nota_session_release_slot(NotaEngine* engine, int32_t track_id, int32_t scene);
+/* Re-trigger the listed filled slots together at the global launch quantum (a resync). Empty
+ * slots are skipped, so no unrelated track stops. Returns how many slots were queued. */
+NOTA_API int32_t    nota_session_resync_slots(NotaEngine* engine, const int32_t* track_ids,
+                                              const int32_t* scenes, int32_t count);
 /* Hand one track back to the Arrangement: stops its session clip right away. */
 NOTA_API NotaResult nota_session_track_back_to_arrangement(NotaEngine* engine, int32_t track_id);
 /* Playing slot of a track (-1 none) and its loop-local position in beats (progress). */

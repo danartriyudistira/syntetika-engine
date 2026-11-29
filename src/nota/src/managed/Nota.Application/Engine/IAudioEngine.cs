@@ -239,6 +239,9 @@ public interface IAudioEngine : IDisposable
     void LaunchSlotVelocity(int trackId, int scene, float velocity);
     /// <summary>The launch button was released: stops a Gate / Repeat clip.</summary>
     void ReleaseSlot(int trackId, int scene);
+    /// <summary>Re-trigger the listed filled slots together at the global launch quantum (a
+    /// resync). Empty slots are skipped, so no unrelated track stops. Returns how many queued.</summary>
+    int ResyncSessionSlots((int trackId, int scene)[] slots);
     /// <summary>Hands one track back to the Arrangement (stops its session clip now).</summary>
     void TrackBackToArrangement(int trackId);
     /// <summary>Playing slot of a track, or -1.</summary>

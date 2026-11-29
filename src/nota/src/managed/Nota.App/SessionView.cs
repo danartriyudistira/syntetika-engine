@@ -731,6 +731,21 @@ public sealed partial class SessionView : UserControl
         }
     }
 
+    /// <summary>Re-trigger the filled clips under the selection (slot, group or scene) together
+    /// on the next launch quantum, so their beats line up again.</summary>
+    public bool ResyncSelection()
+    {
+        var slots = SelectedSlots();
+        if (slots.Length == 0) { Say(Loc.T("session.resync.nothing")); return false; }
+        foreach (var (trackId, scene) in slots)
+            if (ColumnFor(trackId) is { } c) LaunchSlotVisual(c, scene);
+        int n = _engine.ResyncSessionSlots(slots);
+        UpdateStates();
+        if (n <= 0) { Say(Loc.T("session.resync.nothing")); return false; }
+        Say(Loc.Plural("session.resync.done", n));
+        return true;
+    }
+
     /// <summary>⌘C on the selected slot.</summary>
     public bool CopySelection()
     {

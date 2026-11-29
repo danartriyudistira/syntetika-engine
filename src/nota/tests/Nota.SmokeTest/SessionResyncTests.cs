@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Egor Khindikaynen (Nota). See LICENSES/ for license terms.
+//
+// Session Resync: re-trigger the selected filled slots together at the launch quantum, so
+// their loop clocks line up again. Also runnable alone:
+// `dotnet run --project tests/Nota.SmokeTest -- --session-resync`.
+
+using Nota.Application;
+using Nota.Infrastructure;
+
+namespace Nota.SmokeTest;
+
+internal static class SessionResyncTests
+{
+    private const double Sr = 48000.0;
+
+    public static IEnumerable<(bool ok, string label)> Run()
+    {
+        using var e = new NotaEngine();
+        e.SetBpm(120);
+        e.SetLaunchQuant(0);
+        int a = e.AddInstrumentTrack();
+        int b = e.AddInstrumentTrack();
+        foreach (int t in new[] { a, b })
+        {
+            e.AddSessionMidiClip(t, 0, 8.0);
+            e.SetSessionNotes(t, 0, new[] { new NotaNote(60, 0.0, 1.0, 0.8f) });
+        }
+
+        var buf = new float[512];
+        void Render(int blocks)
+        {
+            for (int i = 0; i < blocks; i++) { e.RenderOffline(buf, 256, Sr); e.Poll(); }
+        }
+
+        e.LaunchSlot(a, 0);
+        Render(6);
+        e.LaunchSlot(b, 0);
+        Render(6);
+        double pa = e.SessionSlotPosition(a), pb = e.SessionSlotPosition(b);
+        yield return (Math.Abs(pa - pb) > 0.02,
+            $"before resync the two loop clocks are offset ({pa:0.###} / {pb:0.###})");
+
+        int queued = e.ResyncSessionSlots(new[] { (a, 0), (b, 0) });
+        Render(2);
+        double ra = e.SessionSlotPosition(a), rb = e.SessionSlotPosition(b);
+        yield return (queued == 2, $"resync queues both filled slots ({queued})");
+        yield return (Math.Abs(ra - rb) < 0.08,
+            $"after resync both loop clocks line up ({ra:0.###} / {rb:0.###})");
+        yield return (e.SessionPlayingSlot(a) == 0 && e.SessionPlayingSlot(b) == 0,
+            "both clips are playing again after the resync");
+
+        // Empty slots are skipped: a resync never stops an unrelated track.
+        int empty = e.AddInstrumentTrack();
+        int queued2 = e.ResyncSessionSlots(new[] { (a, 0), (empty, 0) });
+        Render(2);
+        yield return (queued2 == 1 && e.SessionPlayingSlot(empty) == -1 && e.SessionPlayingSlot(a) == 0,
+            "an empty slot is skipped and no other track stops");
+    }
+}

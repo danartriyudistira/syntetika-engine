@@ -12,6 +12,9 @@ window shows.
   above the Overview. Each deck has its own arrangement and sections; tempo is shared.
 - **Deck tab menu in the Arrangement**: right-click a deck to rename, duplicate or delete it
   without going back to the Session.
+- **Session resync**: a Resync key (and the slot/scene right-click menu) re-triggers the
+  selected clip, group or scene together on the next launch quantum, so their loop clocks
+  line up again. Empty slots are skipped and no unrelated track stops.
 - **One arrangement per deck**: each deck owns its own clips, always starting at bar 1, while
   tracks/instruments/mixer stay shared. **Only the open deck's arrangement plays**; switching
   parks the outgoing arrangement and brings the target one in, so two decks never sound

@@ -238,6 +238,9 @@ internal static partial class NativeMethods
     [LibraryImport(Lib, EntryPoint = "nota_session_release_slot")]
     internal static partial NotaResult SessionReleaseSlot(IntPtr engine, int trackId, int scene);
 
+    [LibraryImport(Lib, EntryPoint = "nota_session_resync_slots")]
+    internal static partial int SessionResyncSlots(IntPtr engine, [In] int[] trackIds, [In] int[] scenes, int count);
+
     [LibraryImport(Lib, EntryPoint = "nota_session_track_back_to_arrangement")]
     internal static partial NotaResult SessionTrackBackToArrangement(IntPtr engine, int trackId);
 

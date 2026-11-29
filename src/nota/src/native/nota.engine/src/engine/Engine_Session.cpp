@@ -167,6 +167,26 @@ void Engine::launchSlot(int32_t trackId, int32_t scene) {
     launchSlotVel(trackId, scene, 1.0f);
 }
 
+int32_t Engine::resyncSessionSlots(const std::vector<std::pair<int32_t, int32_t>>& slots) {
+    if (!authoring_) return 0;
+    int32_t n = 0;
+    for (const auto& [trackId, scene] : slots) {
+        auto t = findTrackAuthoring(trackId);
+        if (!t || !t->sessionPlayer || !sessionLaunchable(*t)) continue;
+        if (scene < 0 || scene >= static_cast<int32_t>(t->sessionSlots.size())) continue;
+        const SessionSlot& s = t->sessionSlots[scene];
+        if (!s.hasClip) continue;
+        // -1 = the global launch quantum; every clip in the call lands on the same boundary.
+        t->sessionPlayer->requestLaunch(scene, -1.0, false, 1.0f, 0);
+        ++n;
+    }
+    if (n > 0 && !transport_.uiIsPlaying()) {
+        arrangementActive_.store(false, std::memory_order_relaxed);
+        playClock();
+    }
+    return n;
+}
+
 void Engine::launchSlotVel(int32_t trackId, int32_t scene, float velocity) {
     auto t = findTrackAuthoring(trackId);
     if (!t || !t->sessionPlayer) return;

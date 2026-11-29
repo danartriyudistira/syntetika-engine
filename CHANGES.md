@@ -9,14 +9,20 @@ diffs are in `patches/`.
   (`#8CFF32`) on the product site's black ground. macOS `.icns`, Windows `.ico` and Linux PNG
   assets all come from `src/nota/assets/syntetika-icon.svg`.
 
+## Session resync (1.0.3)
+
+- A **Resync** button in the Session toolbar (and the slot/scene context menus) re-triggers the
+  selected clip, group or scene together at the next launch quantum, so their loop clocks
+  align. Empty slots are skipped; no unrelated track stops.
+
 ## Deck arrangements and clarity (1.0.3)
 
 - Each deck owns its own arrangement and sections, always starting at bar 1; switching parks
   the outgoing arrangement and brings the target one in. Only the open deck plays, so two decks
   never sound together; a long clip keeps its full length. Tempo and tracks stay shared.
-- Duplicate copies the deck's clips into its copy's span; Delete removes that span's clips.
+- Duplicate copies the deck's clips; Delete removes them.
 - The Arrangement gained a deck strip with tabs, + Deck and a rename/duplicate/delete menu.
-- A new deck starts with eight empty scenes, an empty arrangement span and no sections.
+- A new deck starts with eight empty scenes, an empty arrangement and no sections.
 - Copy section to Session groups scenes per deck with the Session's local numbering, and a
   new scene lands at the end of the open deck.
 - Project format v39 saves each deck's arrangement (parked in the shared clip arrays) and

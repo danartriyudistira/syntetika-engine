@@ -671,6 +671,14 @@ if (args.Length >= 1 && args[0] == "--section-to-session")
     Console.WriteLine(failures == 0 ? "SECTION TO SESSION PASSED" : $"SECTION TO SESSION FAILED ({failures})");
     return failures == 0 ? 0 : 1;
 }
+// Session resync alone: `--session-resync`. Also part of the full run.
+if (args.Length >= 1 && args[0] == "--session-resync")
+{
+    Console.WriteLine("-- session resync --");
+    foreach (var (ok, label) in SessionResyncTests.Run()) Check(ok, label);
+    Console.WriteLine(failures == 0 ? "SESSION RESYNC PASSED" : $"SESSION RESYNC FAILED ({failures})");
+    return failures == 0 ? 0 : 1;
+}
 // One arrangement span per deck alone: `--deck-arrangements`. Also part of the full run.
 if (args.Length >= 1 && args[0] == "--deck-arrangements")
 {
@@ -16564,6 +16572,9 @@ foreach (var (ok, label) in SectionToSessionTests.Run()) Check(ok, label);
 
 Console.WriteLine("-- deck arrangements --");
 foreach (var (ok, label) in DeckArrangementTests.Run()) Check(ok, label);
+
+Console.WriteLine("-- session resync --");
+foreach (var (ok, label) in SessionResyncTests.Run()) Check(ok, label);
 
 Console.WriteLine("-- pan law --");
 foreach (var (ok, label) in PanLawTests.Run()) Check(ok, label);

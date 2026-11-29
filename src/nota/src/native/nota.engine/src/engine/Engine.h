@@ -581,7 +581,10 @@ class Engine {
 
     // --- Session view (M5) ---
     void setLaunchQuant(double beats);
-    void launchSlot(int32_t trackId, int32_t scene); // quantized; empty slot = stop track
+    void launchSlot(int32_t trackId, int32_t scene);
+    // Re-trigger a set of filled slots together at the global launch quantum. Bypasses a
+    // Toggle slot's stop-on-launch rule; empty slots are skipped (they never stop a track).
+    int32_t resyncSessionSlots(const std::vector<std::pair<int32_t, int32_t>>& slots); // quantized; empty slot = stop track
     void launchScene(int32_t scene, bool fromFollow = false); // launch every track's slot in this row (empty = stop that track)
     void stopSlot(int32_t trackId);
     void stopScene(int32_t scene); // stop tracks whose playing/queued slot is this row

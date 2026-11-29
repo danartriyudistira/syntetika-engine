@@ -386,6 +386,13 @@ NotaResult nota_session_release_slot(NotaEngine* e, int32_t track_id, int32_t sc
     ENG(e)->releaseSlot(track_id, scene);
     return NOTA_OK;
 }
+int32_t nota_session_resync_slots(NotaEngine* e, const int32_t* track_ids, const int32_t* scenes, int32_t count) {
+    if (!e || count <= 0) return 0;
+    std::vector<std::pair<int32_t, int32_t>> slots;
+    slots.reserve(static_cast<size_t>(count));
+    for (int32_t i = 0; i < count; ++i) slots.emplace_back(track_ids[i], scenes[i]);
+    return ENG(e)->resyncSessionSlots(slots);
+}
 NotaResult nota_session_track_back_to_arrangement(NotaEngine* e, int32_t track_id) {
     if (!e) return NOTA_ERR_INVALID_ARG;
     ENG(e)->trackBackToArrangement(track_id);

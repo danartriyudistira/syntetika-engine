@@ -302,6 +302,18 @@ public sealed partial class NotaEngine
     public void ReleaseSlot(int trackId, int scene)
     { ThrowIfDisposed(); Check(NativeMethods.SessionReleaseSlot(_handle, trackId, scene)); }
 
+    /// <summary>Re-trigger the listed filled slots together at the global launch quantum.
+    /// Empty slots are skipped. Returns how many were queued.</summary>
+    public int ResyncSessionSlots((int trackId, int scene)[] slots)
+    {
+        ThrowIfDisposed();
+        if (slots.Length == 0) return 0;
+        var trackIds = new int[slots.Length];
+        var scenes = new int[slots.Length];
+        for (int i = 0; i < slots.Length; i++) { trackIds[i] = slots[i].trackId; scenes[i] = slots[i].scene; }
+        return NativeMethods.SessionResyncSlots(_handle, trackIds, scenes, slots.Length);
+    }
+
     public void TrackBackToArrangement(int trackId)
     { ThrowIfDisposed(); Check(NativeMethods.SessionTrackBackToArrangement(_handle, trackId)); }
 
