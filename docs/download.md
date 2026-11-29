@@ -1,16 +1,16 @@
 # Download Syntetika Engine
 
-The latest installers are on GitHub. **Syntetika Engine 1.0.1 is the latest release on Windows and macOS; all 0.1.x versions are beta and unsupported.**
+The latest installers are on GitHub. **Syntetika Engine 1.0.2 is the latest release on macOS; Windows x64 is still 1.0.1 until its next build. All 0.1.x versions are beta and unsupported.**
 
 **[Syntetika Engine releases](https://github.com/danartriyudistira/syntetika-engine/releases/latest)**
 
 | | |
 |---|---|
-| Latest macOS | **1.0.1** (`Syntetika-Engine-1.0.1-arm64.dmg`, 113 MB — macOS 12+, Apple Silicon) |
-| Latest Windows | **1.0.1** |
+| Latest macOS | **1.0.2** (`Syntetika-Engine-1.0.2-arm64.dmg`, 112 MB — macOS 12+, Apple Silicon) |
+| Latest Windows | **1.0.1** (1.0.2 pending) |
 | Windows | `Syntetika-Engine-Setup-1.0.1-x64.exe` (110 MB) — Windows 10/11 x64 |
 
-macOS SHA-256: `f5806ada9525cc0ad268b87da285cc6c2c7ba98f050523cc52410dbc1dd4dc64`
+macOS SHA-256: `d17a7f9db7ff99ef2b22280fe086e0e95e974aa5c676a96c50dbfe431b487bec`
 
 Windows SHA-256: `4cf0e01dc3be94642d868bfa16033bc082a50858bbd6945df90a44df8122ab65`
 
@@ -57,7 +57,7 @@ settings in `%APPDATA%\Syntetika Engine` are kept.
 2. (Optional) Verify the download:
 
    ```bash
-   shasum -a 256 Syntetika-Engine-1.0.1-arm64.dmg
+   shasum -a 256 Syntetika-Engine-1.0.2-arm64.dmg
    ```
 
 3. Open the image and drag **Syntetika Engine** onto **Applications**.

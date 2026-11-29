@@ -8,6 +8,8 @@ window shows.
 
 ### Added
 
+- **New Syntetika app icon**: a firm geometric **S** in signal green on the black brand
+  ground, replacing the old orange script mark (macOS, Windows and Linux assets).
 - **Layer panel in the OpenVJ tab**: clicking a Session track header now edits that track's
   openVJ layer — opacity, transition, blend, bypass and the layer's own effect chain.
 - **Composition panel in the OpenVJ tab**: selecting **Master** edits the visual master,

@@ -3,6 +3,12 @@
 Base revisions are listed in [ATTRIBUTION.md](ATTRIBUTION.md). This is a summary; the exact
 diffs are in `patches/`.
 
+## Syntetika app icon (1.0.2)
+
+- A new app icon replaces the orange script mark: a firm geometric **S** in signal green
+  (`#8CFF32`) on the product site's black ground. macOS `.icns`, Windows `.ico` and Linux PNG
+  assets all come from `src/nota/assets/syntetika-icon.svg`.
+
 ## OpenVJ layer and composition panels (1.0.2)
 
 - The OpenVJ tab follows the Session selection: a clip slot edits the clip, a **track header**
