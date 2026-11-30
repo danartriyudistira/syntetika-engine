@@ -148,6 +148,7 @@ public partial class MainWindow
         // ---- Session
         B("session.launchScene", () => _session?.LaunchSelectedScene(), c => Need(c.View == "Session", Loc.T("main.commands.open_the_session_view_first")));
         B("session.stopAll", () => _session?.StopAll());
+        B("session.resync", () => _session?.ResyncPlaying());
         Availability InSession(PaletteContext c) => Need(c.View == "Session" && _session is not null, Loc.T("main.commands.open_the_session_view_first"));
         B("session.selectUp", () => _session?.MoveSelection(Nota.Application.Editing.SessionStep.PrevScene), InSession);
         B("session.selectDown", () => _session?.MoveSelection(Nota.Application.Editing.SessionStep.NextScene), InSession);

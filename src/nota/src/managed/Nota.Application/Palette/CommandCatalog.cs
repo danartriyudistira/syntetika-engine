@@ -123,6 +123,9 @@ public static class CommandCatalog
         // ---- Session ----------------------------------------------------------------------
         C("session.launchScene", Loc.T("commands.launch_scene"), Loc.T("commands.session"), "", "play row", view: "Session"),
         C("session.stopAll", Loc.T("commands.stop_all_clips"), Loc.T("commands.session"), "", "halt", view: "Session"),
+        // Ctrl+Space is handled in MainWindow's global key path: macOS reserves it as an
+        // input-source switch, so it stays out of the editable key catalog.
+        C("session.resync", Loc.T("commands.session_resync"), Loc.T("commands.session"), "", ""),
         C("session.insertScene", Loc.T("commands.insert_scene"), Loc.T("commands.session"), Shortcut.Cmd('I'), "add scene row", view: "Session"),
         // For controller buttons (specs/051): the arrows' walk and the selected slot, without the keyboard.
         C("session.selectUp", Loc.T("commands.session_select_prev_scene"), Loc.T("commands.session"), "", "", view: "Session"),

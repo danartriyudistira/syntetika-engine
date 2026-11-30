@@ -31,7 +31,9 @@ window shows.
   pause on the real frame interval, so 30 fps mode is no longer permanently over budget.
   Measurements and the next bandwidth optimisations: `docs/perf-openvj-1.0.3.md`.
 - **Session resync**: a Resync key sits **next to Record in the transport console** and in the
-  slot and scene right-click menus. Like Resolume's Resync, it is a **hard restart of what is playing**:
+  slot and scene right-click menus. **Ctrl+Space** triggers it from the keyboard (its tooltip
+  says so); on macOS that chord is also the system input-source switch, so the OS may take it
+  first. Like Resolume's Resync, it is a **hard restart of what is playing**:
   every playing Session clip jumps to position 0 together, without waiting for the next launch
   quantum, so their loop clocks line up again. The selection is untouched; stopped tracks and
   empty slots are skipped and no unrelated track stops. Resync keeps each clip's launch gain

@@ -66,6 +66,16 @@ public partial class MainWindow
         if (InAssistant(e.Source)) return;
         if (TakesOverflowKey(e)) { e.Handled = true; return; }   // ⋯ focused by Tab (#520)
 
+        // Control+Space: Resync playing Session clips. Kept out of the editable key catalog
+        // because macOS reserves this chord for switching input sources; when the system hands
+        // it to us, this is the transport-style action it performs.
+        if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Control)
+        {
+            _commands.Run("session.resync");
+            e.Handled = true;
+            return;
+        }
+
         if (Keys.Is(e, "session.launchSelection") && SessionFocused)
         {
             // In the Session grid Return launches the selected slot or scene (design 1a).

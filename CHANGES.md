@@ -42,7 +42,7 @@ diffs are in `patches/`.
 
 ## Session resync (1.0.3)
 
-- A **Resync** key next to **Record** in the transport console (and Resync in the slot/scene context menus)
+- A **Resync** key next to **Record** in the transport console (and Resync in the slot/scene context menus); **Ctrl+Space** triggers it (macOS may reserve that chord for input sources)
   is a Resolume-style hard restart of what is playing: every playing Session clip jumps to
   position 0 together, without waiting for the next quantum, so their loop clocks align.
   The selection is untouched; stopped tracks and empty slots are skipped and no unrelated
