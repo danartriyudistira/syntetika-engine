@@ -1908,6 +1908,10 @@ impl App {
     }
 
     pub fn new_composition(&mut self) {
+        if self.nota.is_some() {
+            self.set_status("Project files are managed by Nota; use Nota's File menu");
+            return;
+        }
         let midi = std::mem::take(&mut self.comp.midi);
         let mut comp = Composition::default();
         comp.midi = midi;
@@ -1916,6 +1920,10 @@ impl App {
     }
 
     pub fn save(&mut self, path: &Path) {
+        if self.nota.is_some() {
+            self.set_status("Project files are managed by Nota; use Nota's File menu");
+            return;
+        }
         let result = self
             .comp
             .to_json()
@@ -1935,6 +1943,10 @@ impl App {
     }
 
     pub fn open(&mut self, path: &Path) {
+        if self.nota.is_some() {
+            self.set_status("Project files are managed by Nota; use Nota's File menu");
+            return;
+        }
         if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("avc")) {
             return self.import_resolume(path);
         }

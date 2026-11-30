@@ -10,7 +10,7 @@ Syntetika Engine is a live audio-visual workspace: Nota's Session view, with an 
 > Silicon — layer/composition panels, the new S icon and Copy section to Session.
 > **1.0.3 is a pre-release** for testing per-deck arrangements, per-deck sections and **Resync**
 > beside Tap. Latest pre-release:
-> [v1.0.3-pre.19](https://github.com/danartriyudistira/syntetika-engine/releases/tag/v1.0.3-pre.19).
+> [v1.0.3-pre.20](https://github.com/danartriyudistira/syntetika-engine/releases/tag/v1.0.3-pre.20).
 > All 0.1.x releases are beta / pre-release and are not supported for daily use.
 > What works, known limits and the roadmap: [docs/04-status-dan-rencana.md](docs/04-status-dan-rencana.md).
 > Next macOS build priorities: [docs/07-macos-prioritas.md](docs/07-macos-prioritas.md).
@@ -21,7 +21,7 @@ Syntetika Engine is a live audio-visual workspace: Nota's Session view, with an 
 |---|---|---|
 | **Windows x64** | **1.0.2** (stable) | [`Syntetika-Engine-Setup-1.0.2-x64.exe`](https://github.com/danartriyudistira/syntetika-engine/releases/latest) |
 | **macOS arm64** | **1.0.2** (stable) | [`Syntetika-Engine-1.0.2-arm64.dmg`](https://github.com/danartriyudistira/syntetika-engine/releases/latest) |
-| **macOS arm64** | **1.0.3-pre.19** (pre-release) | [`Syntetika-Engine-1.0.3-arm64.dmg`](https://github.com/danartriyudistira/syntetika-engine/releases/tag/v1.0.3-pre.19) |
+| **macOS arm64** | **1.0.3-pre.20** (pre-release) | [`Syntetika-Engine-1.0.3-arm64.dmg`](https://github.com/danartriyudistira/syntetika-engine/releases/tag/v1.0.3-pre.20) |
 
 Only the installer/DMG needs to be downloaded. SHA-256 hashes are **optional** and listed in
 the release notes and [docs/download.md](docs/download.md).

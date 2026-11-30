@@ -18,6 +18,8 @@ diffs are in `patches/`.
   master; Sync restarts every playing Session clip from 0 (A/V) and snaps the visual clock.
   A closed or crashed OpenVJ returns to Nota automatically. The switch waits 6 s for a cold
   engine start, and hosted OpenVJ Tap/BPM keys are inert so Nota stays the only tempo master.
+  Hosted OpenVJ hides its New/Open/Save and Find media keys: Nota's File menu owns the project
+  bundle, and the engine refuses a raw composition write that would desync it.
 
 ## openVJ performance (1.0.3)
 

@@ -948,23 +948,25 @@ component Toolbar inherits Rectangle {
             spacing: 6px;
             padding-top: 10px;
             padding-bottom: 10px;
-            FlatButton {
+            // Hosted by Nota, the project's New/Open/Save belong to Nota's File menu:
+            // saving a raw composition here would bypass the bundle and desync the project.
+            if !root.hosted: FlatButton {
                 text: "New";
                 clicked => { root.new-comp(); }
             }
-            FlatButton {
+            if !root.hosted: FlatButton {
                 text: "Open…";
                 clicked => { root.open-comp(); }
             }
-            FlatButton {
+            if !root.hosted: FlatButton {
                 text: "Save";
                 clicked => { root.save-comp(); }
             }
-            if root.missing-media > 0: FlatButton {
+            if !root.hosted && root.missing-media > 0: FlatButton {
                 text: "Find media (\{root.missing-media} missing)…";
                 clicked => { root.relink-media(); }
             }
-            Rectangle {
+            if !root.hosted: Rectangle {
                 width: 6px;
             }
             FlatButton {

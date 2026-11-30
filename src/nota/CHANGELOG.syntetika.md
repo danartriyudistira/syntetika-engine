@@ -18,7 +18,9 @@ window shows.
   the DAW window can stay hidden during a visual performance. Buttons only, no new shortcut.
   View → OpenVJ keeps the old multi-window behaviour. A crash or close returns to Nota
   automatically. The switch waits 6 s for a cold engine start before giving up, and the
-  hosted OpenVJ Tap/BPM keys are inert so Nota stays the only tempo master.
+  hosted OpenVJ Tap/BPM keys are inert so Nota stays the only tempo master. OpenVJ's own
+  New/Open/Save and Find media are hidden while hosted: Nota's File menu owns the project
+  bundle, and the engine refuses a raw composition write that would desync it.
 - **openVJ performance**: the adaptive render scale now measures **GPU completion** and the
   profile's frame budget instead of CPU submit time and a 200 ms threshold. A 4K 8-layer show
   that sat at ~42 fps now scales to 75% (≈60 fps) instead of never reacting. Thumbnail jobs
