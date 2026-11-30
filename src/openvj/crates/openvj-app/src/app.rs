@@ -3785,6 +3785,8 @@ impl App {
     // ---------------------------------------------------------------- transport & keys
 
     pub fn tap(&mut self) {
+        // Hosted by Nota, Nota owns the tempo; a local tap must not move the visual clock off it.
+        if self.nota.is_some() { return; }
         let now = self.now();
         if self.clock_on {
             return;
@@ -3795,7 +3797,7 @@ impl App {
     }
 
     pub fn nudge_bpm(&mut self, delta: f32) {
-        if self.clock_on {
+        if self.nota.is_some() || self.clock_on {
             return;
         }
         self.set_bpm((self.comp.bpm + delta).clamp(20.0, 300.0).round());

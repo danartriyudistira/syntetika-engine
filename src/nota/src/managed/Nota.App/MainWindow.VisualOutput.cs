@@ -128,7 +128,7 @@ public partial class MainWindow
             if (VisualBridge.Current is not { } b) { _visualSwitchPending = false; return; }
             b.VizUi(true, bounds);
             if (b.UiOpen) { HideNotaForVisual(); return; }
-            _visualSwitchTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            _visualSwitchTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
             _visualSwitchTimer.Tick -= OnVisualSwitchTimeout;
             _visualSwitchTimer.Tick += OnVisualSwitchTimeout;
             _visualSwitchTimer.Start();

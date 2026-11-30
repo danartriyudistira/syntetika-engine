@@ -16,7 +16,8 @@ diffs are in `patches/`.
   **Nota** button switches back. Buttons only; View → OpenVJ keeps the old multi-window mode.
 - OpenVJ's top bar gains **Play/Pause**, **Stop** and **Sync**. Nota remains the transport
   master; Sync restarts every playing Session clip from 0 (A/V) and snaps the visual clock.
-  A closed or crashed OpenVJ returns to Nota automatically.
+  A closed or crashed OpenVJ returns to Nota automatically. The switch waits 6 s for a cold
+  engine start, and hosted OpenVJ Tap/BPM keys are inert so Nota stays the only tempo master.
 
 ## openVJ performance (1.0.3)
 
