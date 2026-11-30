@@ -8,11 +8,11 @@ The latest installers are on GitHub. **Syntetika Engine 1.0.2 is the latest rele
 |---|---|
 | Latest macOS | **1.0.2** (`Syntetika-Engine-1.0.2-arm64.dmg`, 112 MB — macOS 12+, Apple Silicon) |
 | Latest Windows | **1.0.2** (`Syntetika-Engine-Setup-1.0.2-x64.exe`, 110 MB — Windows 10/11 x64) |
-| Pre-release macOS | **1.0.3-pre.21** (`Syntetika-Engine-1.0.3-arm64.dmg`, 112 MB — one arrangement per deck + Resync + one-window OpenVJ switch) |
+| Pre-release macOS | **1.0.3-pre.22** (`Syntetika-Engine-1.0.3-arm64.dmg`, 112 MB — one arrangement per deck + Resync + one-window OpenVJ switch) |
 
 macOS 1.0.2 SHA-256: `b2ba322b7065c73937253dbf5a3ad4fb8ef7daebf5da6f7a1a1a559c17667736`
 Windows 1.0.2 SHA-256: `5bd8e4ba441fad5ef059b94946cb7c16dcdc96c00ab0a6a8480b2defcbef3ddb`
-macOS 1.0.3 pre-release SHA-256: `839697fbd55296394b12deca54e974d5bf71478932edfde256dc630cd26cff2a`
+macOS 1.0.3 pre-release SHA-256: `b1fe367571982ed177f7a245540e39ddd146224f8ff925c476f2d45eee918af6`
 
 These hashes are optional: only the installer/DMG needs to be downloaded. The `.sha256` files are not separate assets.
 

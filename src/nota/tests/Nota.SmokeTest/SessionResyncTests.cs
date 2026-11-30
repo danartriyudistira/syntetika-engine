@@ -7,6 +7,7 @@
 
 using Nota.Application;
 using Nota.Infrastructure;
+using Nota.Presentation;
 
 namespace Nota.SmokeTest;
 
@@ -81,6 +82,29 @@ internal static class SessionResyncTests
             $"playing resync lines both loop clocks up ({na:0.###} / {nb:0.###})");
         yield return (e.SessionPlayingSlot(empty) == -1 && e.SessionPlayingSlot(idle) == -1,
             "playing resync leaves stopped tracks alone (empty and filled)");
+
+        // Space / Play in the Session view asks to resume the last performance instead of
+        // rolling the Arrangement; a global stop snapshots that performance first.
+        using (var te = new NotaEngine())
+        {
+            var tv = new TransportViewModel(te);
+            int resumed = 0;
+            tv.ResumeSession = () => { resumed++; return true; };
+            tv.PlayStopCommand.Execute(null);
+            yield return (resumed == 1 && !te.IsPlaying,
+                "Session PlayStop asks to resume the last clips, not the Arrangement");
+            te.Play();
+            var brief = new float[512];
+            te.RenderOffline(brief, 256, 48000);
+            te.Poll();
+            int stops = 0;
+            tv.BeforeStop += () => stops++;
+            tv.StopCommand.Execute(null);
+            te.RenderOffline(brief, 256, 48000);
+            te.Poll();
+            yield return (stops == 1 && !te.IsPlaying,
+                "a global stop snapshots the Session performance before clearing it");
+        }
 
         // Audio path and launch gain: a take launched at 50% velocity restarts from 0 without
         // becoming twice as loud (the hard restart must not reset gain to 1.0).

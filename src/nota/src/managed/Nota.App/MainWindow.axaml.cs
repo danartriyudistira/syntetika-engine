@@ -658,6 +658,10 @@ public partial class MainWindow : Window
         HookSessionDeviceMoves(_session);                             // a device card dropped on a column (specs/043)
         _session.ArrangementChanged += () => Timeline.Refresh();      // M5-6
         _session.Status += msg => vm.StatusText = msg;
+        // Space / Play in the Session view resumes the last playing clips, not the Arrangement.
+        vm.Transport.BeforeStop += () => _session?.CaptureResumeSlots();
+        vm.Transport.ResumeSession = () =>
+            _session is { IsVisible: true } && _session.ResumeLastPlaying();
         // Session context menus add tracks through the same path as the arrangement's.
         _session.AddTrackRequested += (kind, anchor) =>
         {

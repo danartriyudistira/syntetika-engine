@@ -108,6 +108,7 @@ public sealed partial class SessionView
             Say(Loc.T("session.deck.recording_switch"));
             return false;
         }
+        _resume.Clear();
         Refresh();
         DeckChanged?.Invoke();
         return true;
@@ -117,6 +118,7 @@ public sealed partial class SessionView
     {
         if (index == _engine.CurrentDeck) return;
         if (!_engine.SwitchDeck(index)) { Say(Loc.T("session.deck.recording_switch")); return; }
+        _resume.Clear();
         VisualBridge.Current?.SwitchDeck(index);
         Refresh();
         DeckChanged?.Invoke();

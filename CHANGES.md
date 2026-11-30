@@ -9,6 +9,13 @@ diffs are in `patches/`.
   (`#8CFF32`) on the product site's black ground. macOS `.icns`, Windows `.ico` and Linux PNG
   assets all come from `src/nota/assets/syntetika-icon.svg`.
 
+## Session Play resumes (1.0.3)
+
+- After stopping the transport in the Session view, **Space / Play** relaunches the clips that
+  were just playing instead of starting the Arrangement. The slot set is captured just before
+  the global stop. **Back to Arrangement** and **Stop All** clear it; the Arrangement view
+  still plays the timeline.
+
 ## One-window OpenVJ switch (1.0.3)
 
 - An **OpenVJ** button beside Nota's Arrangement/Session/Modular keys switches to the OpenVJ

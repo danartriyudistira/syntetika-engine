@@ -120,7 +120,7 @@ public sealed partial class SessionView
 
         _backBtn = new Button { Content = Loc.T("session.toolbar.back_to_arrangement"), Height = NotaSize.Shell, Padding = new Thickness(10, 0), FontSize = 10 };
         ToolTip.SetTip(_backBtn, Loc.T("session.toolbar.stop_session_clips_and_hand"));
-        _backBtn.Click += (_, _) => { _engine.BackToArrangement(); UpdateStates(); };
+        _backBtn.Click += (_, _) => { ClearResumeSlots(); _engine.BackToArrangement(); UpdateStates(); };
 
         var stopAll = new Button
         {
@@ -164,7 +164,7 @@ public sealed partial class SessionView
         {
             var f = new MenuFlyout();
             void Add(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => act(); f.Items.Add(mi); }
-            if (!_backBtn!.IsVisible) Add(Loc.T("session.toolbar.back_to_arrangement"), () => { _engine.BackToArrangement(); UpdateStates(); });
+            if (!_backBtn!.IsVisible) Add(Loc.T("session.toolbar.back_to_arrangement"), () => { ClearResumeSlots(); _engine.BackToArrangement(); UpdateStates(); });
             if (!capture.IsVisible) Add(Loc.T("session.toolbar.capture_scene"), CaptureScene);
             if (!sectionsWell.IsVisible)
             {

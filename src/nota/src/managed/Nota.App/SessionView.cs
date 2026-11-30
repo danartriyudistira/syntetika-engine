@@ -75,6 +75,9 @@ public sealed partial class SessionView : UserControl
     }
 
     private readonly List<Column> _cols = new();
+    // Last playing Session slots, captured just before a global transport stop. Play in this
+    // view relaunches this set instead of rolling the Arrangement.
+    private readonly List<(int TrackId, int Scene)> _resume = new();
     // Playable tracks in engine order (audio + instrument): the same order VisualBridge uses
     // for openVJ layers. Kept independent of group folds, so closing a group never moves a
     // track's layer (and the transport Resync can map a layer before Session is first opened).
@@ -713,10 +716,52 @@ public sealed partial class SessionView : UserControl
     /// <summary>Stops every playing clip, as the toolbar's Stop All does.</summary>
     internal void StopAll()
     {
+        _resume.Clear();   // an explicit Session stop is not a performance to resume
         if (VisualBridge.Current is { } bridge) bridge.StopAll(bridge.NextQuantumBeat());
         _engine.StopAllSession();
         UpdateStates();
     }
+
+    /// <summary>Called just before the global transport stops, while the Session players still
+    /// know what was playing. An arrangement-only stop clears the snapshot: Play must then roll
+    /// the timeline, not an old Session set.</summary>
+    internal void CaptureResumeSlots()
+    {
+        var found = new List<(int TrackId, int Scene)>();
+        foreach (var c in _cols.Where(c => c.Kind == ColKind.Track))
+        {
+            int scene = _engine.SessionPlayingSlot(c.TrackId);
+            if (scene >= 0) found.Add((c.TrackId, scene));
+        }
+        _resume.Clear();
+        _resume.AddRange(found);
+    }
+
+    /// <summary>Starts the last playing Session clips again, from the launch quantum, without
+    /// rolling the Arrangement. False when there is nothing to resume (Play falls back to the
+    /// normal transport).</summary>
+    internal bool ResumeLastPlaying()
+    {
+        if (_resume.Count == 0) return false;
+        bool any = false;
+        foreach (var (trackId, scene) in _resume.ToArray())
+        {
+            if (!SlotFilled(trackId, scene)) continue;
+            if (ColumnFor(trackId) is not { Kind: ColKind.Track }) continue;
+            // A resume is a launch, never a Toggle click: restart the picture even if the
+            // audio thread has not cleared its old playing state yet.
+            if (VisualBridge.Current is { } bridge)
+                SendSlotVisual(bridge, trackId, scene, immediate: false, restart: true);
+            _engine.LaunchSlot(trackId, scene);
+            any = true;
+        }
+        if (!any) { _resume.Clear(); return false; }
+        UpdateStates();
+        return true;
+    }
+
+    /// <summary>Drops the resume snapshot when the user explicitly returns to the Arrangement.</summary>
+    internal void ClearResumeSlots() => _resume.Clear();
 
     /// <summary>A step by scene or by track, for the Session commands — a controller's buttons and
     /// encoder (specs/051) — whichever way the grid is turned (specs/108).</summary>

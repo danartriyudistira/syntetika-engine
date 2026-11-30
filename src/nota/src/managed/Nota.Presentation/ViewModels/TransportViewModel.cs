@@ -57,6 +57,15 @@ public partial class TransportViewModel(IAudioEngine engine) : ObservableObject
     /// <summary>Status text for the record button (armed? / input failed? / recording).</summary>
     public event Action<string>? Message;
 
+    /// <summary>Called immediately before a global transport stop, while the Session players
+    /// still hold what was playing. The Session view snapshots those slots so Play can resume
+    /// the performance instead of the Arrangement.</summary>
+    public event Action? BeforeStop;
+
+    /// <summary>When stopped in the Session view, relaunch the last playing Session clips
+    /// instead of rolling the Arrangement. Returns false to fall back to normal Play.</summary>
+    public Func<bool>? ResumeSession { get; set; }
+
     /// <summary>Supplies the track to auto-arm when Record is pressed with nothing
     /// armed (0 = none). Lets "hit Record" work without a separate arm click.</summary>
     public Func<int>? RecordArmTarget { get; set; }
@@ -238,11 +247,17 @@ public partial class TransportViewModel(IAudioEngine engine) : ObservableObject
     private void PlayStop()
     {
         if (_engine.IsPlaying || _engine.CountInBeats > 0 || RecordOn) StopAll();
-        else _engine.PlayWithCountIn();
+        else if (ResumeSession?.Invoke() != true) _engine.PlayWithCountIn();
     }
 
     [RelayCommand]
-    private void Play() => _engine.PlayWithCountIn();
+    private void Play()
+    {
+        // The Play key in the Session view resumes the last performance; the Arrangement
+        // starts only when there is no Session snapshot (or another view is open).
+        if (!_engine.IsPlaying && _engine.CountInBeats <= 0 && ResumeSession?.Invoke() == true) return;
+        _engine.PlayWithCountIn();
+    }
 
     /// <summary>⇧Space (#51): Play / pause. Stop rewinds to where playback started (the
     /// engine's start anchor); pause leaves the playhead where it is, and the next Play
@@ -258,7 +273,7 @@ public partial class TransportViewModel(IAudioEngine engine) : ObservableObject
             if (!counting) _engine.Seek(here);   // a count-in hasn't moved anything yet
             Message?.Invoke(Loc.T("transport.paused_play_carries_on_from"));
         }
-        else _engine.PlayWithCountIn();
+        else if (ResumeSession?.Invoke() != true) _engine.PlayWithCountIn();
     }
 
     [RelayCommand]
@@ -275,6 +290,9 @@ public partial class TransportViewModel(IAudioEngine engine) : ObservableObject
     /// then the transport halts. Otherwise recording would keep capturing.</summary>
     private void StopAll()
     {
+        // Snapshot Session slots before the engine clears them: the next Play in the
+        // Session view can then resume the same performance.
+        BeforeStop?.Invoke();
         if (RecordOn) RecordOn = false;   // -> OnRecordOnChanged(false) -> SetRecording(false)
         _engine.StopTransport();
     }

@@ -12,6 +12,10 @@ window shows.
   above the Overview. Each deck has its own arrangement and sections; tempo is shared.
 - **Deck tab menu in the Arrangement**: right-click a deck to rename, duplicate or delete it
   without going back to the Session.
+- **Session Play resumes the performance**: after stopping the transport in the Session view,
+  Space / Play relaunches the clips that were just playing instead of rolling the Arrangement.
+  Back to Arrangement and Stop All clear that snapshot; in the Arrangement view Play still
+  starts the timeline.
 - **One-window OpenVJ switch**: an **OpenVJ** button beside the view keys hides Nota and shows
   the OpenVJ editor over the same window bounds; OpenVJ's **Nota** button brings Nota back.
   OpenVJ also gets **Play/Pause**, **Stop** and **Sync** (A/V restart) for Nota's transport, so
