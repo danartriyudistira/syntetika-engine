@@ -9,6 +9,18 @@ diffs are in `patches/`.
   (`#8CFF32`) on the product site's black ground. macOS `.icns`, Windows `.ico` and Linux PNG
   assets all come from `src/nota/assets/syntetika-icon.svg`.
 
+## openVJ performance (1.0.3)
+
+- The **adaptive render scale** now measures GPU completion (`on_submitted_work_done`) plus
+  CPU submit, and judges against the profile's frame budget. A 4K 8-layer composition that
+  ran at ~42 fps now drops to 75% (≈60 fps) instead of never scaling; a 0.75 step keeps
+  more quality than the old 0.5 step.
+- **Thumbnail jobs** pause on the real frame interval and the profile's budget; 30 fps mode
+  no longer treats its normal 33 ms interval as over budget.
+- Offscreen measurements and the next bandwidth/pass optimisations:
+  `docs/perf-openvj-1.0.3.md`.
+- The stale `VisualHistory` tests (missing the `composition` argument) are fixed.
+
 ## Session resync (1.0.3)
 
 - A **Resync** button beside **Tap** in the transport bar (and in the slot/scene context menus)

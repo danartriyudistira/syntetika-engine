@@ -18,6 +18,7 @@ mod thumbnails;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bytemuck::{Pod, Zeroable};
@@ -387,6 +388,9 @@ pub struct Engine {
     /// Frames rendered so far, and the composition time of the one being built.
     frame_no: u64,
     now: f64,
+    /// Time from submitting a frame to the GPU to that work completing, in microseconds.
+    /// `on_submitted_work_done` fills it; 0 until the first frame completes.
+    gpu_us: Arc<AtomicU64>,
     /// Library thumbnails rendered a step per frame (see [`thumbnails`]).
     thumbnails: thumbnails::Thumbnails,
     /// A clip outside the composition shown on the Preview (a library item being
@@ -606,6 +610,7 @@ impl Engine {
             pcm_gain: 1.0,
             frame_no: 0,
             now: 0.0,
+            gpu_us: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -1611,6 +1616,12 @@ impl Engine {
         self.last_passes
     }
 
+    /// GPU time of the last submitted frame, in milliseconds (0 until one completes).
+    /// Measured with the queue's completion callback, so it includes GPU backpressure.
+    pub fn gpu_ms(&self) -> f32 {
+        self.gpu_us.load(Ordering::Relaxed) as f32 / 1000.0
+    }
+
     fn submit(&mut self, passes: Vec<Pass>) {
         self.last_passes = passes.len();
         let needed = passes.len() as u64;
@@ -1742,6 +1753,12 @@ impl Engine {
             }
         }
         self.queue.submit([encoder.finish()]);
+        let started = std::time::Instant::now();
+        let gpu_us = Arc::clone(&self.gpu_us);
+        self.queue.on_submitted_work_done(move || {
+            let us = started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+            gpu_us.store(us, Ordering::Relaxed);
+        });
     }
 
     /// Reads a display target back to the CPU as tightly packed RGBA8 (BGRA8 for

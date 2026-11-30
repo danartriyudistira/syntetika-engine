@@ -12,6 +12,11 @@ window shows.
   above the Overview. Each deck has its own arrangement and sections; tempo is shared.
 - **Deck tab menu in the Arrangement**: right-click a deck to rename, duplicate or delete it
   without going back to the Session.
+- **openVJ performance**: the adaptive render scale now measures **GPU completion** and the
+  profile's frame budget instead of CPU submit time and a 200 ms threshold. A 4K 8-layer show
+  that sat at ~42 fps now scales to 75% (≈60 fps) instead of never reacting. Thumbnail jobs
+  pause on the real frame interval, so 30 fps mode is no longer permanently over budget.
+  Measurements and the next bandwidth optimisations: `docs/perf-openvj-1.0.3.md`.
 - **Session resync**: a Resync key sits **beside Tap in the transport bar** and in the slot and
   scene right-click menus. Like Resolume's Resync, it is a **hard restart of what is playing**:
   every playing Session clip jumps to position 0 together, without waiting for the next launch

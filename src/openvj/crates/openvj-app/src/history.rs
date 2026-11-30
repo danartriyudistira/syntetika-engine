@@ -223,7 +223,7 @@ mod tests {
         let mut comp = comp_with_clip();
         let before = comp.clip(0, 0).unwrap().params[0];
         let mut h = VisualHistory::new();
-        assert!(h.mark(&comp, &[(0, 0)], &[0], "set".into(), 1.0, 0.8));
+        assert!(h.mark(&comp, &[(0, 0)], &[0], false, "set".into(), 1.0, 0.8));
         comp.clip_mut(0, 0).unwrap().params[0] = 0.75;
         assert_eq!(h.undo_len(), 1);
         let edit = h.undo(&mut comp).unwrap();
@@ -237,9 +237,9 @@ mod tests {
     fn a_drag_coalesces_but_a_different_control_does_not() {
         let mut comp = comp_with_clip();
         let mut h = VisualHistory::new();
-        h.mark(&comp, &[(0, 0)], &[0], "p0".into(), 1.0, 0.8);
-        h.mark(&comp, &[(0, 0)], &[0], "p0".into(), 1.1, 0.8);
-        h.mark(&comp, &[(0, 0)], &[0], "p1".into(), 1.2, 0.8);
+        h.mark(&comp, &[(0, 0)], &[0], false, "p0".into(), 1.0, 0.8);
+        h.mark(&comp, &[(0, 0)], &[0], false, "p0".into(), 1.1, 0.8);
+        h.mark(&comp, &[(0, 0)], &[0], false, "p1".into(), 1.2, 0.8);
         assert_eq!(h.undo_len(), 2);
     }
 
@@ -247,7 +247,7 @@ mod tests {
     fn undo_restores_a_removed_clip_and_layer_state() {
         let mut comp = comp_with_clip();
         let mut h = VisualHistory::new();
-        h.mark(&comp, &[(0, 0)], &[0], "edit".into(), 1.0, 0.0);
+        h.mark(&comp, &[(0, 0)], &[0], false, "edit".into(), 1.0, 0.0);
         comp.remove_clip(0, 0);
         comp.layers[0].opacity = 0.25;
         h.undo(&mut comp).unwrap();
@@ -259,10 +259,10 @@ mod tests {
     fn a_new_edit_clears_redo() {
         let mut comp = comp_with_clip();
         let mut h = VisualHistory::new();
-        h.mark(&comp, &[(0, 0)], &[0], "a".into(), 1.0, 0.0);
+        h.mark(&comp, &[(0, 0)], &[0], false, "a".into(), 1.0, 0.0);
         h.undo(&mut comp).unwrap();
         assert_eq!(h.redo_len(), 1);
-        h.mark(&comp, &[(0, 0)], &[0], "b".into(), 2.0, 0.0);
+        h.mark(&comp, &[(0, 0)], &[0], false, "b".into(), 2.0, 0.0);
         assert_eq!(h.redo_len(), 0);
     }
 
@@ -273,7 +273,7 @@ mod tests {
         comp.set_clip(1, 1, ClipSource::Generator { kind: GeneratorKind::Rings }).unwrap();
         let source = comp.clip(0, 0).unwrap().source.clone();
         let mut h = VisualHistory::new();
-        h.mark(&comp, &[(0, 0), (1, 1)], &[0, 1], "copy".into(), 1.0, 0.0);
+        h.mark(&comp, &[(0, 0), (1, 1)], &[0, 1], false, "copy".into(), 1.0, 0.0);
         comp.set_clip(1, 1, source).unwrap();
         h.undo(&mut comp).unwrap();
         assert!(matches!(comp.clip(1, 1).unwrap().source, ClipSource::Generator { kind: GeneratorKind::Rings }));
@@ -287,7 +287,7 @@ mod tests {
         let image = std::path::PathBuf::from("/tmp/a.png");
         comp.set_clip(0, 0, ClipSource::Image { path: image.clone() }).unwrap();
         let mut h = VisualHistory::new();
-        h.mark(&comp, &[(0, 0)], &[0], "assign".into(), 1.0, 0.0);
+        h.mark(&comp, &[(0, 0)], &[0], false, "assign".into(), 1.0, 0.0);
         comp.set_clip(0, 0, ClipSource::Video { path: "/tmp/b.mp4".into() }).unwrap();
         h.undo(&mut comp).unwrap();
         match &comp.clip(0, 0).unwrap().source {
@@ -302,7 +302,7 @@ mod tests {
     fn undo_restores_playback_and_effects() {
         let mut comp = comp_with_clip();
         let mut h = VisualHistory::new();
-        h.mark(&comp, &[(0, 0)], &[0], "play".into(), 1.0, 0.0);
+        h.mark(&comp, &[(0, 0)], &[0], false, "play".into(), 1.0, 0.0);
         {
             let clip = comp.clip_mut(0, 0).unwrap();
             clip.sync_beats = Some(4.0);

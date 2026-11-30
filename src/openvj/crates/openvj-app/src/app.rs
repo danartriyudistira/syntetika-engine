@@ -67,6 +67,26 @@ fn performance_preview_secs(mode: i32) -> f64 {
     }
 }
 
+/// The next adaptive render scale, or `None` to keep it. Pulled out of [`App`] so the
+/// thresholds can be tested without a GPU. `render_ms` is CPU submit + GPU completion;
+/// `frame_ms` is the real loop interval. A huge interval is App Nap / an occluded window,
+/// not load, so it is ignored above 100 ms.
+fn render_scale_target(scale: f32, render_ms: f32, frame_ms: f32, live: bool, target_fps: u32) -> Option<f32> {
+    let budget = 1000.0 / target_fps.max(15) as f32;
+    let frame_load = live && frame_ms > budget * 1.25 && frame_ms < 100.0;
+    let slow = render_ms > budget * 1.25 || frame_load;
+    let fast = render_ms < budget * 0.55 && (!live || (frame_ms < budget * 1.1 && frame_ms < 100.0));
+    if slow && scale > 0.125 {
+        let worst = if frame_load { frame_ms.max(render_ms) } else { render_ms };
+        let step = if worst > budget * 2.0 { 0.5 } else { 0.75 };
+        Some((scale * step).clamp(0.125, 1.0))
+    } else if fast && scale < 0.999 {
+        Some((scale / 0.75).min(1.0))
+    } else {
+        None
+    }
+}
+
 /// `SYNTHETIKA_FPS` opts into a profile; otherwise the GPU's Auto recommendation applies.
 fn default_performance_mode(auto_mode: i32) -> i32 {
     match std::env::var("SYNTHETIKA_FPS").ok().and_then(|v| v.parse::<u32>().ok()) {
@@ -2292,6 +2312,9 @@ impl App {
         let now = self.now();
         let dt = (now - self.last_frame).clamp(0.0, 0.25) as f32;
         self.last_frame = now;
+        // The real loop interval, smoothed. The render call's own CPU time misses GPU
+        // backpressure and texture uploads, so the adaptive scale and thumbnails judge both.
+        self.frame_time += (dt - self.frame_time) * 0.1;
         let beat = self.update_tempo(now, dt as f64);
         self.nota_tick(now, beat, ui, out);
         self.viz_poll(now);
@@ -2344,7 +2367,15 @@ impl App {
                 None => self.engine.render(&self.comp, now, &self.inputs, preview),
             }
         }
-        let render_ms = if render_needed { render_started.elapsed().as_secs_f64() * 1000.0 } else { 0.0 };
+        let render_ms = if render_needed {
+            // CPU submit plus the queue's own completion time: a GPU-heavy 4K frame can
+            // submit in 2 ms and still take 24 ms to finish, which the CPU number misses.
+            // The GPU callback times from just after submit, so the two add up.
+            let cpu_ms = render_started.elapsed().as_secs_f64() * 1000.0;
+            cpu_ms + self.engine.gpu_ms() as f64
+        } else {
+            0.0
+        };
         self.dbg_max_render_ms = self.dbg_max_render_ms.max(render_ms);
         if render_ms > 50.0 && now - self.slow_log_at >= 2.0 {
             self.slow_log_at = now;
@@ -2369,7 +2400,7 @@ impl App {
                 self.comp.height
             );
         }
-        self.adapt_render_scale(now, render_ms);
+        self.adapt_render_scale(now, render_ms, ui_visible || output_visible || self.mapping_window_open);
         if render_needed
             && (self.output_open || self.mapping_window_open)
             && let Some(setup) = &self.mapping.setup
@@ -2593,7 +2624,7 @@ impl App {
     /// One pathological generator or effect must not freeze the app: when frames stay far over
     /// budget, render the composition smaller (the picture softens, the performance keeps
     /// going) and restore the size once the load is gone. Hysteresis keeps it from flapping.
-    fn adapt_render_scale(&mut self, now: f64, render_ms: f64) {
+    fn adapt_render_scale(&mut self, now: f64, render_ms: f64, live: bool) {
         if render_ms <= 0.0 {
             return;
         }
@@ -2601,12 +2632,12 @@ impl App {
         if now - self.render_scale_at < 2.0 {
             return;
         }
-        if self.render_avg_ms > 200.0 && self.render_scale > 0.125 {
-            let scale = self.render_scale * 0.5;
-            self.set_render_scale(scale, now);
-            self.render_avg_ms = 0.0;
-        } else if self.render_avg_ms < 6.0 && self.render_scale < 0.999 {
-            let scale = (self.render_scale * 2.0).min(1.0);
+        // Judge against the profile's frame budget, not a fixed 200 ms: a 4K 8-layer show
+        // can miss 60 fps with only ~2 ms of CPU submit time and never trigger the old rule.
+        let frame_ms = self.frame_time * 1000.0;
+        if let Some(scale) =
+            render_scale_target(self.render_scale, self.render_avg_ms, frame_ms, live, self.target_fps.get())
+        {
             self.set_render_scale(scale, now);
             self.render_avg_ms = 0.0;
         }
@@ -4362,8 +4393,7 @@ impl App {
 
     /// Keeps the library in step with the folders, renders missing thumbnails in the
     /// background and saves `library.json` after changes.
-    fn update_library(&mut self, dt: f32) {
-        self.frame_time += (dt - self.frame_time) * 0.1;
+    fn update_library(&mut self, _dt: f32) {
         if self.library.refresh() {
             self.library.lib.set_in_use(openvj_core::library::composition_ids(&self.comp));
             self.library_dirty = true;
@@ -4376,9 +4406,12 @@ impl App {
                 self.discover.started = false;
             }
         }
-        // Judge by the render itself, not the loop interval: a hidden editor ticks slowly and
-        // used to pause every thumbnail forever. The output's frame cost is what matters.
-        let over_budget = self.render_avg_ms > crate::library::THUMB_FRAME_BUDGET.as_secs_f32() * 1000.0;
+        // Judge by the profile's frame budget and the real loop interval, not the render
+        // call's CPU time alone: GPU load is what makes a show stutter, and at 30 fps a
+        // 33 ms interval is healthy, not over budget.
+        let budget = (1.5 / self.target_fps.get().max(15) as f32)
+            .max(crate::library::THUMB_FRAME_BUDGET.as_secs_f32());
+        let over_budget = self.render_avg_ms > budget * 1000.0 || self.frame_time > budget;
         let mut slot_stills = Vec::new();
         self.library.thumbs.pump(&mut self.engine, over_budget, true, |thumb| {
             if thumb.key.starts_with(SLOT_THUMB_PREFIX) {
@@ -6772,6 +6805,38 @@ fn slot_clip_hash(clip: &Clip) -> String {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     bytes.hash(&mut h);
     format!("{:016x}", h.finish())
+}
+
+#[cfg(test)]
+mod render_scale_tests {
+    use super::render_scale_target;
+
+    #[test]
+    fn a_4k_60fps_overrun_scales_gently() {
+        // 1080p/4K 8 layers: ~2.5 ms submit + ~21 ms GPU, 16.7 ms budget.
+        assert_eq!(render_scale_target(1.0, 23.5, 23.5, true, 60), Some(0.75));
+    }
+
+    #[test]
+    fn a_heavy_overrun_halves() {
+        assert_eq!(render_scale_target(1.0, 40.0, 40.0, true, 60), Some(0.5));
+    }
+
+    #[test]
+    fn a_healthy_frame_restores_quality() {
+        assert_eq!(render_scale_target(0.75, 7.0, 16.7, true, 60), Some(1.0));
+    }
+
+    #[test]
+    fn app_nap_is_not_gpu_load() {
+        // An occluded window ticks at ~250 ms; the CPU submit is tiny, so nothing changes.
+        assert_eq!(render_scale_target(1.0, 2.0, 250.0, true, 60), None);
+    }
+
+    #[test]
+    fn eco_mode_accepts_a_33ms_interval() {
+        assert_eq!(render_scale_target(1.0, 8.0, 33.3, true, 30), None);
+    }
 }
 
 #[cfg(test)]
