@@ -90,6 +90,8 @@ public enum MidiTargetKind
     // Instrument Rack, ≥ 0 Audio Effect Rack, ≤ MidiRackBase − mi MIDI Effect Rack), ParamIndex =
     // the parameter, Sub = the chain (and for a chain device its slot, see MidiTarget.ChainSlot).
     RackChainDeviceParam, RackChainInstrumentParam,
+    // Session view (appended: the integer values are persisted in midimap.json).
+    SessionSlot, SessionScene, SessionStopTrack, SessionStopAll,
 }
 
 /// <summary>Stable identity of a mappable control. TrackId is a runtime engine id;
@@ -131,13 +133,20 @@ public readonly record struct MidiTarget(MidiTargetKind Kind, int TrackId, int D
     public static MidiTarget TrackArm(int track) => new(MidiTargetKind.TrackArm, track, -1, -1);
     public static MidiTarget TrackSelect(int track) => new(MidiTargetKind.TrackSelect, track, -1, -1);
     public static MidiTarget TrackSend(int track, int bus) => new(MidiTargetKind.TrackSend, track, -1, bus);
+    // Session view targets. ParamIndex carries the scene for slot/scene targets.
+    public static MidiTarget SessionSlot(int track, int scene) => new(MidiTargetKind.SessionSlot, track, -1, scene);
+    public static MidiTarget SessionScene(int scene) => new(MidiTargetKind.SessionScene, -1, -1, scene);
+    public static MidiTarget SessionStopTrack(int track) => new(MidiTargetKind.SessionStopTrack, track, -1, -1);
+    public static readonly MidiTarget SessionStopAll = new(MidiTargetKind.SessionStopAll, -1, -1, -1);
 
     /// <summary>True for on/off targets (buttons) — applied as a trigger, not a value.</summary>
     public bool IsButton => Kind is MidiTargetKind.TrackMute or MidiTargetKind.TrackSolo or MidiTargetKind.TrackCue
         or MidiTargetKind.TransportPlay or MidiTargetKind.TransportStop or MidiTargetKind.TransportRecord
         or MidiTargetKind.RackChainMute or MidiTargetKind.RackChainSolo
         or MidiTargetKind.TransportLoop or MidiTargetKind.TransportRewind or MidiTargetKind.TransportForward
-        or MidiTargetKind.TrackArm or MidiTargetKind.TrackSelect;
+        or MidiTargetKind.TrackArm or MidiTargetKind.TrackSelect
+        or MidiTargetKind.SessionSlot or MidiTargetKind.SessionScene
+        or MidiTargetKind.SessionStopTrack or MidiTargetKind.SessionStopAll;
 }
 
 /// <summary>Attached to a control so the learn overlay can find it and label it, and
@@ -189,6 +198,9 @@ public sealed class MidiMapping
     /// <summary>Phone XY / tilt: the track whose phone drives it (0 = any track — the macros,
     /// and XY mappings learned before they were per track).</summary>
     public int ScopeTrackId { get; init; }
+    /// <summary>The input port the mapping was learned on, and its paired output, for LED feedback.</summary>
+    public string SourcePortUid { get; init; } = "";
+    public string OutputUid { get; init; } = "";
     public double RangeMin { get; set; }       // normalized output floor
     public double RangeMax { get; set; } = 1;  // normalized output ceiling
     public bool Invert { get; set; }

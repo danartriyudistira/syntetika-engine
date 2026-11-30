@@ -159,6 +159,7 @@ public partial class MainWindow
                 case ToolbarPart.MidiLearn:
                     yield return Check(Loc.T("main.transport_overflow.midi_learn"), MidiLearnBtn.IsChecked == true,
                                        "view.midiLearn", MenuKit.Bound("view.midiLearn"));
+                    yield return MenuKit.Item(Loc.T("main.touch_mode"), click: () => _ = OpenTouchModeAsync());
                     break;
                 case ToolbarPart.Remote:
                 {

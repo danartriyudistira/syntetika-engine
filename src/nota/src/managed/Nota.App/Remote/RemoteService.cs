@@ -102,6 +102,16 @@ public sealed class RemoteService
     /// phone pairs the moment the page opens (a fragment never leaves the phone).</summary>
     public string? QrText => Url is { } u ? $"{u}/#p={Pairing.Code}" : null;
 
+    /// <summary>The loopback link for this computer, with the code in the fragment: it works
+    /// without a network and pairs at once. Null until the server runs.</summary>
+    public string? LocalUrl => _server.Running ? $"http://127.0.0.1:{_server.Port}/#p={Pairing.Code}" : null;
+
+    /// <summary>A touch screen on this computer: the loopback page with the code, and a hint
+    /// that the page should offer to go full screen.</summary>
+    public string? TouchUrl => _server.Running
+        ? $"http://127.0.0.1:{_server.Port}/?touch=1#p={Pairing.Code}"
+        : null;
+
     /// <summary>Reconcile the server with Settings.</summary>
     public async Task ApplyAsync()
     {

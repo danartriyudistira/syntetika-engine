@@ -524,12 +524,14 @@ public partial class MainWindow : Window
 
         _session = new SessionView(vm.Engine)
         {
+            LearnService = _learn,
             IsVisible = false,
             GetMasterVolume = () => (float)vm.Transport.MasterVolume,
             SetMasterVolume = v => vm.Transport.MasterVolume = v,
             GetTempo = () => ((double)vm.Transport.Bpm, vm.Transport.TimeSigNumerator, vm.Transport.TimeSigDenominator),
             RecordPreview = _recordPreview,
         };
+        _learn.MappingsChanged += () => Dispatcher.UIThread.Post(() => _session?.InvalidateMidiBadges());
         _session.SlotEditRequested += (t, s) => OpenSessionClipEditor(t, s);
         _session.SlotLengthChanged += OnSessionSlotLengthChanged;
         _session.ShowInModularRequested += id => ShowInModular(id);   // specs/095
@@ -662,6 +664,11 @@ public partial class MainWindow : Window
         vm.Transport.BeforeStop += () => _session?.CaptureResumeSlots();
         vm.Transport.ResumeSession = () =>
             _session is { IsVisible: true } && _session.ResumeLastPlaying();
+        // MIDI-mapped Session controls go through the view so visuals, quantum and guards match a click.
+        applier.SessionSlotRequested = (track, scene) => _session?.LaunchSlotFromMidi(track, scene);
+        applier.SessionSceneRequested = scene => _session?.LaunchSceneFromMidi(scene);
+        applier.SessionStopTrackRequested = track => _session?.StopTrackFromMidi(track);
+        applier.SessionStopAllRequested = () => _session?.StopAll();
         // Session context menus add tracks through the same path as the arrangement's.
         _session.AddTrackRequested += (kind, anchor) =>
         {

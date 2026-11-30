@@ -92,7 +92,8 @@ A quick digest — see [`FEATURES.md`](FEATURES.md) for the full, categorised li
 - **Audio** — record from inputs and internal buses; import WAV/AIFF/FLAC/MP3; fades, gain
   and per-clip envelopes; **warp / time-stretch**.
 - **Automation & MIDI Learn** — draw or record automation on any parameter; map hardware
-  knobs to almost anything.
+  knobs to almost anything, including Session clips, scenes and track stops (with LED
+  feedback while a mapped clip plays).
 - **Browser** — preview presets, drum kits, effects and samples before you load them.
 - **Version history** — every save is kept; go back to any earlier version of a song, or
   branch off from it.

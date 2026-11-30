@@ -626,6 +626,19 @@ own window — see
   Pads' **Repeat** (1/4 … 1/32T, triplets included) plays rolls like a hardware pad controller:
   sliding a held pad up or down changes its rate in time, and on an MPE track sliding sideways
   bends the repeated note; the pad shows its rate and bend.
+- **Touch mode on the computer**: **TOUCH** in the top bar (View → Touch mode) turns Nota
+  Remote on if needed and opens the same phone/tablet page full screen on this computer, over
+  loopback and already paired, so a touch screen works like a tablet. The page takes one tap
+  to go full screen, keeps the screen awake, hides the pointer and hover/selection, and calls
+  itself "Touch screen" in Nota's phone list; it works without a network, and Nota keeps
+  playing behind it. A bundled **Syntetika Touch.app** (installed to Applications on first
+  use, Input Monitoring once in System Settings) feeds **real multi-touch** through Chrome's
+  DevTools: several clips, Pads and Keys play at once, with stable finger slots, a 45 ms lift
+  grace, a 4 px move threshold and a 160 ms tap dedupe. It only sends touches while Chrome is
+  focused; unfocused, the panel becomes a mouse again. The Scenes grid is a **uniform square
+  matrix** — clip, track header, scene, Stop and Stop All are the same touch-sized square,
+  sized to the viewport and scrolling (with pinned headers) when it must. **TouchMyMac** is not
+  used in Touch mode; its desktop gestures are back after leaving.
 - **Nota Remote in Nota's theme**: the phone wears the colour theme Nota wears and follows
   every change live (including Follow system); **Follow phone** (⋯ → Theme) wears the
   In dark mode / In light mode themes by the phone's own scheme. Its screens follow the
@@ -824,6 +837,13 @@ own window — see
     toggle target once on press, and holds a continuous one at the top of its range until
     released. A stick or trigger drives a continuous target over its whole travel, and
     fires a toggle target once as it crosses the half-way point.
+  - **Session clips** — in the Session view every clip slot, scene row, track Stop and
+    Stop All can be learned. A clip pad is a **Trigger**: each press launches or restarts
+    that slot, and the mapping follows the **scene position**, not the clip (a clip moved
+    to another row leaves the pad where it was learned); a pad on an empty slot stops its
+    track. Scene pads launch the row. A mapped clip pad's LED lights while its slot plays
+    (note or CC 127) and goes out when it stops, sent back through that controller's own
+    output port.
 - **Controller auto-mapping** (#100) — a recognised controller works on plug-in, with no
   MIDI Learn: a profile (port name and MIDI identity) maps its transport buttons, faders (a bank
   of eight tracks, marked in the Arrangement and the Mixer, shifted by its bank buttons) and

@@ -42,6 +42,9 @@ public sealed partial class NotaEngine
     public void LaunchSlot(int trackId, int scene)
     { ThrowIfDisposed(); Check(NativeMethods.SessionLaunchSlot(_handle, trackId, scene)); }
 
+    public void TriggerSessionSlot(int trackId, int scene)
+    { ThrowIfDisposed(); Check(NativeMethods.SessionTriggerSlot(_handle, trackId, scene)); }
+
     /// <summary>Stops the playing session slot on a track (quantized).</summary>
     public void StopSlot(int trackId)
     { ThrowIfDisposed(); Check(NativeMethods.SessionStopSlot(_handle, trackId)); }

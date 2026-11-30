@@ -582,6 +582,8 @@ class Engine {
     // --- Session view (M5) ---
     void setLaunchQuant(double beats);
     void launchSlot(int32_t trackId, int32_t scene);
+    // A MIDI-mapped Trigger: launch/restart the slot even when its own mode is Toggle.
+    void triggerSlot(int32_t trackId, int32_t scene);
     // Re-trigger a set of filled slots together at the global launch quantum. Bypasses a
     // Toggle slot's stop-on-launch rule; empty slots are skipped (they never stop a track).
     int32_t resyncSessionSlots(const std::vector<std::pair<int32_t, int32_t>>& slots);

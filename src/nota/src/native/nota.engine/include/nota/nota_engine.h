@@ -1438,6 +1438,8 @@ NOTA_API int32_t nota_session_slot_state(const NotaEngine* engine, int32_t track
 /* Quantized launch/stop (M5-2). Launch of an empty slot stops the track. */
 NOTA_API NotaResult nota_session_set_launch_quant(NotaEngine* engine, double beats);
 NOTA_API NotaResult nota_session_launch_slot(NotaEngine* engine, int32_t track_id, int32_t scene);
+/* MIDI-mapped Trigger: launch/restart the slot even when its own mode is Toggle. */
+NOTA_API NotaResult nota_session_trigger_slot(NotaEngine* engine, int32_t track_id, int32_t scene);
 NOTA_API NotaResult nota_session_stop_slot(NotaEngine* engine, int32_t track_id);
 /* Launch/stop a whole scene (row) at once (M5-3). Launching a scene fires every
  * track's slot in that row (empty slots stop that track); stopping a scene stops

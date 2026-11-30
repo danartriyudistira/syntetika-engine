@@ -9,6 +9,42 @@ diffs are in `patches/`.
   (`#8CFF32`) on the product site's black ground. macOS `.icns`, Windows `.ico` and Linux PNG
   assets all come from `src/nota/assets/syntetika-icon.svg`.
 
+## Touch mode on a computer's touch screen (1.0.3)
+
+- **TOUCH** in the top bar (and View → Touch mode) enables Nota Remote if it is off and opens
+  the phone page on this computer over loopback, with the pairing code in the fragment and a
+  `?touch` hint: the page offers one tap to go full screen, keeps the screen awake, and names
+  the device "Touch screen". The link works without a network.
+- The Remote page prefers its saved device token over a link's code, so opening Touch mode
+  again reuses the pairing instead of adding a trusted device each time; a forgotten token
+  falls back to the link's code.
+- Touch mode uses a dedicated Chrome with the DevTools port and a small **Syntetika Touch.app**
+  helper (installed to Applications) that feeds real multi-touch through CDP: stable finger
+  slots, a 45 ms lift grace, a 4 px move threshold, a 160 ms tap dedupe and focus gating so a
+  background page never launches clips. macOS grants Input Monitoring to the helper app once.
+- A replaced Remote socket (the same trusted device, as when Touch mode opened twice) is sent
+  `kicked` before the close, so the old tab stops reconnecting instead of two tabs replacing
+  each other in a loop.
+- The Remote Scenes grid is a uniform square matrix: clips, track headers, scene buttons,
+  Stop and Stop All share one touch-sized square, computed from the viewport; smaller cells
+  drop lengths/previews/labels first, and the grid scrolls with pinned headers.
+- In touch mode the page hides the pointer (`cursor: none`), hover tint and text selection;
+  in full screen there is no cursor at all. TouchMyMac is an optional companion (installed
+  separately, MIT) for tap/scroll inertia/gestures; it posts mouse events, so Pads, Keys and
+  XY stay single-pointer and simultaneous clip launches still need a native touch bridge.
+
+## MIDI-mapped Session clips (1.0.3)
+
+- **MIDI Learn** in the Session view reaches clip slots, scene rows, each track's Stop and
+  Stop All. A clip pad is a **Trigger**: every press launches or restarts that slot (its own
+  Toggle mode does not stop it); a pad learned on an empty slot stops the track.
+- Mappings follow the **scene position** (track + scene index), not the clip or its contents,
+  and keep working while another deck page is open.
+- A mapped clip pad's LED follows its slot (on while playing, off when stopped) through the
+  controller's paired output port; the mapping stores the port uids in `midimap.json`.
+- The MIDI-learn event queue (`ControlEvent`) now carries the source port index so a learned
+  mapping can send feedback back to the port it came from.
+
 ## Session Play resumes (1.0.3)
 
 - After stopping the transport in the Session view, **Space / Play** relaunches the clips that

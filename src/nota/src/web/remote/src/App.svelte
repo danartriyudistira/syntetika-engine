@@ -2,7 +2,7 @@
 <script lang="ts">
   import { app } from './lib/app.svelte';
   import { look } from './lib/theme.svelte';
-  import { device, keepAwake } from './lib/device.svelte';
+  import { device, keepAwake, toggleFullscreen } from './lib/device.svelte';
   import { SCREENS } from './lib/types';
   import Header from './components/Header.svelte';
   import Banner from './components/Banner.svelte';
@@ -22,6 +22,54 @@
   const t = $derived(app.track);
   const noInstrument = $derived(t?.kind === 'audio' && (app.screen === 'Pads' || app.screen === 'Keys'));
   const dim = $derived(app.link === 'lost' || app.link === 'connecting');
+
+  // Nota's Touch mode link: a full-screen start. The bridge fullscreens the Chrome window
+  // itself, so when the window already covers the screen there is no extra tap.
+  function windowFullscreen() {
+    return Math.abs(window.innerWidth - screen.width) < 2 && Math.abs(window.innerHeight - screen.height) < 2;
+  }
+  let touchStart = $state(app.touchMode && !device.standalone && !device.fullscreen && !windowFullscreen());
+  async function startTouch() {
+    await keepAwake();
+    if (!device.fullscreen) await toggleFullscreen();
+    touchStart = false;
+  }
+  $effect(() => {
+    if (!touchStart) return;
+    const hide = () => { if (windowFullscreen()) touchStart = false; };
+    window.addEventListener('resize', hide);
+    hide();
+    return () => window.removeEventListener('resize', hide);
+  });
+
+  // A touch that only brings Chrome forward must not also launch the clip under the finger.
+  // The bridge switches the panel back to touch once the page has focus; this ignores the
+  // click that focused the window.
+  $effect(() => {
+    if (!app.touchMode) return;
+    let focusedAt = 0;
+    const onFocus = () => { focusedAt = performance.now(); };
+    const guard = (e: Event) => {
+      if (touchStart) return;
+      if (!e.isTrusted) return;
+      if (e instanceof PointerEvent && e.pointerType !== 'mouse') return;
+      if (performance.now() - focusedAt >= 450) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    };
+    window.addEventListener('focus', onFocus, true);
+    window.addEventListener('pointerdown', guard, true);
+    window.addEventListener('click', guard, true);
+    return () => {
+      window.removeEventListener('focus', onFocus, true);
+      window.removeEventListener('pointerdown', guard, true);
+      window.removeEventListener('click', guard, true);
+    };
+  });
+
+  // Touch mode means no pointer at all: the page CSS hides the cursor, hover tint and text
+  // selection while the tag is on. Full screen leaves no browser chrome for the OS to draw one.
+  $effect(() => { document.documentElement.classList.toggle('touch', app.touchMode); });
 
   // Wear the theme: Nota's, or under Follow phone the pick for the phone's scheme (spec 014).
   $effect(() => look.apply(app.prefs.theme));
@@ -69,6 +117,13 @@
   {/if}
   <Sheets {form} />
   <Overlays {form} />
+  {#if touchStart}
+    <button class="touchStart" onclick={startTouch} aria-label="Start touch mode in full screen">
+      <span class="mark">NOTA REMOTE</span>
+      <span class="title">Touch mode</span>
+      <span class="hint">Tap to start full screen</span>
+    </button>
+  {/if}
 </div>
 
 <style>
@@ -98,4 +153,17 @@
   .tabs { flex: none; display: flex; padding: 4px 6px max(8px, env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--seam); }
   .tabs button { flex: 1; min-width: 0; height: 48px; border-radius: min(var(--r-field), 14px); font-size: 12px; font-weight: 500; color: var(--text-muted); position: relative; transition: background-color var(--ease), color var(--ease); }
   .tabs button.on { background: var(--accent-soft); color: var(--picked-ink); }
+
+  /* Touch mode on a computer's touch screen (Nota's ?touch link): one big start tap, which
+     the browser needs before it will go full screen. */
+  .touchStart {
+    position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; padding: 24px;
+    border: 0; border-radius: 0; background: var(--bg-app); color: var(--text-primary);
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .touchStart .mark { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+  .touchStart .title { font-size: clamp(40px, 8vw, 76px); font-weight: 600; line-height: 1; }
+  .touchStart .hint { font-size: 17px; color: var(--text-muted); }
+  .touchStart:active .title { color: var(--accent); }
 </style>

@@ -8,6 +8,24 @@ window shows.
 
 ### Added
 
+- **Touch mode on the computer's screen**: **TOUCH** in the top bar (or View → Touch mode)
+  turns Nota Remote on if needed and opens its phone/tablet UI full screen on this computer,
+  already paired. The page asks for one tap to go full screen, keeps the screen awake and
+  hides the pointer, hover tint and text selection, so full screen has no cursor; it works
+  over loopback without a network. Same Scenes, Pads, Keys, XY, Mixer, Macros and transport
+  as a phone; Nota keeps playing behind it. A small bundled **Syntetika Touch.app** (installed
+  to Applications on first use) feeds real multi-touch to Chrome over DevTools, so several
+  clips and Pads/Keys play at once; it needs Input Monitoring once (System Settings).
+  TouchMyMac is not used in Touch mode (its desktop gestures return after leaving).
+  The Scenes grid is a **uniform square matrix**: clips, track headers, scene buttons, Stop
+  and Stop All share one touch-sized square; it follows the viewport, scrolls when it must,
+  and drops labels/previews first when a cell gets small.
+- **MIDI-mapped Session clips and scenes**: in the Session view, learn a clip slot, a scene
+  row, a track's Stop or Stop All with the MIDI button. A clip pad is a **Trigger** — every
+  press launches or restarts that slot, and the mapping follows the **scene position**, not
+  the clip. A mapped empty slot stops its track. A mapped clip pad's LED lights while its
+  slot plays and goes out when it stops, through that controller's own output. Saved with the
+  project; older builds ignore the new targets.
 - **Deck strip in the Arrangement**: the open deck, its tabs and a **+ Deck** key now sit
   above the Overview. Each deck has its own arrangement and sections; tempo is shared.
 - **Deck tab menu in the Arrangement**: right-click a deck to rename, duplicate or delete it
@@ -60,6 +78,9 @@ window shows.
 
 ### Fixed
 
+- **Touch mode with two tabs** keeps one connection: a replaced tab (the same trusted device)
+  is told to stop reconnecting, instead of two tabs replacing each other and blinking
+  "reconnecting" forever.
 - **Copy section to Session follows the Session's local scene numbering** and groups its
   scenes by deck. Its "New scene" now lands at the end of the open deck, not the last deck
   in the project.

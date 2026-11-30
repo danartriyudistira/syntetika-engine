@@ -9,7 +9,12 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
@@ -18,6 +23,7 @@ using Nota.Application;
 using Nota.Remote;
 using Nota.Application.Localization;
 using Nota.Application.Themes;
+using Nota.Infrastructure;
 
 namespace Nota.App;
 
@@ -26,6 +32,12 @@ public partial class MainWindow : IRemoteHost
     private RemoteService? _remote;
     private int _remoteSeenActivity;
     private DateTime _remoteLastActivity;
+    // The multi-touch bridge: a dedicated Chrome with the DevTools port, and the HID reader
+    // that turns the SiS digitizer's five contacts into real touch events (no mouse).
+    private Process? _touchChrome;
+    private Process? _touchHelper;
+    private bool _touchMyMacWasRunning;
+    private bool _touchMyMacStopped;
 
     private void InitRemote()
     {
@@ -47,6 +59,204 @@ public partial class MainWindow : IRemoteHost
     private void OnRemoteClick(object? sender, RoutedEventArgs e) => ShowConnectPhone();
 
     private void OnMenuConnectPhone(object? sender, EventArgs e) => ShowConnectPhone();
+
+    private void OnTouchModeClick(object? sender, RoutedEventArgs e) => _ = OpenTouchModeAsync();
+
+    /// <summary>Nota Remote full screen on this computer (a touch screen): turn Remote on if it
+    /// is off, then open the loopback page already paired and asking for full screen. The page
+    /// is a browser tab; Nota keeps playing behind it.</summary>
+    internal async Task OpenTouchModeAsync()
+    {
+        if (_remote is null || _vm is null) return;
+        if (!_vm.Settings.Current.RemoteEnabled)
+        {
+            _vm.Settings.Current.RemoteEnabled = true;
+            _vm.Settings.Save();
+        }
+        await _remote.ApplyAsync();
+        SyncRemoteButton();
+        if (_remote.TouchUrl is { } url)
+        {
+            if (!StartTouchBridge(url)) _ = Launcher.LaunchUriAsync(new Uri(url));
+        }
+        else _vm.StatusText = _remote.Error ?? Loc.T("remote.touch.no_server");
+    }
+
+    /// <summary>A Chrome with the DevTools port and the HID reader app: the only way the page
+    /// gets one real touch pointer per finger. The reader is a tiny LSUIElement .app, because
+    /// macOS only honours an Input Monitoring grant for a bundled app, not a bare executable.
+    /// Falls back (false) when Chrome or the reader is missing.</summary>
+    private bool StartTouchBridge(string url)
+    {
+        StopTouchBridge();
+        if (!OperatingSystem.IsMacOS()) return false;
+        const string chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+        string bundledApp = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Helpers", "SyntetikaTouch.app"));
+        // A standalone copy is what Input Monitoring can list (a nested helper is invisible to
+        // the Privacy pane on some macOS versions). Install it once and keep using that copy.
+        const string externalApp = "/Applications/SyntetikaTouch.app";
+        string externalExe = Path.Combine(externalApp, "Contents", "MacOS", "SyntetikaTouch");
+        string bundledExe = Path.Combine(bundledApp, "Contents", "MacOS", "SyntetikaTouch");
+        if (!File.Exists(externalExe) && File.Exists(bundledExe))
+        {
+            try
+            {
+                using var copy = Process.Start(new ProcessStartInfo("/usr/bin/ditto")
+                {
+                    ArgumentList = { bundledApp, externalApp }, UseShellExecute = false,
+                });
+                copy?.WaitForExit(4000);
+            }
+            catch { }
+        }
+        string helperApp = File.Exists(externalExe) ? externalApp : bundledApp;
+        string helperExe = Path.Combine(helperApp, "Contents", "MacOS", "SyntetikaTouch");
+        if (!File.Exists(chrome) || !File.Exists(helperExe)) return false;
+
+        int port = FreeLoopbackPort();
+        string profile = NotaPaths.SubDir("touch-chrome");
+        Directory.CreateDirectory(profile);
+        try
+        {
+            using var stale = Process.Start(new ProcessStartInfo("/usr/bin/pkill")
+            {
+                ArgumentList = { "-f", $"--user-data-dir={profile}" }, UseShellExecute = false,
+            });
+            stale?.WaitForExit(500);
+        }
+        catch { }
+        try
+        {
+            var psi = new ProcessStartInfo(chrome) { UseShellExecute = false };
+            psi.ArgumentList.Add($"--remote-debugging-port={port}");
+            psi.ArgumentList.Add($"--user-data-dir={profile}");
+            psi.ArgumentList.Add("--no-first-run");
+            psi.ArgumentList.Add("--no-default-browser-check");
+            psi.ArgumentList.Add($"--app={url}");
+            psi.ArgumentList.Add("--start-fullscreen");
+            _touchChrome = Process.Start(psi);
+            if (_touchChrome is null) return false;
+
+            // TouchMyMac posts a mouse pointer and system gestures; the bridge owns the panel
+            // while Touch mode is open. It is stopped only once the reader proves it can read
+            // the panel — if Input Monitoring is denied, the desktop keeps its mouse.
+            _touchMyMacWasRunning = Process.GetProcessesByName("TouchMyMac").Length > 0;
+
+            string logDir = NotaPaths.SubDir("touch");
+            Directory.CreateDirectory(logDir);
+            string logPath = Path.Combine(logDir, "bridge.log");
+            try { File.Delete(logPath); } catch { }
+
+            var open = new ProcessStartInfo("/usr/bin/open") { UseShellExecute = false };
+            open.ArgumentList.Add("-n");
+            open.ArgumentList.Add("-a");
+            open.ArgumentList.Add(helperApp);
+            open.ArgumentList.Add("--args");
+            open.ArgumentList.Add("--port"); open.ArgumentList.Add(port.ToString());
+            open.ArgumentList.Add("--match");
+            open.ArgumentList.Add($"127.0.0.1:{_vm?.Settings.Current.RemotePort ?? 7788}");
+            open.ArgumentList.Add("--restore-mouse");
+            open.ArgumentList.Add("--logfile"); open.ArgumentList.Add(logPath);
+            Process.Start(open)?.WaitForExit(1200);
+
+            // LaunchServices starts the app's main executable; find it so Stop/Exited can act.
+            for (int i = 0; i < 15 && _touchHelper is null; i++)
+            {
+                System.Threading.Thread.Sleep(120);
+                var found = Process.GetProcessesByName("SyntetikaTouch");
+                if (found.Length > 0) _touchHelper = found.OrderByDescending(p => p.StartTime).First();
+            }
+            if (_touchHelper is null) { StopTouchBridge(); return false; }
+            var started = _touchHelper;
+            started.EnableRaisingEvents = true;
+            started.Exited += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(_touchHelper, started)) StopTouchBridge();
+            });
+
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(1800);
+                string text = "";
+                try { if (File.Exists(logPath)) text = File.ReadAllText(logPath); } catch { }
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (text.Contains("listen access 0"))
+                    {
+                        StopTouchMyMac();
+                        if (_vm is not null) _vm.StatusText = Loc.T("remote.touch.bridge_running");
+                    }
+                    else if (text.Contains("listen access 1") || text.Contains("asking for Input Monitoring"))
+                    {
+                        if (_vm is not null) _vm.StatusText = Loc.T("remote.touch.input_monitoring");
+                    }
+                });
+            });
+            _vm!.StatusText = Loc.T("remote.touch.bridge_running");
+            return true;
+        }
+        catch
+        {
+            StopTouchBridge();
+            return false;
+        }
+    }
+
+    private void StopTouchBridge()
+    {
+        foreach (var h in Process.GetProcessesByName("SyntetikaTouch"))
+        {
+            try
+            {
+                using var kill = Process.Start(new ProcessStartInfo("/bin/kill")
+                {
+                    ArgumentList = { "-TERM", h.Id.ToString() }, UseShellExecute = false,
+                });
+                kill?.WaitForExit(300);
+            }
+            catch { }
+            try { if (!h.HasExited) h.Kill(); } catch { }
+            try { h.Dispose(); } catch { }
+        }
+        _touchHelper = null;
+        if (_touchChrome is { } c)
+        {
+            try { if (!c.HasExited) c.Kill(); } catch { }
+            try { c.Dispose(); } catch { }
+            _touchChrome = null;
+        }
+        if (_touchMyMacStopped)
+        {
+            _touchMyMacStopped = false;
+            try
+            {
+                Process.Start(new ProcessStartInfo("/usr/bin/open")
+                {
+                    ArgumentList = { "-a", "TouchMyMac" }, UseShellExecute = false,
+                });
+            }
+            catch { }
+        }
+        _touchMyMacWasRunning = false;
+    }
+
+    /// <summary>The reader proved it can read the panel: take the mouse layer off the touchscreen.</summary>
+    private void StopTouchMyMac()
+    {
+        if (_touchMyMacStopped) return;
+        _touchMyMacStopped = Process.GetProcessesByName("TouchMyMac").Length > 0;
+        foreach (var p in Process.GetProcessesByName("TouchMyMac"))
+            try { p.Kill(); } catch { }
+    }
+
+    private static int FreeLoopbackPort()
+    {
+        using var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        int p = ((IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return p;
+    }
 
     private void ShowConnectPhone()
     {
@@ -85,6 +295,7 @@ public partial class MainWindow : IRemoteHost
 
     private void ShutdownRemote()
     {
+        StopTouchBridge();
         if (_remote is null) return;
         _remote.Hub.Host = null;
         _remote.ShutdownAsync().Wait(TimeSpan.FromSeconds(2));

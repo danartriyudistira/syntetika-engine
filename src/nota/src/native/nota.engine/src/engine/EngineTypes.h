@@ -95,6 +95,8 @@ struct ControlEvent {
     int32_t channel;
     int32_t number;
     int32_t value;
+    // MIDI input source index; the UI resolves it to the port's output UID for LED feedback.
+    int32_t source;
 };
 
 // Value undo (specs/009, specs/016): volume / pan / master volume live in atomics outside the

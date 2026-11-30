@@ -83,6 +83,26 @@ internal static class SessionResyncTests
         yield return (e.SessionPlayingSlot(empty) == -1 && e.SessionPlayingSlot(idle) == -1,
             "playing resync leaves stopped tracks alone (empty and filled)");
 
+        // A MIDI-mapped Trigger restarts a Toggle clip instead of stopping it.
+        using (var te = new NotaEngine())
+        {
+            te.SetBpm(120); te.SetLaunchQuant(0);
+            int tt = te.AddInstrumentTrack();
+            te.AddSessionMidiClip(tt, 0, 8.0);
+            te.SetSessionNotes(tt, 0, new[] { new NotaNote(60, 0.0, 1.0, 0.8f) });
+            te.TryGetSessionClipProps(tt, 0, out var tp);
+            tp.LaunchMode = (int)SessionLaunchMode.Toggle;
+            te.SetSessionClipProps(tt, 0, tp);
+            var tb = new float[512];
+            te.LaunchSlot(tt, 0);
+            for (int i = 0; i < 8; i++) { te.RenderOffline(tb, 256, 48000); te.Poll(); }
+            double before = te.SessionSlotPosition(tt);
+            te.TriggerSessionSlot(tt, 0);
+            for (int i = 0; i < 2; i++) { te.RenderOffline(tb, 256, 48000); te.Poll(); }
+            yield return (before > 0.05 && te.SessionSlotPosition(tt) < before && te.SessionPlayingSlot(tt) == 0,
+                $"MIDI Trigger restarts a Toggle clip instead of stopping it ({before:0.###} -> {te.SessionSlotPosition(tt):0.###})");
+        }
+
         // Space / Play in the Session view asks to resume the last performance instead of
         // rolling the Arrangement; a global stop snapshots that performance first.
         using (var te = new NotaEngine())

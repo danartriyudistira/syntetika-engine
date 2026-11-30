@@ -426,7 +426,7 @@ internal static class ControllerTests
         yield return (src >= 0 && port.Source == src && port.OutputUid == "test:Smoke Surface",
             "a test port is listed with its source and loopback output");
 
-        var learn = new int[4 * 16];
+        var learn = new int[5 * 16];
         var surface = new int[5 * 16];
         e.PollMidiControlEvents(learn); e.PollMidiSurfaceEvents(surface);   // start empty
         bool claimed = e.SetMidiClaims(new[] { MidiClaim.Cc(src, 0, 20) });
@@ -898,7 +898,7 @@ internal static class ControllerTests
         var none = new HashSet<(bool, int, int)>();
         var claims = RoleRouter.BuildClaims(keylab, kl, none).Concat(RoleRouter.BuildClaims(xtouch, xt, none)).ToArray();
         bool set = e.SetMidiClaims(claims);
-        var learnBuf = new int[4 * 32];
+        var learnBuf = new int[5 * 32];
         var surf = new int[5 * 32];
         e.PollMidiControlEvents(learnBuf); e.PollMidiSurfaceEvents(surf);
 
@@ -933,7 +933,8 @@ internal static class ControllerTests
                       && mcuInputs.Contains(new SurfaceInput(SurfaceInputKind.Touch, 0, 0, true))
                       && actions.Any(a => a is { Kind: ControllerActionKind.Knob, Index: 0 }),
             "KeyLab (Mackie Control): Play, fader 1 and its touch decode; X-Touch encoder 1 → knob 1");
-        yield return (nl == 2 && learnBuf[0] == 1 && learnBuf[2] == 8 && learnBuf[4] == 1 && learnBuf[6] == 60,
+        yield return (nl == 2 && learnBuf[0] == 1 && learnBuf[2] == 8 && learnBuf[4] == xt
+                      && learnBuf[5] == 1 && learnBuf[7] == 60 && learnBuf[9] == xt,
             "an X-Touch button and a key stay unclaimed: they still reach MIDI Learn and the instruments");
 
         var a2 = new ControllerState(); var b2 = new ControllerState();

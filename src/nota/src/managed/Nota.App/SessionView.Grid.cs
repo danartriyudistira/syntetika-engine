@@ -84,6 +84,7 @@ public sealed partial class SessionView
 
         var stopAll = new Button { HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(0) };
         ToolTip.SetTip(stopAll, Loc.T("session.stop_every_session_clip"));
+        MidiLearn.Bind(stopAll, MidiTarget.SessionStopAll, Loc.T("session.midi.stop_all"));
         stopAll.Click += (_, _) => StopAll();
 
         if (_across)
@@ -146,6 +147,8 @@ public sealed partial class SessionView
         {
             var stop = new Button { Width = stopW, Height = stopH, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(0), Content = new Glyph(GlyphKind.Stop, 7) };
             ToolTip.SetTip(stop, c.Kind == ColKind.Group ? Loc.T("session.grid.stop_every_track_in_this") : Loc.T("session.grid.stop_this_track"));
+            if (c.Kind == ColKind.Track)
+                MidiLearn.Bind(stop, MidiTarget.SessionStopTrack(c.TrackId), Loc.F("session.midi.stop_track", c.Name));
             stop.Click += (_, _) => { StopColumn(c); UpdateStates(); };
             foot.Children.Add(stop);
         }
@@ -388,6 +391,8 @@ public sealed partial class SessionView
         {
             _o = o; _c = c; _scene = scene;
             Width = o.SlotW(c); Height = o.SlotH;
+            MidiLearn.Bind(this, MidiTarget.SessionSlot(c.TrackId, scene),
+                Loc.F("session.midi.slot_target", c.Name, scene - o._deckStart + 1));
             var eng = o._engine;
             _filled = eng.SessionSlotState(c.TrackId, scene) != 0;
             _brush = _filled ? o.ClipBrush(c, scene) : c.Brush;
@@ -637,6 +642,8 @@ public sealed partial class SessionView
                 double x = area.X + Math.Clamp(frac, 0, 1) * area.Width;
                 ctx.DrawLine(PlayheadPen, new Point(Math.Round(x) + 0.5, area.Y - 2), new Point(Math.Round(x) + 0.5, area.Bottom + 2));
             }
+            if (_o.LearnService?.MappingFor(MidiTarget.SessionSlot(_c.TrackId, _scene)) is not null)
+                ctx.DrawEllipse(NotaPalette.Accent, null, new Point(r.Width - 8, r.Height - 8), 2.5, 2.5);
             if (selected) DrawSelection(ctx, r);
         }
 
@@ -875,6 +882,8 @@ public sealed partial class SessionView
         {
             _o = o; _scene = scene;
             Width = o.SceneW; Height = o.SceneH;
+            MidiLearn.Bind(this, MidiTarget.SessionScene(scene),
+                Loc.F("session.midi.scene_target", scene - o._deckStart + 1));
             string n = o._engine.GetSceneName(scene);
             _named = n.Length > 0;
             _name = _named ? n : Loc.F("session.scene", scene - o._deckStart + 1);

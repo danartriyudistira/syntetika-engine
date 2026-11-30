@@ -68,6 +68,7 @@ public static class CommandCatalog
         C("view.visualQuality", Loc.T("main.visual_quality"), Loc.T("commands.view"), "", "openvj performance profile 60 fps preview 60"),
         C("view.avOffset", Loc.T("commands.av_offset"), Loc.T("commands.view"), "", "openvj av offset delay picture sound sync projector calibration latency"),
         C("view.connectPhone", Loc.T("commands.connect_phone"), Loc.T("commands.view"), "", "remote mobile qr"),
+        C("view.touchMode", Loc.T("commands.touch_mode"), Loc.T("commands.view"), "", "touch screen tablet full screen remote control surface"),
         C("view.articulationMaps", Loc.T("commands.articulation_maps"), Loc.T("commands.view"), "", "expression map keyswitch articulation manager library"),
         C("view.toggleBrowser", Loc.T("commands.toggle_browser"), Loc.T("commands.view"), "", "library sidebar"),
         C("view.toggleDetail", Loc.T("commands.toggle_detail_panel"), Loc.T("commands.view"), "", "devices clip"),

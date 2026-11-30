@@ -88,6 +88,46 @@ else
   echo "   (FFmpeg not found; video clips need ffmpeg/ffprobe at runtime)"
 fi
 
+# Syntetika Touch: a small Swift helper that reads the multi-touch digitizer and feeds Chrome
+# real touch events over the DevTools protocol. Its permission is Input Monitoring only.
+TOUCH_SRC="$(pwd)/src/native/touch"
+if [ -f "${TOUCH_SRC}/SyntetikaTouch.swift" ] && command -v swiftc >/dev/null 2>&1 && command -v clang >/dev/null 2>&1; then
+  echo "==> Building the multi-touch bridge…"
+  TOUCH_BUILD="$(mktemp -d)"
+  if clang -c "${TOUCH_SRC}/TouchMode.c" -o "${TOUCH_BUILD}/TouchMode.o" \
+     && swiftc -O "${TOUCH_SRC}/SyntetikaTouch.swift" "${TOUCH_BUILD}/TouchMode.o" \
+        -import-objc-header "${TOUCH_SRC}/TouchMode.h" \
+        -o "${TOUCH_BUILD}/SyntetikaTouch" \
+        -framework IOKit -framework CoreFoundation; then
+    # macOS grants Input Monitoring to a bundled app, not to a bare helper executable.
+    HELPER_APP="${CONTENTS}/Helpers/SyntetikaTouch.app"
+    rm -rf "${HELPER_APP}"
+    mkdir -p "${HELPER_APP}/Contents/MacOS"
+    cp "${TOUCH_BUILD}/SyntetikaTouch" "${HELPER_APP}/Contents/MacOS/SyntetikaTouch"
+    chmod +x "${HELPER_APP}/Contents/MacOS/SyntetikaTouch"
+    cat > "${HELPER_APP}/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>studio.syntetika.touch</string>
+<key>CFBundleName</key><string>Syntetika Touch</string>
+<key>CFBundleExecutable</key><string>SyntetikaTouch</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0.3</string>
+<key>LSUIElement</key><true/>
+<key>NSHighResolutionCapable</key><true/>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+</dict></plist>
+PLIST
+    codesign --force --deep --sign - "${HELPER_APP}" >/dev/null 2>&1 || true
+  else
+    echo "   (touch bridge build failed; Touch mode falls back to the phone-style page)"
+  fi
+  rm -rf "${TOUCH_BUILD}"
+else
+  echo "   (touch bridge not built: swiftc/clang or src/native/touch is missing)"
+fi
+
 echo "==> Generating app icon (${APP_NAME}.icns)…"
 ICON_SRC="assets/icons/logo.png"
 ICONSET="$(mktemp -d)/${APP_NAME}.iconset"

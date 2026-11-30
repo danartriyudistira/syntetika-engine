@@ -842,8 +842,8 @@ NotaResult nota_midi_apply(NotaEngine* e) {
     return ENG(e)->applyMidiConfig() ? NOTA_OK : NOTA_ERR_UNKNOWN;
 }
 
-// MIDI-learn: drain incoming CC/note-on events into a caller buffer of int32 quads
-// {kind, channel, number, value}. Returns the event count written (<= max).
+// MIDI-learn: drain incoming CC/note-on events into a caller buffer of int32 quints
+// {kind, channel, number, value, source}. Returns the event count written (<= max).
 int32_t nota_midi_poll_control_events(NotaEngine* e, int32_t* out, int32_t max) {
     if (!e || !out || max <= 0) return 0;
     return ENG(e)->pollControlEvents(reinterpret_cast<nota::ControlEvent*>(out), max);

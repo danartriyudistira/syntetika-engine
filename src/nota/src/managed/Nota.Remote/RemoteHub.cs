@@ -176,11 +176,14 @@ public sealed partial class RemoteHub
 
     private void Accept(RemoteClient c, TrustedDevice dev, string? token, JsonElement m)
     {
-        // A phone that reconnects (screen unlock, Wi-Fi back) replaces its stale socket.
+        // A phone that reconnects (screen unlock, Wi-Fi back) replaces its stale socket. Say so
+        // before the close: a tab or phone that was replaced must stop retrying, otherwise two
+        // tabs sharing one device token replace each other in a reconnect loop.
         foreach (var old in _clients.Values)
             if (old != c && old.Device?.Id == dev.Id)
             {
                 ReleaseNotes(old);
+                old.Send("{\"t\":\"kicked\"}");
                 _ = old.CloseAsync(WebSocketCloseStatus.PolicyViolation, "replaced");
             }
         c.Name = dev.Name;

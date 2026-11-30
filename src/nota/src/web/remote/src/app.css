@@ -86,3 +86,10 @@ svg path { stroke-linecap: round; stroke-linejoin: round; }
 
 /* A control Nota's MIDI Learn can map, while Learn is on. */
 .learnable { outline: 1px dashed var(--accent); outline-offset: 2px; }
+
+/* Touch mode on a computer's touch screen (Nota's ?touch link): there is no pointer, so no
+   arrow, no hover tint left on the last pad, and no text-selection handles. */
+html.touch, html.touch * { cursor: none !important; }
+html.touch { -webkit-tap-highlight-color: transparent; }
+html.touch :where(:not(input, textarea)) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.touch .btn:not(.on):hover { background: var(--surface-raised); }

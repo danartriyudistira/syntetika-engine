@@ -86,7 +86,8 @@ internal sealed class ConnectPhoneView : Border
                 ? Loc.T("remote.connect.remote_is_off_turn_it_3")
                 : OperatingSystem.IsWindows()
                     ? Loc.T("remote.connect.remote_is_off_turn_it_2")
-                    : Loc.T("remote.connect.remote_is_off_turn_it"), new Thickness(18, 0, 18, 18)));
+                    : Loc.T("remote.connect.remote_is_off_turn_it"), new Thickness(18, 0, 18, 12)));
+            _body.Children.Add(TouchRow(Loc.T("remote.touch.off_hint")));
             _lastDevices = "";
             return;
         }
@@ -97,7 +98,9 @@ internal sealed class ConnectPhoneView : Border
         }
         if (_remote.Url is null)
         {
-            _body.Children.Add(Note(Loc.T("remote.connect.this_computer_isnt_on_a"), new Thickness(18, 0, 18, 18)));
+            _body.Children.Add(Note(Loc.T("remote.connect.this_computer_isnt_on_a"), new Thickness(18, 0, 18, 12)));
+            _body.Children.Add(TouchRow(Loc.T("remote.touch.hint")));
+            _lastDevices = "";
             return;
         }
 
@@ -115,10 +118,11 @@ internal sealed class ConnectPhoneView : Border
             ? Loc.T("remote.connect.point_the_phone_camera_at")
             : Loc.T("remote.connect.point_the_phone_camera_at_2"),
             new Thickness(0)));
-        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 16, Margin = new Thickness(18, 0, 18, 16) };
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 16, Margin = new Thickness(18, 0, 18, 12) };
         top.Children.Add(_qr);
         Grid.SetColumn(info, 1); top.Children.Add(info);
         _body.Children.Add(top);
+        _body.Children.Add(TouchRow(Loc.T("remote.touch.hint")));
 
         var devices = _remote.Hub.Devices;
         _lastDevices = string.Join("|", devices.Select(d => $"{d.ConnectionId}:{d.Name}:{d.TrackId}")) + ";" + LinksSig();
@@ -187,6 +191,40 @@ internal sealed class ConnectPhoneView : Border
     // The addresses and the interface chosen for the QR: a change to either rebuilds.
     private string LinksSig() => string.Join("|", _remote.Links.Select(l => l.Address)) + ";" + _settings.Current.RemoteInterface;
 
+    private Control TouchRow(string hint)
+    {
+        var label = new TextBlock
+        {
+            Text = Loc.T("remote.touch.open"), FontSize = 11.5, FontWeight = FontWeight.Medium,
+            Foreground = NotaPalette.TextPrimary, VerticalAlignment = VerticalAlignment.Center,
+        };
+        var arrow = new Glyph(GlyphKind.ChevronRight, 9) { Foreground = NotaPalette.TextSecondary };
+        var row = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(arrow, Dock.Right);
+        row.Children.Add(arrow);
+        row.Children.Add(label);
+        var b = new Button
+        {
+            Height = 40, HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(12, 0), Background = NotaPalette.SurfaceRaised,
+            BorderBrush = NotaPalette.BorderStrong, BorderThickness = new Thickness(1),
+            CornerRadius = NotaRadius.Group, Content = row, Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        ToolTip.SetTip(b, Loc.T("remote.touch.open_hint"));
+        b.Click += async (_, _) =>
+        {
+            if (!_settings.Current.RemoteEnabled) { _settings.Current.RemoteEnabled = true; _settings.Save(); }
+            await _remote.ApplyAsync();
+            if (_remote.TouchUrl is { } u) Host?.Launcher.LaunchUriAsync(new Uri(u));
+        };
+        return new StackPanel
+        {
+            Spacing = 4, Margin = new Thickness(18, 0, 18, 12),
+            Children = { b, Note(hint, new Thickness(0)) },
+        };
+    }
+
     // The address in the QR — a "USB" pill on the cable link, then open in the browser and copy —
     // and the computer's other addresses dimmer under it: a click puts one in the QR (#85), and
     // "Automatic" goes back to the best one once an address has been chosen.
@@ -202,7 +240,7 @@ internal sealed class ConnectPhoneView : Border
             Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
             Children =
             {
-                LinkKey(GlyphKind.PopOut, Loc.T("remote.connect.open_in_the_browser"), _ => Host?.Launcher.LaunchUriAsync(new Uri(url))),
+                LinkKey(GlyphKind.PopOut, Loc.T("remote.connect.open_in_the_browser"), _ => Host?.Launcher.LaunchUriAsync(new Uri(_remote.LocalUrl ?? url))),
                 LinkKey(GlyphKind.Copy, Loc.T("remote.connect.copy_the_link"), g =>
                 {
                     if (Host?.Clipboard is not { } cb) return;

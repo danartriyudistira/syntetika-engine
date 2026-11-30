@@ -55,6 +55,8 @@ function guessName(): string {
 
 export class App {
   // ---- from Nota ----
+  /** Opened by Nota's Touch mode link (`?touch`): offer full screen on a touch screen. */
+  readonly touchMode: boolean;
   proj = $state<Project | null>(null);
   tp = $state<Transport>({ play: false, rec: false, loop: false, met: false, pos: 0, bpm: 120, ls: 0, le: 16, can: false });
   lit = $state<number[]>([]);
@@ -110,12 +112,15 @@ export class App {
   private held = new Map<number, number>();
 
   constructor() {
-    // A QR link carries the pairing code in the fragment (never sent over the network).
+    // A QR / Touch-mode link carries the pairing code in the fragment (never sent over the network).
     const m = /[#&]p=(\d{4})/.exec(location.hash);
     if (m) {
       this.pairCode = m[1];
       history.replaceState(null, '', location.pathname + location.search);
     }
+    this.touchMode = new URLSearchParams(location.search).has('touch');
+    // A touch screen is not a phone: name it as what it is in Nota's Remote list.
+    if (this.touchMode && !store.get('name')) this.name = 'Touch screen';
     $effect.root(() => {
       $effect(() => { store.set('prefs', JSON.stringify(this.prefs)); });
       $effect(() => { store.set('screen', this.screen); });
@@ -148,8 +153,11 @@ export class App {
     const opened = Date.now();
     ws.onopen = () => {
       const base = { v: 1, name: this.name, model: guessName(), track: Number(store.get('track', '0')), screen: this.screen, follow: store.get('follow') === '1' };
-      if (this.pairCode) this.raw({ t: 'pair', code: this.pairCode, ...base });
-      else if (this.token) this.raw({ t: 'hello', token: this.token, ...base });
+      // A trusted device reconnects with its token; a link's code is only used when there is
+      // no token (or the token was forgotten, see `denied`). That keeps one trusted entry
+      // per browser instead of a new one every time Touch mode opens.
+      if (this.token) this.raw({ t: 'hello', token: this.token, ...base });
+      else if (this.pairCode) this.raw({ t: 'pair', code: this.pairCode, ...base });
       else { this.link = 'expired'; this.deny = 'new'; }
     };
     ws.onmessage = (e) => { try { this.onMessage(JSON.parse(e.data)); } catch { /* ignore */ } };
@@ -240,6 +248,14 @@ export class App {
       case 'denied':
         this.deny = m.why;
         if (m.why === 'forgotten') store.del('token');
+        // A token that is gone (site data cleared, device forgotten in Nota) pairs again from
+        // the code the link or QR brought, instead of asking for it a second time.
+        if ((m.why === 'forgotten' || m.why === 'expired') && this.pairCode) {
+          this.link = 'connecting';
+          clearInterval(this.pingTimer);
+          this.connect();
+          break;
+        }
         this.pairCode = null;
         this.link = 'expired';
         clearInterval(this.pingTimer);

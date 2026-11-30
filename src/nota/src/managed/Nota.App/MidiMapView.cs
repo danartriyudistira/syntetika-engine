@@ -65,6 +65,10 @@ public sealed partial class MidiMapView : UserControl
             case MidiTargetKind.TrackPan: return name == "Track Pan" ? Loc.T("midi_map.track_pan") : name;
             case MidiTargetKind.TrackMute: return name == "Mute" ? Loc.T("common.mute") : name;
             case MidiTargetKind.TrackSolo: return name == "Solo" ? Loc.T("common.solo") : name;
+            // Session pads are Triggers (a press always launches/restarts the slot).
+            case MidiTargetKind.SessionSlot or MidiTargetKind.SessionScene
+                 or MidiTargetKind.SessionStopTrack or MidiTargetKind.SessionStopAll:
+                return name + " · " + Loc.T("midi_map.trigger");
             case MidiTargetKind.PluginParam when MacroLabel().Match(name) is { Success: true } g:
                 return Loc.F("common.macro", g.Groups[1].Value, g.Groups[2].Value);   // a rack macro
             default: return name;

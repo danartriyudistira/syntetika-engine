@@ -87,6 +87,7 @@ public partial class MainWindow
         B("view.visualQuality", () => SetVisualPerformance(2));
         B("view.avOffset", ShowAvOffset);
         B("view.connectPhone", ShowConnectPhone);
+        B("view.touchMode", () => _ = OpenTouchModeAsync());
         B("view.articulationMaps", ShowArticulationMaps);
         B("view.toggleBrowser", () => OnMenuToggleBrowser(this, e));
         B("view.toggleDetail", () => OnMenuToggleClip(this, e));

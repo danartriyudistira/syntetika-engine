@@ -31,10 +31,12 @@ public sealed class MidiLearnService
     private readonly ControlApplier _applier;
     private readonly ILogSink? _log;
     private readonly List<MidiMapping> _mappings = new();
-    private readonly int[] _buf = new int[256 * 4];   // reused each tick — up to 256 events
+    private readonly int[] _buf = new int[256 * 5];   // kind, channel, number, value, source
     // Distinct control sources seen recently, keyed by (isNote, channel, number) → last value
     // + hit count. Lets a headless client (MCP) discover what a connected controller emits.
     private readonly Dictionary<(bool isNote, int channel, int number), (int value, int count)> _seen = new();
+    // Last LED state sent per learned mapping (only Session clips light a pad).
+    private readonly Dictionary<MidiMapping, bool> _led = new();
 
     private bool _armed;
     private MidiBinding? _pending;
@@ -165,7 +167,7 @@ public sealed class MidiLearnService
     {
         if (_pending is { } p)
         {
-            Bind(p, MidiSourceKind.Phone, 0, controlId, PhoneScope(controlId, trackId));
+            Bind(p, MidiSourceKind.Phone, 0, controlId, scopeTrackId: PhoneScope(controlId, trackId));
             LogMidi(string.Format("MIDI learn: phone {0} → bound to '{1}'", Nota.Remote.PhoneControls.Name(controlId), p.Name));
             return Nota.Remote.PhoneControlResult.Bound;
         }
@@ -186,13 +188,18 @@ public sealed class MidiLearnService
 
     public void RemoveMapping(MidiMapping m)
     {
-        if (_mappings.Remove(m)) MappingsChanged?.Invoke();
+        if (!_mappings.Remove(m)) return;
+        SendLed(m, false);
+        _led.Remove(m);
+        MappingsChanged?.Invoke();
     }
 
     public void Clear()
     {
         if (_mappings.Count == 0) return;
+        foreach (var m in _mappings) SendLed(m, false);
         _mappings.Clear();
+        _led.Clear();
         MappingsChanged?.Invoke();
     }
 
@@ -200,6 +207,9 @@ public sealed class MidiLearnService
     public bool RemoveMappingAt(int index)
     {
         if (index < 0 || index >= _mappings.Count) return false;
+        var m = _mappings[index];
+        SendLed(m, false);
+        _led.Remove(m);
         _mappings.RemoveAt(index);
         MappingsChanged?.Invoke();
         return true;
@@ -252,29 +262,38 @@ public sealed class MidiLearnService
         EventCount += n;
         for (int i = 0; i < n; i++)
         {
-            var kind = _buf[i * 4] == 0 ? MidiSourceKind.Cc : MidiSourceKind.Note;
-            int channel = _buf[i * 4 + 1];
-            int number = _buf[i * 4 + 2];
-            int value = _buf[i * 4 + 3];
+            var kind = _buf[i * 5] == 0 ? MidiSourceKind.Cc : MidiSourceKind.Note;
+            int channel = _buf[i * 5 + 1];
+            int number = _buf[i * 5 + 2];
+            int value = _buf[i * 5 + 3];
+            int source = _buf[i * 5 + 4];
             string src = $"{(kind == MidiSourceKind.Cc ? "CC" : "Note")} {number} ch{channel + 1} v{value}";
             RecordSeen(kind == MidiSourceKind.Note, channel, number, value);
 
             if (_pending is { } p)
             {
-                Bind(p, kind, channel, number);
+                Bind(p, kind, channel, number, source);
                 LogMidi(string.Format("MIDI learn: {0} → bound to '{1}'", src, p.Name));
                 continue;
             }
             int matched = Dispatch(kind, channel, number, value);
             LogMidi(matched > 0 ? string.Format("MIDI in: {0} → {1} mapping(s)", src, matched) : string.Format("MIDI in: {0} (unmapped)", src));
         }
+        SyncSessionLeds();
     }
 
-    private void Bind(MidiBinding binding, MidiSourceKind kind, int channel, int number, int scopeTrackId = 0)
+    private void Bind(MidiBinding binding, MidiSourceKind kind, int channel, int number,
+                      int sourceIndex = -1, int scopeTrackId = 0)
     {
         // Rebinding a control replaces its old mapping; a source may still drive
         // several targets (fan-out), so we only dedupe on the target.
+        var old = _mappings.Where(m => m.Target.Equals(binding.Target)).ToList();
+        foreach (var m in old) { SendLed(m, false); _led.Remove(m); }
         _mappings.RemoveAll(m => m.Target.Equals(binding.Target));
+        string sourceUid = "", outputUid = "";
+        if (sourceIndex >= 0)
+            foreach (var p in _engine.MidiPorts())
+                if (p.Source == sourceIndex) { sourceUid = p.Uid; outputUid = p.OutputUid; break; }
         _mappings.Add(new MidiMapping
         {
             Target = binding.Target,
@@ -283,9 +302,46 @@ public sealed class MidiLearnService
             Channel = channel,
             Number = number,
             ScopeTrackId = scopeTrackId,
+            SourcePortUid = sourceUid,
+            OutputUid = outputUid,
         });
         ClearPending();
         MappingsChanged?.Invoke();
+    }
+
+    /// <summary>Session clips are buttons: light the pad while the mapped slot plays, off when
+    /// it stops. Sent only when the state changes; a controller without a paired output is left
+    /// alone.</summary>
+    private void SyncSessionLeds()
+    {
+        foreach (var m in _mappings)
+        {
+            if (m.Target.Kind != MidiTargetKind.SessionSlot) continue;
+            if (m.OutputUid.Length == 0 && m.SourcePortUid.Length == 0) continue;
+            bool on = _engine.SessionSlotState(m.Target.TrackId, m.Target.ParamIndex) == 3;
+            if (_led.TryGetValue(m, out bool was) && was == on) continue;
+            if (SendLed(m, on)) _led[m] = on;
+        }
+    }
+
+    private bool SendLed(MidiMapping m, bool on)
+    {
+        // Only a Session clip pad has an LED state; removing a knob mapping must not send
+        // a stray CC 0 to the controller.
+        if (m.Target.Kind != MidiTargetKind.SessionSlot) return false;
+        if (m.SourceKind is MidiSourceKind.Gamepad or MidiSourceKind.Phone) return false;
+        // The port's paired output is authoritative: a saved output uid goes stale when the
+        // controller is reconnected, but its input uid stays the same.
+        string output = "";
+        if (m.SourcePortUid.Length > 0)
+            foreach (var p in _engine.MidiPorts())
+                if (p.Uid == m.SourcePortUid) { output = p.OutputUid; break; }
+        if (output.Length == 0) output = m.OutputUid;
+        if (output.Length == 0) return false;
+        byte status = (byte)((m.SourceKind == MidiSourceKind.Cc ? 0xB0 : 0x90) | (m.Channel & 0x0F));
+        byte value = (byte)(on ? 127 : 0);
+        Span<byte> msg = stackalloc byte[] { status, (byte)m.Number, value };
+        return _engine.MidiSend(output, msg);
     }
 
     /// <summary>A MIDI Learn mapping on a port a controller profile owns whole (specs/051): the
@@ -369,6 +425,8 @@ public sealed class MidiLearnService
         public string DisplayName { get; set; } = "";
         /// <summary>A per-track phone control's track (−1 = none).</summary>
         public int ScopeTrackIndex { get; set; } = -1;
+        public string SourcePortUid { get; set; } = "";
+        public string OutputUid { get; set; } = "";
     }
 
     public void SaveMappings(string bundleDir)
@@ -392,6 +450,8 @@ public sealed class MidiLearnService
                 Invert = m.Invert,
                 DisplayName = m.DisplayName,
                 ScopeTrackIndex = m.ScopeTrackId > 0 ? IndexOfTrackId(m.ScopeTrackId) : -1,
+                SourcePortUid = m.SourcePortUid,
+                OutputUid = m.OutputUid,
             });
         }
         var json = System.Text.Json.JsonSerializer.Serialize(list, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
@@ -400,6 +460,7 @@ public sealed class MidiLearnService
 
     public void LoadMappings(string bundleDir)
     {
+        foreach (var m in _mappings) SendLed(m, false);   // a project switch leaves no pad stuck lit
         _mappings.Clear();
         var path = System.IO.Path.Combine(bundleDir, SidecarName);
         if (System.IO.File.Exists(path))
@@ -426,11 +487,14 @@ public sealed class MidiLearnService
                         RangeMax = d.RangeMax,
                         Invert = d.Invert,
                         ScopeTrackId = scope,
+                        SourcePortUid = d.SourcePortUid,
+                        OutputUid = d.OutputUid,
                     });
                 }
             }
             catch { /* a corrupt sidecar just means no mappings — never block the load */ }
         }
+        _led.Clear();
         MappingsChanged?.Invoke();
     }
 
@@ -452,7 +516,8 @@ public sealed class MidiLearnService
         or MidiTargetKind.TrackCue
         or MidiTargetKind.RackVolume or MidiTargetKind.RackChainGain
         or MidiTargetKind.RackChainMute or MidiTargetKind.RackChainSolo
-        or MidiTargetKind.TrackArm or MidiTargetKind.TrackSelect or MidiTargetKind.TrackSend;
+        or MidiTargetKind.TrackArm or MidiTargetKind.TrackSelect or MidiTargetKind.TrackSend
+        or MidiTargetKind.SessionSlot or MidiTargetKind.SessionStopTrack;
 
     private int IndexOfTrackId(int trackId)
     {

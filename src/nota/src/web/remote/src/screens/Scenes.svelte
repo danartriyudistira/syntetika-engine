@@ -25,22 +25,46 @@
   import { slotSelected, rowSelected } from '../lib/focus';
 
   let { form }: { form: Form } = $props();
+  // A touch panel can emit a short up/down pair for one physical tap; one tap must launch
+  // once. The bridge also debounces, but this is the last line of defence for the UI.
+  const launchAt = new Map<string, number>();
+  function launchOnce(key: string, run: () => void) {
+    const now = performance.now();
+    if (now - (launchAt.get(key) ?? -1e9) < 160) return;
+    launchAt.set(key, now);
+    run();
+  }
   const s = $derived(app.ses);
   const tracks = $derived(new Map((app.proj?.tracks ?? []).map((t) => [t.id, t])));
   const open = $derived(new Set(app.prefs.groupsOpen));
   const lanes = $derived(s ? laneList(app.proj?.tracks ?? [], s, open) : []);
   const across = $derived(effectiveAcross(app.prefs.sessionGrid, s));   // specs/108: own choice or Nota's
   const scenes = $derived(Array.from({ length: s?.n ?? 0 }, (_, i) => i));
-  const colMin = $derived(form === 'phone' ? 104 : form === 'phoneLand' ? 112 : 140);
-  const rowH = $derived(form === 'phone' ? 62 : form === 'phoneLand' ? 54 : 84);
-  // The pinned rail: scene buttons (scenes down) or track names with their Stop (scenes across).
-  const railW = $derived(across ? (form === 'phone' ? 112 : 132) : form === 'phone' ? 92 : 110);
-  const cols = $derived(across
-    ? `${railW}px repeat(${scenes.length}, minmax(${colMin}px, 1fr))`
-    : `${railW}px repeat(${lanes.length}, minmax(${colMin}px, 1fr))`);
-  const rows = $derived(across
-    ? `48px repeat(${lanes.length}, ${rowH}px)`
-    : `40px repeat(${scenes.length}, ${rowH}px) 48px`);
+  // One square for every cell: scene rail, track headers, Stop buttons, Stop All and clips.
+  // The cell is the largest square that fits the visible tracks/scenes; if it would be below
+  // a finger-sized minimum, keep that minimum and let the grid scroll (headers stay pinned).
+  let scrollEl = $state<HTMLDivElement>();
+  let cell = $state(96);
+  const cols = $derived(`repeat(${(across ? scenes.length : lanes.length) + 1}, var(--cell))`);
+  const rows = $derived(`repeat(${(across ? lanes.length : scenes.length) + (across ? 1 : 2)}, var(--cell))`);
+  $effect(() => {
+    const el = scrollEl;
+    if (!el) return;
+    const nCols = Math.max(1, (across ? scenes.length : lanes.length) + 1);
+    const nRows = Math.max(1, (across ? lanes.length : scenes.length) + (across ? 1 : 2));
+    const min = form === 'phone' || form === 'phoneLand' ? 44 : 56;
+    const apply = () => {
+      const w = el.clientWidth - 8;
+      const h = el.clientHeight - 8;
+      if (w <= 0 || h <= 0) return;
+      const fit = Math.floor(Math.min(w / nCols, h / nRows));
+      cell = Math.max(min, Math.min(180, fit));
+    };
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
   // Where lane j's slot in scene i sits: past the pinned header strip and rail.
   const at = (j: number, i: number) => (across ? `${j + 2} / ${i + 2}` : `${i + 2} / ${j + 2}`);
   const STATE = ['', 'Stopped', 'Queued', 'Playing', 'Recording', 'Recording'];
@@ -89,26 +113,27 @@
 {/snippet}
 
 {#snippet stop(l: Lane)}
-  <button class="stop" use:tap={() => guard() && app.send({ t: 'stopSlot', id: l.id })} aria-label="Stop {tracks.get(l.id)?.name}"><span class="sq"></span>Stop</button>
+  <button class="stop" use:tap={() => guard() && launchOnce('stop:' + l.id, () => app.send({ t: 'stopSlot', id: l.id }))} aria-label="Stop {tracks.get(l.id)?.name}"><span class="sq"></span><span class="stxt">Stop</span></button>
 {/snippet}
 
 {#snippet stopAll()}
-  <button class="stop all" use:tap={() => guard() && app.send({ t: 'stopAll' })} aria-label="Stop all clips"><span class="sq"></span>All</button>
+  <button class="stop all" use:tap={() => guard() && launchOnce('stopAll', () => app.send({ t: 'stopAll' }))} aria-label="Stop all clips"><span class="sq"></span><span class="stxt">All</span></button>
 {/snippet}
 
 {#snippet sceneButton(i: number)}
   <button class="scene" class:queued={sceneQueued(i)} class:sel={rowSelected(s, i)}
-    use:tap={{ tap: () => guard() && app.send({ t: 'scene', i }), hold: holdCancelScene(i) }}
+    use:tap={{ tap: () => guard() && launchOnce('scene:' + i, () => app.send({ t: 'scene', i })), hold: holdCancelScene(i) }}
     aria-label="Launch scene {i + 1}{sceneQueued(i) ? ' — queued, hold to cancel' : ''}">
-    <span class="tri"></span>Scene {i + 1}
+    <span class="tri"></span><span class="sword">Scene</span> <span class="snum">{i + 1}</span>
   </button>
 {/snippet}
 
-<div class="scroll">
+<div class="scroll" bind:this={scrollEl}>
   {#if !s}
     <div class="loading">Loading…</div>
   {:else}
-    <div class="grid" class:across style:grid-template-columns={cols} style:grid-template-rows={rows}>
+    <div class="grid" class:across class:compact={cell < 76}
+         style:--cell="{cell}px" style:grid-template-columns={cols} style:grid-template-rows={rows}>
       <!-- The corner where the two pinned strips meet. -->
       <div class="c pin pin-t pin-l corner" style:grid-area="1 / 1">
         {#if across}{@render stopAll()}{:else}<span class="label">Scene</span>{/if}
@@ -137,7 +162,7 @@
                 <div class="clip empty"></div>
               {:else}
                 <button class="clip group" class:playing={g.playing} style:--gc={colourOf(l.id)}
-                  use:tap={{ tap: () => guard() && app.send({ t: 'launch', id: l.id, i }), hold: holdCancel(l.id, i, l.members) }}
+                  use:tap={{ tap: () => guard() && launchOnce('clip:' + l.id + ':' + i, () => app.send({ t: 'launch', id: l.id, i })), hold: holdCancel(l.id, i, l.members) }}
                   aria-label="{tracks.get(l.id)?.name} · scene {i + 1}: {g.has} of {g.of} tracks{g.playing ? ', playing' : ''}">
                   <span class="top"><span class="tri" class:on={g.playing}></span><span class="len">{g.has} of {g.of}</span></span>
                   <span class="mbars">
@@ -159,7 +184,7 @@
               {:else}
                 <button class="clip" class:playing={st === 3} class:queued={st === 2} class:rec
                   style:--tc={col} style:--tc-ink={col ? look.inkOn(col) : undefined}
-                  use:tap={{ tap: () => guard() && app.send({ t: 'launch', id: l.id, i }), hold: holdCancel(l.id, i) }}
+                  use:tap={{ tap: () => guard() && launchOnce('clip:' + l.id + ':' + i, () => app.send({ t: 'launch', id: l.id, i })), hold: holdCancel(l.id, i) }}
                   aria-label="{pv?.nm ?? t?.name} · scene {i + 1}: {STATE[st].toLowerCase()}{st === 2 ? ', hold to cancel' : ''}">
                   <span class="top">
                     {#if st === 3}<span class="ptri"></span>{:else if rec}<span class="rdot"></span>{/if}
@@ -184,7 +209,8 @@
 
 <style>
   .scroll { flex: 1; min-height: 0; overflow: auto; touch-action: pan-x pan-y; overscroll-behavior: contain; }
-  .grid { display: grid; min-width: min-content; }
+  /* One square per cell: the rail, track headers, Stops, Stop All and clips all use --cell. */
+  .grid { display: grid; width: max-content; }
   /* Every cell carries its half of the 4 px gap as padding, so a pinned cell's ground covers
      the gap too and the clips slide under it unseen. */
   .c { padding: 2px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -197,24 +223,25 @@
   .pin-l { left: 0; }
   .pin-b { bottom: 0; }
   .pin.corner { z-index: 3; }
-  .label { display: flex; align-items: center; padding-left: 4px; }
+  .label { display: flex; align-items: center; justify-content: center; padding: 0 2px; font-size: 10px; font-weight: 600; color: var(--text-tertiary); text-align: center; background: var(--surface-raised); border: 1px solid var(--seam); box-shadow: var(--bevel); border-radius: min(var(--r-cell), 14px); }
 
   /* Track names: a colour bar and the name; a group's name folds and unfolds its tracks. A
      track inside a group carries the group's colour — a line over its name, or indented under
      it when tracks run down. */
-  .head { gap: 4px; }
-  .name { flex: 1; display: flex; align-items: center; gap: 6px; padding: 0 6px; min-width: 0; text-align: left; border-radius: min(var(--r-cell), 14px); }
-  .across .name { flex: none; height: 20px; padding-left: calc(4px + var(--depth, 0) * 8px); }
+  .head { gap: 2px; }
+  .name { flex: 1; display: flex; align-items: center; gap: 6px; padding: 0 6px; min-width: 0; min-height: 0; text-align: left; background: var(--surface-raised); border: 1px solid var(--seam); box-shadow: var(--bevel); border-radius: min(var(--r-cell), 14px); }
+  .across .name { flex: 0 0 38%; height: auto; padding: 2px 5px 2px calc(5px + var(--depth, 0) * 7px); }
   .head.member.pin-t .name { box-shadow: inset 0 2px 0 var(--gc); border-radius: 0; }
   .head.member.pin-l .name { box-shadow: inset 2px 0 0 var(--gc); border-radius: 0; }
   .name .bar { width: 3px; height: 14px; border-radius: min(var(--r-fine), 1px); flex: none; }
-  .name b { font-size: 12px; font-weight: 600; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name b { font-size: 12px; font-weight: 600; line-height: 1.15; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; line-clamp: 2; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
   .name i { font-style: normal; font-size: 10px; color: var(--text-tertiary); flex: none; }
   .name.grp:active { background: var(--bg-sunken); }
   .chev { flex: none; width: 0; height: 0; border-left: 5px solid var(--text-secondary); border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform var(--ease); }
   .chev.open { transform: rotate(90deg); }
 
-  .scene { display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: min(var(--r-cell), 14px); background: var(--surface-raised); border: 1px solid var(--seam); box-shadow: var(--bevel); font-size: 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+  .scene { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; border-radius: min(var(--r-cell), 14px); background: var(--surface-raised); border: 1px solid var(--seam); box-shadow: var(--bevel); font-size: 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+  .scene .snum { font-variant-numeric: tabular-nums; }
   .tri { flex: none; width: 0; height: 0; border-left: 9px solid var(--text-secondary); border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
   .tri.on { border-left-color: var(--success); }
   /* A queued scene blinks Caution until its launch point, as on the desktop (issue 480: hold to cancel). */
@@ -249,6 +276,29 @@
 
   .stop { display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: min(var(--r-cell), 14px); background: var(--surface-raised); border: 1px solid var(--seam); box-shadow: var(--bevel); font-size: 12px; font-weight: 500; color: var(--text-secondary); }
   .across .head .stop { flex: 1; min-height: 0; }
-  .sq { width: 9px; height: 9px; border-radius: calc(var(--r-fine) / 2); background: currentColor; }
+  .sq { width: 9px; height: 9px; border-radius: calc(var(--r-fine) / 2); background: currentColor; flex: none; }
+
+  /* Small squares keep the touch target but drop what no longer fits: lengths, previews, the
+     word "Scene", the Stop label. The name wraps to two lines instead. */
+  .compact .label { font-size: 8.5px; }
+  .compact .clip { padding: 4px 5px; gap: 2px; }
+  .compact .clip .pv, .compact .clip .len { display: none; }
+  .compact .clip.group .len { display: inline; font-size: 9px; }
+  .compact .clip .top { height: auto; gap: 3px; }
+  .compact .cn { font-size: 10px; white-space: normal; line-height: 1.15; display: -webkit-box; line-clamp: 2; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .compact .mbars { display: none; }
+  .compact .head { gap: 1px; }
+  .compact .name { padding: 0 4px; gap: 3px; }
+  .compact .name .bar { width: 2px; height: 10px; }
+  .compact .name b { font-size: 10px; }
+  .compact .name i { display: none; }
+  .grid.compact.across .name { flex-basis: 42%; padding: 1px 4px 1px calc(4px + var(--depth, 0) * 5px); }
+  .compact .scene { gap: 4px; padding: 0 4px; font-size: 10px; }
+  .compact .scene .sword { display: none; }
+  .compact .scene .snum { font-size: 13px; }
+  .compact .stop { gap: 0; font-size: 0; }
+  .compact .stop .stxt { display: none; }
+  .compact .sq { width: 12px; height: 12px; }
+  .compact .chev { border-left-width: 4px; border-top-width: 3px; border-bottom-width: 3px; }
   .loading { padding: 20px; font-size: 12px; color: var(--text-tertiary); }
 </style>

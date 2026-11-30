@@ -167,6 +167,21 @@ void Engine::launchSlot(int32_t trackId, int32_t scene) {
     launchSlotVel(trackId, scene, 1.0f);
 }
 
+void Engine::triggerSlot(int32_t trackId, int32_t scene) {
+    auto t = findTrackAuthoring(trackId);
+    if (!t || !t->sessionPlayer || !sessionLaunchable(*t)) return;
+    // A mapped pad is a Trigger: relaunch the clip whatever its launch mode (a Toggle slot
+    // would stop instead), but keep Repeat and the slot's own quantum as they are.
+    const bool wasForce = forceSlotLaunch_;
+    forceSlotLaunch_ = true;
+    launchSlotImpl(*t, scene, 1.0f, false);
+    forceSlotLaunch_ = wasForce;
+    if (!transport_.uiIsPlaying()) {
+        arrangementActive_.store(false, std::memory_order_relaxed);
+        playClock();
+    }
+}
+
 int32_t Engine::resyncPlayingSlots() {
     if (!authoring_) return 0;
     int32_t n = 0;

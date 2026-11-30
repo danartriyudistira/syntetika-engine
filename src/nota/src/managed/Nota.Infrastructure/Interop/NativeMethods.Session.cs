@@ -34,6 +34,9 @@ internal static partial class NativeMethods
     [LibraryImport(Lib, EntryPoint = "nota_session_set_launch_quant")]
     internal static partial NotaResult SessionSetLaunchQuant(IntPtr engine, double beats);
 
+    [LibraryImport(Lib, EntryPoint = "nota_session_trigger_slot")]
+    internal static partial NotaResult SessionTriggerSlot(IntPtr engine, int trackId, int scene);
+
     [LibraryImport(Lib, EntryPoint = "nota_session_launch_slot")]
     internal static partial NotaResult SessionLaunchSlot(IntPtr engine, int trackId, int scene);
 

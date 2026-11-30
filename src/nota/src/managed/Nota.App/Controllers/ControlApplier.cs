@@ -32,6 +32,11 @@ public sealed class ControlApplier(IAudioEngine engine)
 
     /// <summary>A Select button asked for this track (the main window selects it like a header click).</summary>
     public event Action<int>? TrackSelectRequested;
+    /// <summary>Session mappings (MIDI Learn): launch one track's clip, a scene row, stop a track or all.</summary>
+    public Action<int, int>? SessionSlotRequested { get; set; }
+    public Action<int>? SessionSceneRequested { get; set; }
+    public Action<int>? SessionStopTrackRequested { get; set; }
+    public Action? SessionStopAllRequested { get; set; }
 
     /// <summary>Ends controller movements after their pause; call on every UI tick.</summary>
     public void Poll(long nowMs)
@@ -286,6 +291,10 @@ public sealed class ControlApplier(IAudioEngine engine)
                 break;
             case MidiTargetKind.TrackArm: engine.SetTrackArmed(t.TrackId, !(TrackInfo(t.TrackId)?.Armed > 0)); break;
             case MidiTargetKind.TrackSelect: TrackSelectRequested?.Invoke(t.TrackId); break;
+            case MidiTargetKind.SessionSlot: SessionSlotRequested?.Invoke(t.TrackId, t.ParamIndex); break;
+            case MidiTargetKind.SessionScene: SessionSceneRequested?.Invoke(t.ParamIndex); break;
+            case MidiTargetKind.SessionStopTrack: SessionStopTrackRequested?.Invoke(t.TrackId); break;
+            case MidiTargetKind.SessionStopAll: SessionStopAllRequested?.Invoke(); break;
             case MidiTargetKind.RackChainMute when t.DeviceIndex <= MidiTarget.MidiRackBase:
             {
                 int mi = MidiTarget.MidiRackBase - t.DeviceIndex;

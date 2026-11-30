@@ -167,6 +167,8 @@ public interface IAudioEngine : IDisposable
     void SetSessionSlotGain(int trackId, int scene, float gain);
     void SetLaunchQuant(double beats);
     void LaunchSlot(int trackId, int scene);
+    /// <summary>MIDI-mapped Trigger: launch/restart the slot even when its mode is Toggle.</summary>
+    void TriggerSessionSlot(int trackId, int scene);
     void StopSlot(int trackId);
     void LaunchScene(int scene);
     void StopScene(int scene);
@@ -1517,8 +1519,9 @@ public interface IAudioEngine : IDisposable
     void SetMpe(bool enabled, int bendRange);
     void ApplyMidi();
 
-    // --- MIDI learn: drain incoming CC/note-on events (4 int32 per event) ---
-    int PollMidiControlEvents(int[] quadBuffer);
+    // --- MIDI learn: drain incoming CC/note-on events (5 int32 per event:
+    // kind, channel, number, value, source port index) ---
+    int PollMidiControlEvents(int[] quintBuffer);
 
     // --- control surfaces (specs/051) ----------------------------------------
     /// <summary>Bumped when MIDI ports appear / disappear; on a change, <see cref="ApplyMidi"/>

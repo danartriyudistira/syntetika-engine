@@ -97,6 +97,7 @@
             <NativeMenuItem Header="{app:T 'main.av_offset'}" app:Commands.Id="view.avOffset"/>
             <NativeMenuItem Header="{app:T 'main.mapping'}" app:Commands.Id="view.mapping" ToggleType="CheckBox"/>
             <NativeMenuItem Header="{app:T 'main.connect_phone'}" app:Commands.Id="view.connectPhone"/>
+            <NativeMenuItem Header="{app:T 'main.touch_mode'}" app:Commands.Id="view.touchMode"/>
             <NativeMenuItem Header="{app:T 'main.articulation_maps'}" app:Commands.Id="view.articulationMaps"/>
             <NativeMenuItemSeparator/>
             <NativeMenuItem Header="{app:T 'main.toggle_browser'}" app:Commands.Id="view.toggleBrowser"/>
@@ -412,6 +413,16 @@
                        Fill="{DynamicResource Brush.BorderStrong}"/>
             </StackPanel>
           </ToggleButton>
+          <Button x:Name="TouchBtn" Classes="chip" Click="OnTouchModeClick"
+                  ToolTip.Tip="{app:T 'main.touch_mode'}"
+                  AutomationProperties.Name="{app:T 'main.touch_mode'}">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <app:Glyph Kind="Phone" Size="11"
+                         Foreground="{Binding $parent[Button].Foreground}"/>
+              <TextBlock Text="{app:T 'main.touch'}" VerticalAlignment="Center"
+                         Foreground="{Binding $parent[Button].Foreground}"/>
+            </StackPanel>
+          </Button>
           <Button x:Name="RemoteBtn" Classes="chip" Click="OnRemoteClick"
                   ToolTip.Tip="{app:T 'main.play_and_control_nota_from'}">
             <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">

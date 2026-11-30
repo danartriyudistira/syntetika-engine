@@ -227,14 +227,14 @@ public sealed partial class NotaEngine
     public void ApplyMidi()
     { ThrowIfDisposed(); Check(NativeMethods.MidiApply(_handle)); }
 
-    /// <summary>MIDI-learn: drains incoming CC/note-on events into <paramref name="quadBuffer"/>
-    /// (4 int32 per event: kind, channel, number, value) and returns the event count.
+    /// <summary>MIDI-learn: drains incoming CC/note-on events into <paramref name="quintBuffer"/>
+    /// (5 int32 per event: kind, channel, number, value, source) and returns the event count.
     /// The buffer is caller-owned and reused each tick to avoid per-frame allocation.</summary>
-    public int PollMidiControlEvents(int[] quadBuffer)
+    public int PollMidiControlEvents(int[] quintBuffer)
     {
         ThrowIfDisposed();
-        if (quadBuffer is null || quadBuffer.Length < 4) return 0;
-        return NativeMethods.MidiPollControlEvents(_handle, quadBuffer, quadBuffer.Length / 4);
+        if (quintBuffer is null || quintBuffer.Length < 5) return 0;
+        return NativeMethods.MidiPollControlEvents(_handle, quintBuffer, quintBuffer.Length / 5);
     }
 
     // --- control surfaces (specs/051) ---

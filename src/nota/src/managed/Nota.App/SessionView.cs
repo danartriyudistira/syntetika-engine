@@ -78,6 +78,8 @@ public sealed partial class SessionView : UserControl
     // Last playing Session slots, captured just before a global transport stop. Play in this
     // view relaunches this set instead of rolling the Arrangement.
     private readonly List<(int TrackId, int Scene)> _resume = new();
+    /// <summary>The MIDI-learn table, for the mapped badge on a slot.</summary>
+    internal MidiLearnService? LearnService { get; set; }
     // Playable tracks in engine order (audio + instrument): the same order VisualBridge uses
     // for openVJ layers. Kept independent of group folds, so closing a group never moves a
     // track's layer (and the transport Resync can map a layer before Session is first opened).
@@ -460,6 +462,8 @@ public sealed partial class SessionView : UserControl
         if (ColumnFor(trackId) is not null) Select(new Selection(SelKind.Slot, trackId, scene));
     }
 
+    internal void InvalidateMidiBadges() => InvalidateAll();
+
     private void InvalidateAll()
     {
         foreach (var c in _cols) { foreach (var cell in c.Cells) cell.InvalidateVisual(); c.Header?.Sync(); }
@@ -647,7 +651,7 @@ public sealed partial class SessionView : UserControl
         return true;
     }
 
-    private void LaunchSceneRow(int scene)
+    private void LaunchSceneRow(int scene, bool select = true)
     {
         // Syntetika Engine: schedule each track's visual on that clip's own launch quantum,
         // and stop layers whose scene slot stops the track.
@@ -664,7 +668,8 @@ public sealed partial class SessionView : UserControl
             }
         }
         _engine.LaunchScene(scene);
-        Select(new Selection(SelKind.Scene, 0, _selectNextOnLaunch ? Math.Min(scene + 1, _deckEnd - 1) : scene));
+        if (select)
+            Select(new Selection(SelKind.Scene, 0, _selectNextOnLaunch ? Math.Min(scene + 1, _deckEnd - 1) : scene));
     }
 
     private void LaunchGroup(Column g, int scene)
@@ -795,6 +800,43 @@ public sealed partial class SessionView : UserControl
             if (c.Kind == ColKind.Group) LaunchGroup(c, _sel.Scene);
             else _engine.LaunchSlot(c.TrackId, _sel.Scene);
         }
+    }
+
+    /// <summary>A MIDI-mapped Session clip, default Trigger: launch/restart it even when its
+    /// own launch mode is Toggle. An empty mapped slot stops its track, like the stop button.</summary>
+    internal void LaunchSlotFromMidi(int trackId, int scene)
+    {
+        if (scene < 0 || scene >= _engine.SceneCount) return;   // a deleted scene: the position is gone
+        // Mappings follow the scene position, not the open deck: a pad keeps working after
+        // the user pages the deck, and it never steals the page they are performing on.
+        // The launch also works before the Session view was ever built (mappings outlive it).
+        if (!SlotFilled(trackId, scene))
+        {
+            if (VisualBridge.Current is { } sb) sb.StopLayer(VisualLayer(trackId), sb.NextQuantumBeat());
+            _engine.StopSlot(trackId);
+            UpdateStates();
+            return;
+        }
+        if (VisualBridge.Current is { } bridge)
+            SendSlotVisual(bridge, trackId, scene, immediate: false, restart: true);
+        _engine.TriggerSessionSlot(trackId, scene);
+        UpdateStates();
+    }
+
+    /// <summary>A MIDI-mapped scene row: launch it like the scene rail's play triangle.</summary>
+    internal void LaunchSceneFromMidi(int scene)
+    {
+        if (scene < 0 || scene >= _engine.SceneCount) return;
+        LaunchSceneRow(scene, select: InDeck(scene));
+        UpdateStates();
+    }
+
+    /// <summary>A MIDI-mapped track stop.</summary>
+    internal void StopTrackFromMidi(int trackId)
+    {
+        if (VisualBridge.Current is { } bridge) bridge.StopLayer(VisualLayer(trackId), bridge.NextQuantumBeat());
+        _engine.StopSlot(trackId);
+        UpdateStates();
     }
 
     /// <summary>Resolume-style resync: every Session clip that is playing now jumps back to

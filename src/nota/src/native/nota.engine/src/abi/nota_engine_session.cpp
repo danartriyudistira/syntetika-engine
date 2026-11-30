@@ -47,6 +47,12 @@ NotaResult nota_session_launch_slot(NotaEngine* e, int32_t track_id, int32_t sce
     ENG(e)->launchSlot(track_id, scene);
     return NOTA_OK;
 }
+
+NotaResult nota_session_trigger_slot(NotaEngine* e, int32_t track_id, int32_t scene) {
+    if (!e) return NOTA_ERR_INVALID_ARG;
+    ENG(e)->triggerSlot(track_id, scene);
+    return NOTA_OK;
+}
 NotaResult nota_session_stop_slot(NotaEngine* e, int32_t track_id) {
     if (!e) return NOTA_ERR_INVALID_ARG;
     ENG(e)->stopSlot(track_id);
