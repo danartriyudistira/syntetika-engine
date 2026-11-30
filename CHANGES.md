@@ -9,6 +9,15 @@ diffs are in `patches/`.
   (`#8CFF32`) on the product site's black ground. macOS `.icns`, Windows `.ico` and Linux PNG
   assets all come from `src/nota/assets/syntetika-icon.svg`.
 
+## One-window OpenVJ switch (1.0.3)
+
+- An **OpenVJ** button beside Nota's Arrangement/Session/Modular keys switches to the OpenVJ
+  editor in one working window: Nota hides and OpenVJ takes the same bounds. OpenVJ's
+  **Nota** button switches back. Buttons only; View → OpenVJ keeps the old multi-window mode.
+- OpenVJ's top bar gains **Play/Pause**, **Stop** and **Sync**. Nota remains the transport
+  master; Sync restarts every playing Session clip from 0 (A/V) and snaps the visual clock.
+  A closed or crashed OpenVJ returns to Nota automatically.
+
 ## openVJ performance (1.0.3)
 
 - The **adaptive render scale** now measures GPU completion (`on_submitted_work_done`) plus

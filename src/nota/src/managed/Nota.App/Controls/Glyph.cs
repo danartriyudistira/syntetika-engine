@@ -35,7 +35,7 @@ internal enum GlyphKind
     Copy, Cut, Paste, Trash, Duplicate, Split, Consolidate, Stems, Reverse, Folder, Ungroup,
     Palette, Note, Input, Arrow, Grid, Select, Save, List, Compare, Flatten,
     // Path kinds (24-unit grid, see Paths)
-    Arrangement, Session, Modular, Keyboard, Sliders, Downloads, Star, StarFilled, Bookmark, Doc, Midi, Map, History, Sidebar, Options, Search, CaretRight, CaretDown, Levels, Gamepad, Phone, Plug, Library, Appearance, Shortcuts, MidiPort, Action, Track, Device, Preset, Patch, PatchCable, Loop, Overdub, Replace, Speaker, SpeakerMute, SpeakerLow, SpeakerHigh, Metronome, Follow, Snap, Automation, Mixer, Apple, Windows, Linux, ChainLink, Update,
+    Arrangement, Session, Modular, OpenVJ, Keyboard, Sliders, Downloads, Star, StarFilled, Bookmark, Doc, Midi, Map, History, Sidebar, Options, Search, CaretRight, CaretDown, Levels, Gamepad, Phone, Plug, Library, Appearance, Shortcuts, MidiPort, Action, Track, Device, Preset, Patch, PatchCable, Loop, Overdub, Replace, Speaker, SpeakerMute, SpeakerLow, SpeakerHigh, Metronome, Follow, Snap, Automation, Mixer, Apple, Windows, Linux, ChainLink, Update,
     Output, Globe,                 // Settings → Outputs and Language
     Lock, LockOpen,                // a reference (read-only) clip in the multi-clip editor, and the unlocked toggle
     DockIn,                        // PopOut's opposite: bring a floating window back into the main one
@@ -437,6 +437,8 @@ internal sealed class Glyph : Control
     {
         // Clip blocks on three lanes (the Arrangement view), solid.
         [GlyphKind.Arrangement] = (null, "M2.25 3.75 H12 V8.25 H2.25 Z M15 3.75 H21.75 V8.25 H15 Z M6 10.5 H18 V15 H6 Z M2.25 17.25 H9 V21.75 H2.25 Z M12 17.25 H19.5 V21.75 H12 Z"),
+        // An eye: the visual engine (Switch to OpenVJ).
+        [GlyphKind.OpenVJ] = ("M2.5 12 C5.5 7 18.5 7 21.5 12 C18.5 17 5.5 17 2.5 12 Z M12 9.5 A2.5 2.5 0 1 0 12 14.5 A2.5 2.5 0 1 0 12 9.5 Z", null),
         // A grid of clip cells, three tracks by two scenes (the Session view), solid.
         [GlyphKind.Session] = (null, "M2.25 3.75 H7.5 V10.5 H2.25 Z M9.375 3.75 H14.625 V10.5 H9.375 Z M16.5 3.75 H21.75 V10.5 H16.5 Z M2.25 13.5 H7.5 V20.25 H2.25 Z M9.375 13.5 H14.625 V20.25 H9.375 Z M16.5 13.5 H21.75 V20.25 H16.5 Z"),
         // Three nodes joined by cables (the Modular view).

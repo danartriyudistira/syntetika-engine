@@ -26,12 +26,12 @@ use openvj_media::live::{self, CameraDevice, LiveSource, LiveStatus, LiveStream,
 use openvj_media::{LoadedMedia, VideoDecoder, VideoInfo};
 use openvj_render::{BcFrame, BcLayout, Engine, THUMB_SIZE, ThumbnailSource};
 use slint::winit_030::WinitWindowAccessor;
-use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, PhysicalPosition, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 
 use crate::browser::{self, Entry};
 use crate::link::Link;
 use crate::midi::{self, MidiPorts};
-use crate::nota_bridge::{Command as NotaCommand, NotaBridge};
+use crate::nota_bridge::{Command as NotaCommand, NotaBridge, UiBounds};
 use crate::player::PlayerState;
 use crate::share_out::{self, ShareOutput};
 use crate::{
@@ -806,9 +806,25 @@ impl App {
     }
 
     /// Nota's View ▸ OpenVJ: show or hide the editor window.
-    fn show_ui_window(&mut self, ui: &MainWindow, show: bool) {
+    fn show_ui_window(&mut self, ui: &MainWindow, show: bool, bounds: Option<UiBounds>) {
+        eprintln!("openVJ: editor show={show} bounds={bounds:?}");
         if show {
+            // Show first: macOS may ignore geometry on a window the compositor has not seen.
             let _ = ui.show();
+            if let Some(b) = bounds {
+                let w = ui.window();
+                w.set_fullscreen(false);
+                if w.is_maximized() {
+                    w.set_maximized(false);
+                }
+                w.set_position(PhysicalPosition::new(b.x, b.y));
+                w.set_size(PhysicalSize::new(b.w, b.h));
+                if b.fullscreen {
+                    w.set_fullscreen(true);
+                } else if b.maximized {
+                    w.set_maximized(true);
+                }
+            }
             // Raise and activate the window once, so checking View ▸ OpenVJ visibly pops it
             // up instead of leaving it behind Nota. It is not always-on-top afterwards.
             ui.window().with_winit_window(|w| w.focus_window());
@@ -818,6 +834,28 @@ impl App {
             let _ = ui.hide();
         }
         self.ui_shown(show);
+    }
+
+    /// Play/pause/stop from openVJ's top bar: Nota remains the transport master.
+    pub fn nota_transport(&self, action: &str) {
+        eprintln!("openVJ: transport {action}");
+        if let Some(bridge) = &self.nota {
+            bridge.send_transport(action);
+        }
+    }
+
+    /// Sync (A/V) from openVJ: restart Nota's playing Session clips and snap the visual
+    /// clock to the latest Nota sample, so sound and picture start together from 0.
+    pub fn nota_sync(&mut self) {
+        eprintln!("openVJ: sync A/V");
+        if let Some(bridge) = &self.nota {
+            bridge.send_resync();
+            if let Some(sample) = bridge.clock() {
+                let target = sample.beat + openvj_core::beats(sample.at.elapsed().as_secs_f64(), sample.bpm);
+                self.nota_beat = Some(target);
+                self.beat_clock.sync(self.now(), target, sample.bpm);
+            }
+        }
     }
 
     /// Records the editor window's visibility and tells Nota, which mirrors it in its menu.
@@ -1161,7 +1199,7 @@ impl App {
                     self.send_comp_state(0);
                 }
                 NotaCommand::VizOutput { show } => self.show_output_window(out, show),
-                NotaCommand::VizUi { show } => self.show_ui_window(ui, show),
+                NotaCommand::VizUi { show, bounds } => self.show_ui_window(ui, show, bounds),
                 NotaCommand::VizMapping { show } => self.show_mapping_window(show),
                 NotaCommand::VizPerf { mode } => self.performance_mode_picked(mode),
                 NotaCommand::VizOffset { ms } => {
@@ -2317,6 +2355,9 @@ impl App {
         self.frame_time += (dt - self.frame_time) * 0.1;
         let beat = self.update_tempo(now, dt as f64);
         self.nota_tick(now, beat, ui, out);
+        if let Some(sample) = self.nota.as_ref().and_then(|b| b.clock()) {
+            ui.set_nota_playing(sample.playing);
+        }
         self.viz_poll(now);
         let live = self.comp.live_clip_ids();
         self.comp.tick(now, beat);

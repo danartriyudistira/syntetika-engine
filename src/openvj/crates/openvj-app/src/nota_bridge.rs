@@ -62,6 +62,17 @@ pub struct LayoutTrack {
     pub kind: i64,
 }
 
+/// Editor-window bounds requested by Nota's one-window switch, in physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UiBounds {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+    pub maximized: bool,
+    pub fullscreen: bool,
+}
+
 #[derive(Clone, Debug)]
 pub enum Command {
     Scene { col: usize, at_beat: f64, deck: Option<usize> },
@@ -105,8 +116,8 @@ pub enum Command {
     VizComp { master: Option<f32>, crossfader: Option<f32>, curve: Option<String> },
     /// Show or hide the output window (Nota's View ▸ Visual Output).
     VizOutput { show: bool },
-    /// Show or hide the editor window (Nota's View ▸ OpenVJ).
-    VizUi { show: bool },
+    /// Show or hide the editor window (Nota's View ▸ OpenVJ, or the one-window switch).
+    VizUi { show: bool, bounds: Option<UiBounds> },
     /// Show or hide the output mapping window (Nota's View ▸ Projection Mapping).
     VizMapping { show: bool },
     /// Performance profile from Nota: 0 Eco 30, 1 Balanced 45, 2 Quality 60.
@@ -168,6 +179,16 @@ impl NotaBridge {
             let _ = stream.write_all(line.as_bytes());
             let _ = stream.write_all(b"\n");
         }
+    }
+
+    /// Ask Nota's transport to play, stop or toggle. Nota stays the master clock.
+    pub fn send_transport(&self, action: &str) {
+        self.send(&format!("{{\"t\":\"notaTransport\",\"action\":\"{action}\"}}"));
+    }
+
+    /// Ask Nota to restart every playing Session clip from 0 (audio + visuals).
+    pub fn send_resync(&self) {
+        self.send("{\"t\":\"notaResync\"}");
     }
 
     /// Commands received since the last frame.
@@ -443,7 +464,23 @@ fn handle(line: &str, tx: &Sender<Command>, clock: &Arc<Mutex<Option<ClockSample
         }
         Some("vizUi") => {
             let show = v.get("show").and_then(|x| x.as_bool()).unwrap_or(true);
-            let _ = tx.send(Command::VizUi { show });
+            let bounds = if show {
+                let num = |key: &str| v.get(key).and_then(|x| x.as_f64());
+                match (num("x"), num("y"), num("w"), num("h")) {
+                    (Some(x), Some(y), Some(w), Some(h)) => Some(UiBounds {
+                        x: x.round() as i32,
+                        y: y.round() as i32,
+                        w: w.max(1.0).round() as u32,
+                        h: h.max(1.0).round() as u32,
+                        maximized: v.get("maximized").and_then(|x| x.as_bool()).unwrap_or(false),
+                        fullscreen: v.get("fullscreen").and_then(|x| x.as_bool()).unwrap_or(false),
+                    }),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let _ = tx.send(Command::VizUi { show, bounds });
         }
         Some("vizMapping") => {
             let show = v.get("show").and_then(|x| x.as_bool()).unwrap_or(true);

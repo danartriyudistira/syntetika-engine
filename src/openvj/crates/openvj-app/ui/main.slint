@@ -690,6 +690,13 @@ component Toolbar inherits Rectangle {
     in property <bool> midi-on;
     in property <int> layout;
     callback layout-picked(int);
+    // Hosted by Nota: one-window switch and transport remote.
+    in property <bool> hosted;
+    in property <bool> nota-playing;
+    callback switch-nota();
+    callback nota-play();
+    callback nota-stop();
+    callback nota-sync();
     // Automix is playing; shown as a chip (click stops it) outside the Player layout.
     in property <bool> automix-on;
     callback automix-stop();
@@ -732,6 +739,31 @@ component Toolbar inherits Rectangle {
         padding-right: 10px;
         spacing: 10px;
         alignment: stretch;
+
+        // Hosted by Nota: one-window switch and transport, kept at the far left.
+        if root.hosted: HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 6px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            FlatButton {
+                text: "◀ NOTA";
+                clicked => { root.switch-nota(); }
+            }
+            FlatButton {
+                text: root.nota-playing ? "PLAY ●" : "PLAY";
+                active: root.nota-playing;
+                clicked => { root.nota-play(); }
+            }
+            FlatButton {
+                text: "STOP";
+                clicked => { root.nota-stop(); }
+            }
+            FlatButton {
+                text: "SYNC";
+                clicked => { root.nota-sync(); }
+            }
+        }
 
         // Layout menu (Mixer, Player, Synthesis), at the top left as in openDJ.
         HorizontalLayout {
@@ -868,7 +900,7 @@ component Toolbar inherits Rectangle {
             FlatButton {
                 text: "−";
                 width: 24px;
-                enabled: !root.clock-on;
+                enabled: !root.clock-on && !root.hosted;
                 clicked => { root.nudge-bpm(-1); }
             }
             Rectangle {
@@ -887,13 +919,13 @@ component Toolbar inherits Rectangle {
             FlatButton {
                 text: "+";
                 width: 24px;
-                enabled: !root.clock-on;
+                enabled: !root.clock-on && !root.hosted;
                 clicked => { root.nudge-bpm(1); }
             }
             FlatButton {
                 text: "TAP";
                 width: 44px;
-                enabled: !root.clock-on;
+                enabled: !root.clock-on && !root.hosted;
                 midi-id: "tap";
                 clicked => { root.tap(); }
             }
@@ -1501,6 +1533,13 @@ export component MainWindow inherits Window {
     in-out property <int> layout;
     // Called after the layout changes, so the app can remember it.
     callback layout-changed(int);
+    // Hosted by Nota: one-window switch and transport remote.
+    in property <bool> hosted;
+    in property <bool> nota-playing;
+    callback switch-nota();
+    callback nota-play();
+    callback nota-stop();
+    callback nota-sync();
 
     // Player layout (layouts.slint).
     in property <string> playlist-name;
@@ -1652,6 +1691,12 @@ export component MainWindow inherits Window {
                 midi-on: root.midi-on;
                 layout: root.layout;
                 layout-picked(i) => { root.set-layout(i); keys.focus(); }
+                hosted: root.hosted;
+                nota-playing: root.nota-playing;
+                switch-nota => { root.switch-nota(); }
+                nota-play => { root.nota-play(); }
+                nota-stop => { root.nota-stop(); }
+                nota-sync => { root.nota-sync(); }
                 automix-on: root.automix-on;
                 automix-stop => { root.automix-toggle(); }
                 audio-toggle => { root.audio-toggle(); }

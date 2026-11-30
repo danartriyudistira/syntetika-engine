@@ -210,6 +210,15 @@
               </ToggleButton>
             </StackPanel>
           </Border>
+          <!-- One-window switch: hide Nota and show the OpenVJ editor over the same bounds.
+               View → OpenVJ keeps the old multi-window behaviour. -->
+          <Button x:Name="OpenVjSwitchBtn" Classes="pill" Margin="6,0,0,0" Height="22" Click="OnSwitchToOpenVj"
+                  ToolTip.Tip="{app:T 'main.switch_to_openvj'}" AutomationProperties.Name="{app:T 'main.switch_to_openvj'}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <app:Glyph Kind="OpenVJ" Size="13"/>
+              <TextBlock Text="{app:T 'common.openvj'}" FontSize="10" FontWeight="Medium" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
         </StackPanel>
 
         <!-- Transport and timing: the transport keys in their well, then the position, the

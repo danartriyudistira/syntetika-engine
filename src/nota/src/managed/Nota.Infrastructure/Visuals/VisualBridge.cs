@@ -54,6 +54,9 @@ namespace Nota.Infrastructure.Visuals;
 /// kind and name, the appearance hash of the still, and where its cached PNG is.</summary>
 public sealed record SlotVisual(string Kind, string Name, string Hash, string? ThumbPath, bool Live);
 
+/// <summary>Where openVJ's editor should appear when Nota switches to it (physical pixels).</summary>
+public readonly record struct VisualUiBounds(double X, double Y, double W, double H, bool Maximized, bool Fullscreen);
+
 public sealed class VisualBridge : IDisposable
 {
     /// <summary>Raised on a bridge thread when openVJ asks Nota to launch a Session slot.</summary>
@@ -154,6 +157,8 @@ public sealed class VisualBridge : IDisposable
     private volatile bool _uiOpen;
     /// <summary>Last editor show/hide Nota asked for; replayed on reconnect.</summary>
     private volatile bool _uiWanted;
+    /// <summary>The bounds sent with the last editor show, replayed on reconnect.</summary>
+    private VisualUiBounds? _uiBounds;
     /// <summary>openVJ reported that its projection-mapping window is on screen (`vizMappingState`).</summary>
     private volatile bool _mappingOpen;
     /// <summary>Last mapping show/hide Nota asked for; replayed on reconnect.</summary>
@@ -173,6 +178,10 @@ public sealed class VisualBridge : IDisposable
 
     /// <summary>Raised on a bridge thread when openVJ's editor window opens or closes.</summary>
     public event Action<bool>? UiOpenChanged;
+    /// <summary>Play/pause/stop requested from openVJ's transport buttons.</summary>
+    public event Action<string>? TransportRequested;
+    /// <summary>openVJ's Sync (A/V) button: restart Nota's playing Session clips.</summary>
+    public event Action? ResyncRequested;
 
     /// <summary>Raised on a bridge thread when the mapping window opens or closes.</summary>
     public event Action<bool>? MappingOpenChanged;
@@ -1223,7 +1232,7 @@ public sealed class VisualBridge : IDisposable
                 Send("{\"t\":\"vizReset\"}");
             }
             if (_outputWanted) Send("{\"t\":\"vizOutput\",\"show\":true}");
-            if (_uiWanted) Send("{\"t\":\"vizUi\",\"show\":true}");
+            if (_uiWanted) VizUi(true, _uiBounds);
             if (_mappingWanted) Send("{\"t\":\"vizMapping\",\"show\":true}");
             var reader = new Thread(() => ReadLoop(client)) { IsBackground = true, Name = "visual-bridge-read" };
             reader.Start();
@@ -1317,11 +1326,22 @@ public sealed class VisualBridge : IDisposable
         Send($"{{\"t\":\"vizOutput\",\"show\":{(show ? "true" : "false")}}}");
     }
 
-    /// <summary>Shows or hides openVJ's editor window; replayed if the engine reconnects.</summary>
-    public void VizUi(bool show)
+    /// <summary>Shows or hides openVJ's editor window; replayed if the engine reconnects.
+    /// When showing, optional bounds place it over Nota's window (single-window switch).</summary>
+    public void VizUi(bool show, VisualUiBounds? bounds = null)
     {
         _uiWanted = show;
-        Send($"{{\"t\":\"vizUi\",\"show\":{(show ? "true" : "false")}}}");
+        _uiBounds = show ? bounds : null;
+        if (!show)
+        {
+            Send("{\"t\":\"vizUi\",\"show\":false}");
+            return;
+        }
+        if (bounds is { } b)
+            Send(string.Create(CultureInfo.InvariantCulture,
+                $"{{\"t\":\"vizUi\",\"show\":true,\"x\":{b.X},\"y\":{b.Y},\"w\":{b.W},\"h\":{b.H},\"maximized\":{(b.Maximized ? "true" : "false")},\"fullscreen\":{(b.Fullscreen ? "true" : "false")}}}"));
+        else
+            Send("{\"t\":\"vizUi\",\"show\":true}");
     }
 
     /// <summary>Shows or hides openVJ's projection-mapping window; replayed on reconnect.</summary>
@@ -1369,6 +1389,37 @@ public sealed class VisualBridge : IDisposable
     /// <summary>Handles messages about the engine itself; true when consumed here.</summary>
     private bool HandleControlMessage(string line)
     {
+        // openVJ's transport buttons: Nota stays the transport master, so the visual window
+        // can play, stop and resync without bringing the Nota window back.
+        if (line.Contains("\"t\":\"notaTransport\"", StringComparison.Ordinal))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                var v = doc.RootElement;
+                if (!v.TryGetProperty("t", out var t) || t.GetString() != "notaTransport") return false;
+                string action = v.TryGetProperty("action", out var a) ? a.GetString() ?? "" : "";
+                if (action is "play" or "stop" or "toggle")
+                {
+                    try { TransportRequested?.Invoke(action); }
+                    catch (Exception ex) { AppLog("transport handler failed: " + ex.Message); }
+                }
+                return true;
+            }
+            catch (JsonException) { return false; }
+        }
+        if (line.Contains("\"t\":\"notaResync\"", StringComparison.Ordinal))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                if (!doc.RootElement.TryGetProperty("t", out var t) || t.GetString() != "notaResync") return false;
+                try { ResyncRequested?.Invoke(); }
+                catch (Exception ex) { AppLog("resync handler failed: " + ex.Message); }
+                return true;
+            }
+            catch (JsonException) { return false; }
+        }
         // openVJ's deck tab: Nota is the source of truth for decks, so switch its Session deck
         // too (the Session view refreshes; no `vizDeck` goes back).
         if (line.Contains("\"t\":\"deck\"", StringComparison.Ordinal))

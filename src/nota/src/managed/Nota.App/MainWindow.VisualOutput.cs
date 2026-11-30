@@ -8,6 +8,9 @@
 // `vizUiState`), which keeps the menu checkmarks right even when a window is closed in openVJ.
 
 using System;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Nota.Application.Localization;
 using Nota.Infrastructure.Visuals;
@@ -20,6 +23,15 @@ public partial class MainWindow
     private bool _openVjShown;
     private bool _mappingShown;
     private bool _visualOutputAttached;
+    // One-window switch: Nota hides while the OpenVJ editor takes its place.
+    private bool _notaHiddenForVisual;
+    private bool _visualSwitchPending;
+    private WindowState _notaStateBeforeVisual;
+    private PixelPoint _notaPosBeforeVisual;
+    private Size _notaSizeBeforeVisual;
+    private DispatcherTimer? _visualSwitchTimer;
+    private DispatcherTimer? _visualReturnWatch;
+    private int _visualDisconnectedTicks;
     /// <summary>The A/V offset dialog, while it is open.</summary>
     private VisualOffsetWindow? _offsetWindow;
     /// <summary>The metronome state before calibration, restored when the dialog closes.</summary>
@@ -72,6 +84,120 @@ public partial class MainWindow
                 : Loc.T("main.openvj_window_hidden");
         if (_openVjShown && !bridge.Connected) VisualEngineProcess.Current?.Start();
         UpdateVisualEngineActivity();
+    }
+
+    /// <summary>Nota's OpenVJ button: show the OpenVJ editor over Nota's window, then hide
+    /// Nota. The old View → OpenVJ window (multi-window) stays untouched.</summary>
+    private void OnSwitchToOpenVj(object? sender, RoutedEventArgs e) => SwitchToOpenVj();
+
+    private void SwitchToOpenVj()
+    {
+        if (_notaHiddenForVisual || _visualSwitchPending) return;
+        if (VisualBridge.Current is not { } bridge)
+        {
+            if (_vm is not null) _vm.StatusText = Loc.T("main.visual_output_offline");
+            return;
+        }
+        if (!bridge.Connected && VisualEngineProcess.Current is not { IsAvailable: true })
+        {
+            if (_vm is not null) _vm.StatusText = Loc.T("main.visual_output_offline");
+            return;
+        }
+        VisualEngineProcess.Current?.Start();
+        _notaStateBeforeVisual = WindowState;
+        _notaPosBeforeVisual = Position;
+        _notaSizeBeforeVisual = ClientSize;
+        // A native fullscreen Space would be left empty while Nota is hidden; show OpenVJ
+        // maximized on the same display and restore Nota's fullscreen afterwards.
+        bool fullscreen = WindowState == WindowState.FullScreen;
+        if (fullscreen) WindowState = WindowState.Maximized;
+        var bounds = new VisualUiBounds(
+            Position.X,
+            Position.Y,
+            ClientSize.Width * RenderScaling,
+            ClientSize.Height * RenderScaling,
+            WindowState == WindowState.Maximized || fullscreen,
+            false);
+        _visualSwitchPending = true;
+        if (_vm is not null) _vm.StatusText = Loc.T("main.openvj_switching");
+        // Let the button's mouse-up finish before the OpenVJ window appears under the pointer:
+        // otherwise that same release can hit OpenVJ's own "Nota" button and switch straight back.
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (!_visualSwitchPending) return;
+            if (VisualBridge.Current is not { } b) { _visualSwitchPending = false; return; }
+            b.VizUi(true, bounds);
+            if (b.UiOpen) { HideNotaForVisual(); return; }
+            _visualSwitchTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            _visualSwitchTimer.Tick -= OnVisualSwitchTimeout;
+            _visualSwitchTimer.Tick += OnVisualSwitchTimeout;
+            _visualSwitchTimer.Start();
+        }, TimeSpan.FromMilliseconds(150));
+    }
+
+    private void OnVisualSwitchTimeout(object? sender, EventArgs e)
+    {
+        _visualSwitchTimer?.Stop();
+        if (!_visualSwitchPending) return;
+        _visualSwitchPending = false;
+        // A late engine reconnect must not pop the editor up after the switch gave up.
+        VisualBridge.Current?.VizUi(false);
+        if (_vm is not null) _vm.StatusText = Loc.T("main.openvj_switch_failed");
+    }
+
+    private void HideNotaForVisual()
+    {
+        _visualSwitchTimer?.Stop();
+        _visualSwitchPending = false;
+        if (_notaHiddenForVisual) return;
+        _notaHiddenForVisual = true;
+        _visualDisconnectedTicks = 0;
+        Hide();
+        _visualReturnWatch ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _visualReturnWatch.Tick -= OnVisualReturnWatch;
+        _visualReturnWatch.Tick += OnVisualReturnWatch;
+        _visualReturnWatch.Start();
+    }
+
+    /// <summary>OpenVJ closed, crashed or its bridge dropped while Nota was hidden: come back
+    /// rather than leaving the user with no window.</summary>
+    private void OnVisualReturnWatch(object? sender, EventArgs e)
+    {
+        if (!_notaHiddenForVisual) return;
+        bool connected = VisualBridge.Current is { Connected: true };
+        _visualDisconnectedTicks = connected ? 0 : _visualDisconnectedTicks + 1;
+        if (_visualDisconnectedTicks >= 3) ReturnFromOpenVj();
+    }
+
+    private void ReturnFromOpenVj()
+    {
+        if (!_notaHiddenForVisual) return;
+        _notaHiddenForVisual = false;
+        _visualReturnWatch?.Stop();
+        _visualDisconnectedTicks = 0;
+        // Clear the wanted state too: a crashed engine is auto-restarted and would otherwise
+        // replay the old vizUi(true) and reopen its editor beside Nota.
+        _openVjShown = false;
+        SyncOpenVjMenu();
+        VisualBridge.Current?.VizUi(false);
+        UpdateVisualEngineActivity();
+        Show();
+        if (_notaStateBeforeVisual == WindowState.FullScreen)
+        {
+            WindowState = WindowState.FullScreen;
+        }
+        else
+        {
+            WindowState = _notaStateBeforeVisual;
+            if (_notaStateBeforeVisual == WindowState.Normal)
+            {
+                Position = _notaPosBeforeVisual;
+                SetValue(WidthProperty, Math.Max(480, _notaSizeBeforeVisual.Width));
+                SetValue(HeightProperty, Math.Max(320, _notaSizeBeforeVisual.Height));
+            }
+        }
+        Activate();
+        if (_vm is not null) _vm.StatusText = Loc.T("main.openvj_returned");
     }
 
     private void SyncVisualOutputMenu()
@@ -238,12 +364,28 @@ public partial class MainWindow
                 _openVjShown = open;
                 SyncOpenVjMenu();
                 UpdateVisualEngineActivity();
+                if (open && _visualSwitchPending) HideNotaForVisual();
+                else if (!open && _notaHiddenForVisual) ReturnFromOpenVj();
             });
             bridge.MappingOpenChanged += open => Dispatcher.UIThread.Post(() =>
             {
                 _mappingShown = open;
                 SyncMappingMenu();
                 UpdateVisualEngineActivity();
+            });
+            bridge.TransportRequested += action => Dispatcher.UIThread.Post(() =>
+            {
+                if (_vm is null) return;
+                switch (action)
+                {
+                    case "play": _vm.Transport.PlayCommand.Execute(null); break;
+                    case "stop": _vm.Transport.StopCommand.Execute(null); break;
+                    default: _vm.Transport.PlayPauseCommand.Execute(null); break;
+                }
+            });
+            bridge.ResyncRequested += () => Dispatcher.UIThread.Post(() =>
+            {
+                _session?.ResyncPlaying();
             });
             bridge.SlotAudioRequested += (layer, scene, path) =>
                 Dispatcher.UIThread.Post(() => _ = PairSlotAudioAsync(layer, scene, path));

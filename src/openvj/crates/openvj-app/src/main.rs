@@ -248,6 +248,39 @@ fn main() -> Result<()> {
     let ui = MainWindow::new()?;
     #[cfg(target_os = "macos")]
     ui.set_titlebar_inset(titlebar::INSET);
+    let hosted = app.borrow().hosted_by_nota();
+    ui.set_hosted(hosted);
+    {
+        let app_switch = app.clone();
+        let w = ui.as_weak();
+        ui.on_switch_nota(move || {
+            eprintln!("openVJ: NOTA switch button");
+            let Some(ui) = w.upgrade() else { return };
+            ui.window().set_fullscreen(false);
+            let _ = ui.hide();
+            if let Ok(mut a) = app_switch.try_borrow_mut() {
+                a.ui_shown(false);
+            }
+        });
+        let app_play = app.clone();
+        ui.on_nota_play(move || {
+            if let Ok(a) = app_play.try_borrow() {
+                a.nota_transport("play");
+            }
+        });
+        let app_stop = app.clone();
+        ui.on_nota_stop(move || {
+            if let Ok(a) = app_stop.try_borrow() {
+                a.nota_transport("stop");
+            }
+        });
+        let app_sync = app.clone();
+        ui.on_nota_sync(move || {
+            if let Ok(mut a) = app_sync.try_borrow_mut() {
+                a.nota_sync();
+            }
+        });
+    }
     {
         let w = ui.as_weak();
         ui.on_toggle_maximized(move || {
@@ -943,6 +976,7 @@ fn main() -> Result<()> {
     {
         let (app, w) = (app.clone(), ui.as_weak());
         ui.window().on_close_requested(move || {
+            eprintln!("openVJ: editor close requested");
             // Hosted by Nota the engine is the visual backend: closing the editor hides it, and
             // Nota's View ▸ OpenVJ brings it back. Hand-started openVJ still quits.
             let hosted = app.try_borrow().map(|a| a.hosted_by_nota()).unwrap_or(false);
