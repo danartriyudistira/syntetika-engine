@@ -45,7 +45,6 @@ public partial class MainWindow
         ToolbarPart.CpuBar => [CpuBar],                 // the DSP meter keeps its number
         ToolbarPart.RemoteLabel => [RemoteLabel],       // Remote keeps its glyph, count and dot
         ToolbarPart.Tap => [TapChip],                   // palette ▸ Tap Tempo; the BPM field stays
-        ToolbarPart.Resync => [ResyncChip],             // Session toolbar and slot menu keep it
         ToolbarPart.Key => [KeyChip],                   // set once per project
         ToolbarPart.Remote => [RemoteBtn],              // View ▸ Connect Phone…
         ToolbarPart.Follow => [FollowBtn],              // View ▸ Follow playhead

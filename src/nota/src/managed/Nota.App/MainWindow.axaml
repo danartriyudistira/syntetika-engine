@@ -239,6 +239,12 @@
                             IsChecked="{Binding Transport.RecordOn}">
                 <app:Glyph x:Name="RecordGlyph" Kind="Record" Width="10" Height="10"/>
               </ToggleButton>
+              <!-- Resync (Resolume-style): every playing Session clip restarts from 0 together. -->
+              <Button x:Name="ResyncChip" Classes="tp-icon" Click="OnResync"
+                      ToolTip.Tip="{app:T 'session.toolbar.resync_playing'}"
+                      AutomationProperties.Name="{app:T 'session.toolbar.resync'}">
+                <app:Glyph Kind="Cycle" Size="15"/>
+              </Button>
             </StackPanel>
           </Border>
 
@@ -302,15 +308,6 @@
                 <Ellipse Width="4" Height="4" Fill="{DynamicResource Brush.BorderStrong}"/>
               </StackPanel>
               <TextBlock Text="{app:T 'main.tap'}" VerticalAlignment="Center"/>
-            </StackPanel>
-          </Button>
-          <!-- Resync (Resolume-style): every playing Session clip restarts from 0 together.
-               It sits beside Tap because both are transport-time actions. -->
-          <Button x:Name="ResyncChip" Classes="pill" Click="OnResync"
-                  ToolTip.Tip="{app:T 'session.toolbar.resync_playing'}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <app:Glyph Kind="Cycle" Size="13" VerticalAlignment="Center"/>
-              <TextBlock Text="{app:T 'session.toolbar.resync'}" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
           <!-- Time signature (drag ↕ each field) -->

@@ -15,7 +15,6 @@ public enum ToolbarPart
     CpuBar,         // the DSP meter's bar; its number stays
     RemoteLabel,    // the word "Remote"; the glyph, count and dot stay
     Tap,
-    Resync,         // restart every playing Session clip from 0
     Key,
     Remote,         // the Remote chip (Connect Phone)
     Follow,
@@ -42,7 +41,6 @@ public static class ToolbarOverflow
         ToolbarPart.CpuBar,
         ToolbarPart.RemoteLabel,
         ToolbarPart.Tap,
-        ToolbarPart.Resync,
         ToolbarPart.Key,
         ToolbarPart.Remote,
         ToolbarPart.Follow,
@@ -65,7 +63,6 @@ public static class ToolbarOverflow
         ToolbarPart.Loop,
         ToolbarPart.LoopRecord,
         ToolbarPart.Tap,
-        ToolbarPart.Resync,
         ToolbarPart.TimeSignature,
         ToolbarPart.Key,
         ToolbarPart.Grid,
