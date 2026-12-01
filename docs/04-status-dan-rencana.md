@@ -1026,6 +1026,15 @@ save/load media benar, `codesign --verify --deep` lolos, tidak ada error baru di
   tidak menghentikan port lain. `--midi-out` lulus 22 cek termasuk note Session yang
   dihentikan.
 
+## 7ap. MIDI output di Settings (2 Des)
+
+- **Halaman MIDI** sekarang punya bagian **MIDI outputs** di bawah MIDI inputs. Setiap
+  destination (synth hardware, virtual port, output pasangan controller) tampil dengan jumlah
+  instrument track yang memakainya, tombol **Test note** (C4, channel 1), dan **Refresh**
+  untuk port yang dicolok setelah halaman dibuka.
+- Routing tetap per instrument track (Inspector / Mixer / track menu → **MIDI out**); halaman
+  Settings hanya mendaftar dan menguji port, supaya output tidak lagi “hilang” dari Settings.
+
 ## 8. Risiko
 
 | Risiko | Mitigasi |

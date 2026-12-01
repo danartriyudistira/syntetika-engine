@@ -74,6 +74,10 @@ window shows.
   rebuilt. The crash snapshot, AI models and the Projects folder are shown but kept (models
   are managed in Downloads). A switch cleans temporary files on a clean quit: the working
   copy, the crash snapshot, staging older than 7 days and logs older than 14 days.
+- **MIDI outputs in Settings → MIDI**: the MIDI page now lists every available destination
+  (hardware synth, virtual port, or a controller's paired output), how many instrument tracks
+  are routed to it, and a **Test note** button. Routing stays per track in the MIDI out menu;
+  **Refresh** picks up a device connected after the page opened.
 - **File → Pack & Compact Project…**: the Blender-style pack/compress for a `.syntetika`
   container. It keeps the current and starred versions, deletes the rest, removes the audio
   and states only those old versions needed, and can rewrite the current samples as 24-bit

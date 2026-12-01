@@ -14,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Collections;
 using Avalonia.Controls;
@@ -712,7 +713,72 @@ public sealed partial class PreferencesWindow : NotaWindow
             items.Add(Table(rows));
         }
         items.Add(Caption(Loc.T("preferences.switch_a_controller_off_to")));
-        return Sections(Section(Loc.T("preferences.midi_inputs"), 8, items.ToArray()), ControllersSection(), MpeSection(engine));
+        return Sections(Section(Loc.T("preferences.midi_inputs"), 8, items.ToArray()),
+            MidiOutputsSection(engine), ControllersSection(), MpeSection(engine));
+    }
+
+    // ---- MIDI outputs -----------------------------------------------------
+
+    // The destinations a track can play (hardware synths, virtual ports, a controller's paired
+    // output). Routing itself is per instrument track — Inspector / Mixer ▸ MIDI out — so this
+    // page lists the ports, shows how many tracks use each, and sends a short test note.
+    private Control MidiOutputsSection(IAudioEngine engine)
+    {
+        var outputs = engine.MidiOutputs().Select(o => (o.Uid, o.Name)).ToList();
+        var items = new List<Control>();
+        if (outputs.Count == 0)
+            items.Add(EmptyBox(Loc.T("preferences.no_midi_outputs_detected_connect")));
+        else
+        {
+            var rows = new List<Control>();
+            foreach (var (uid, name) in outputs)
+            {
+                int routed = 0;
+                for (int i = 0; i < engine.TrackCount; i++)
+                    if (engine.TryGetTrackInfo(i, out var ti) && ti.IsInstrument
+                        && engine.GetTrackMidiOutputUid(ti.Id) == uid)
+                        routed++;
+                var text = new StackPanel
+                {
+                    Spacing = 2, VerticalAlignment = VerticalAlignment.Center,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = name, FontSize = 11, Foreground = TextPrimary,
+                            TextTrimming = TextTrimming.CharacterEllipsis,
+                        },
+                        Caption(routed > 0
+                            ? Loc.Plural("preferences.midi_output_routed", routed)
+                            : Loc.T("preferences.midi_output_unassigned"), muted: true),
+                    },
+                };
+                var test = StoreButton(Loc.T("preferences.midi_output_test"), true,
+                    () => _ = TestMidiOutputAsync(engine, uid, name));
+                var row = ListRow(48, "Auto,*,Auto",
+                    new Glyph(GlyphKind.Output, 12) { Foreground = TextTertiary, VerticalAlignment = VerticalAlignment.Center },
+                    text, test);
+                rows.Add(row);
+            }
+            items.Add(Table(rows));
+        }
+        var hint = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        hint.Children.Add(Caption(Loc.T("preferences.midi_output_hint")));
+        var refresh = StoreLink(Loc.T("preferences.refresh"), null, () => Select("MIDI"));
+        refresh.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(refresh, 1);
+        hint.Children.Add(refresh);
+        items.Add(hint);
+        return Section(Loc.T("preferences.midi_outputs"), 8, items.ToArray());
+    }
+
+    private async Task TestMidiOutputAsync(IAudioEngine engine, string uid, string name)
+    {
+        bool sent = engine.MidiSend(uid, new byte[] { 0x90, 60, 100 });   // C4, channel 1
+        await Task.Delay(180);
+        bool off = engine.MidiSend(uid, new byte[] { 0x80, 60, 0 });
+        if ((!sent || !off) && _main is not null)
+            _main.StatusText = Loc.F("preferences.midi_output_send_failed", name);
     }
 
     private static readonly int[] MpeBendRanges = [12, 24, 48, 96];
