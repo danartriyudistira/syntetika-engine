@@ -1,8 +1,8 @@
 # Status & Rencana Pengembangan
 
-Terakhir diperbarui: 28 November 2026.
+Terakhir diperbarui: 2 Desember 2026.
 Repo: https://github.com/danartriyudistira/syntetika-engine
-Commit terakhir: `c7cc967` — *Start and stop the visual engine from the app*
+Commit terakhir: `5a825f7` — *Show MIDI outputs in Settings and add a test note*
 
 ---
 
@@ -21,7 +21,7 @@ Ini adalah proyek **integrasi**, bukan DAW atau VJ engine baru:
 
 Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUTION.md`.
 
-### Status platform (28 November 2026)
+### Status platform (2 Desember 2026)
 
 - **macOS Apple Silicon** — target awal, build `.app`/DMG.
 - **Windows x64** — build penuh sejak 0.1.4: engine native (`nota_engine.dll`), aplikasi,
@@ -47,13 +47,48 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
 - Baseline di laptop referensi (i5-10310U, UHD 620, 16 GB): engine visual 280—350 MB private
   saat idle; sesi audio-only yang tidak pernah membuka visual tidak membayar engine sama sekali.
 
-### Koleksi drum Syntetika (batch 1, 29 November 2026, belum dirilis)
+### Koleksi drum Syntetika (batch 1, dirilis bersama 1.0.2)
 
 - 20 kit Drum Rack di folder browser **Syntetika**: 7 rock-hard IDM, 7 glitch/IDM, 6 soft
   acoustic. Resep di `KitCatalog.Syntetika.cs`; WAV di-render di mesin user (~35 MB untuk 20 kit).
 - Kit factory lama (25) dan 20 genre preset tidak berubah; folder Syntetika tampil juga di
   Nota Rhythm karena kit dipakai bersama.
+- Rock-hard kit di-retune ke referensi Limbo Slice; Monolith memakai kick/snare/clap sampel.
 - Daftar kit, karakter, dan status audisi: [09-drum-collection.md](09-drum-collection.md).
+
+### Rilis 1.0.2 (29 November 2026, Windows x64 + macOS arm64)
+
+- **Stabil dan Latest** di GitHub (tag `v1.0.2`, commit `041d888`).
+- **Layer panel** dan **Composition panel** di tab OpenVJ: opacity, transition, blend, bypass,
+  crossfader, curve, dan rantai efek layer/composition; ikut undo/redo dan tersimpan di
+  `visuals/composition.json`.
+- **Copy section to Session**: satu section Arrangement menjadi satu scene Session, clip
+  dipotong ke batas section dan loop sepanjang section; satu langkah undo.
+- **Ikon Syntetika S** baru (hijau sinyal di atas hitam) untuk macOS, Windows dan Linux.
+- Koleksi drum Syntetika 20 kit ikut dirilis.
+- Installer Windows `5bd8e4ba…` (115.642.274 byte), DMG macOS `b2ba322b…` (117.203.583 byte);
+  kedua hash ada di catatan rilis.
+
+### Jalur 1.0.3 pre-release (30 November – 2 Desember 2026)
+
+- **pre.24** (rilis Pre-release, 30 November): **MIDI Learn di Session** (clip/scene/Stop
+  Track/Stop All, LED on/off), **touch mode** layar penuh lewat Nota Remote, **scenes persegi**
+  untuk layar sentuh, **arrangement per deck**, **Resync** (Ctrl+Space), dan Session Play yang
+  melanjutkan clip setelah stop.
+- **Windows 1.0.3 juga tersedia** di rilis pre.24: `Syntetika-Engine-Setup-1.0.3-x64.exe`
+  (115.708.201 byte, SHA-256 `0be56b8b…`), bersama DMG macOS `8c769703…`.
+- **Sudah masuk `main`, belum dirilis** (kandidat pre.25): **Pack & Compact** untuk project
+  `.syntetika`, **Settings → Cleanup** untuk file sementara/cache, `.syntetika` terdaftar sebagai
+  document type macOS, ukuran sel touch Scenes + kontrol scene size, perbaikan **MIDI Learn**
+  (note trigger dan identitas track), **hardening MIDI out eksternal** + pelepasan note Session,
+  dan **MIDI output tampil di Settings**. Demo audio **PetengRasa** dirilis terpisah
+  (`demo-peteng-rasa-v1`).
+- **Status tes 1 Desember** (laptop referensi i5-10310U): semua suite fungsional PASS
+  (`--session-resync`, `--deck-arrangements`, `--browser-files`, `--midi-loop`,
+  `--export-session`, `--midi-out`, `--localization`); full smoke hanya gagal di 6 gate performa
+  karena baterai 20% dan CPU terkunci 802 MHz (bukan bug fungsional). `--perf` terisolasi hanya
+  gagal di skenario overload yang memang lebih berat dari mesin.
+- Berikutnya: pre.25 dengan fitur `main` di atas, lalu **1.0.3 stable** setelah audisi.
 
 ---
 
