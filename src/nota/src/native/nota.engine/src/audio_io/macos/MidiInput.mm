@@ -70,11 +70,16 @@ bool MidiInput::open(MessageCallback cb, const std::vector<std::string>& disable
 }
 
 bool MidiInput::open(MessageCallback cb, SysexCallback sysex, const std::vector<std::string>& disabledUids) {
+    close();   // a direct second open must not leak a client/port pair
     impl_->cb = std::move(cb);
     impl_->sysex = std::move(sysex);
     impl_->ports.clear();
     if (MIDIClientCreate(CFSTR("Nota"), nullptr, nullptr, &impl_->client) != noErr) return false;
-    if (MIDIInputPortCreate(impl_->client, CFSTR("Nota In"), readProc, impl_, &impl_->port) != noErr) return false;
+    if (MIDIInputPortCreate(impl_->client, CFSTR("Nota In"), readProc, impl_, &impl_->port) != noErr) {
+        MIDIClientDispose(impl_->client);
+        impl_->client = 0;
+        return false;
+    }
 
     for (auto& p : impl_->parsers) p.reset();
     uids_.clear();
@@ -88,10 +93,12 @@ bool MidiInput::open(MessageCallback cb, SysexCallback sysex, const std::vector<
         // Skip sources the user has switched off (empty list = connect all).
         if (!uid.empty() && std::find(disabledUids.begin(), disabledUids.end(), uid) != disabledUids.end()) continue;
         // The source's index rides along as the connection refCon (readProc's srcConn);
-        // past kMaxSources they share the last slot.
-        const intptr_t source = std::min<intptr_t>(index++, MidiInput::kMaxSources - 1);
+        // past kMaxSources they share the last slot. A failed connection is not reported:
+        // the port list must describe what is actually connected.
+        const intptr_t source = std::min<intptr_t>(index, MidiInput::kMaxSources - 1);
+        if (MIDIPortConnectSource(impl_->port, src, reinterpret_cast<void*>(source)) != noErr) continue;
         if (source == static_cast<intptr_t>(uids_.size())) uids_.push_back(uid);
-        MIDIPortConnectSource(impl_->port, src, reinterpret_cast<void*>(source));
+        ++index;
         PortInfo info;
         info.source = static_cast<int32_t>(source);
         info.uid = uid;
@@ -124,7 +131,13 @@ uint32_t MidiInput::portsGeneration() {
     static std::mutex mx;
     static std::string last;
     static uint32_t gen = 0;
+    static std::chrono::steady_clock::time_point lastLook{};
     std::lock_guard lock(mx);
+    // The UI asks every tick; enumerating CoreMIDI that often is unnecessary. One second is
+    // the same hot-plug window the RtMidi backend already uses.
+    const auto now = std::chrono::steady_clock::now();
+    if (gen != 0 && now - lastLook < std::chrono::seconds(1)) return gen;
+    lastLook = now;
     std::string sig;
     for (ItemCount i = 0, n = MIDIGetNumberOfSources(); i < n; ++i) sig += midiUidForEndpoint(MIDIGetSource(i)) + ",";
     sig += "|";

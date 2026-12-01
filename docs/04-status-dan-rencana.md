@@ -1019,6 +1019,12 @@ save/load media benar, `codesign --verify --deep` lolos, tidak ada error baru di
 - **Uji**: `--midi-learn` lulus 4 cek baru (note berulang 3/3, CC 3/3, binding tidak
   memicu, dan mapping mengikuti UID setelah urutan track berubah); localization dan
   smoke lain tetap lulus.
+- **Koneksi hardware**: output eksternal sekarang mengirim all-notes-off saat clip Session
+  dihentikan/diganti, track di-mute/solo-gate, atau track dihapus (sebelumnya note bisa
+  menggantung di synth). Polling port macOS dibatasi 1 detik, koneksi CoreMIDI yang gagal
+  tidak dicantumkan, client/port yang gagal dibersihkan, dan satu port RtMidi yang gagal
+  tidak menghentikan port lain. `--midi-out` lulus 23 cek termasuk note Session yang
+  dihentikan.
 
 ## 8. Risiko
 

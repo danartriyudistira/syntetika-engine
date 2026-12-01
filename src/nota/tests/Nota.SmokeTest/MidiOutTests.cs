@@ -144,6 +144,34 @@ internal static class MidiOutTests
         var sessionSent = es.TakeTestMidiSent(sport);
         yield return (Contains(sessionSent, 0x91, 65, _ => true),
             "a Session clip's note reaches the output port");
+
+        // Stopping a Session clip early must release the hardware synth too, not just the
+        // instrument inside Nota: otherwise the note on the external port keeps ringing.
+        using var ex = new NotaEngine();
+        int tx = ex.AddConsortTrack();
+        int px = ex.AddTestMidiPort("midiout-stop-slot");
+        ex.SetTrackMidiOutput(tx, "test:midiout-stop-slot", 4);
+        ex.AddSessionMidiClip(tx, 0, 16);
+        ex.SetSessionNotes(tx, 0, new[] { new NotaNote(67, 0, 8.0, 1f) });
+        ex.SetLaunchQuant(0);
+        ex.StopTransport();
+        ex.Seek(0);
+        ex.Play();
+        ex.LaunchSlot(tx, 0);
+        for (int i = 0; i < 30; i++)
+        {
+            ex.RenderOffline(blk, 512);
+            if (i % 10 == 0) Thread.Sleep(5);
+        }
+        Thread.Sleep(150);
+        var beforeStop = ex.TakeTestMidiSent(px);
+        ex.StopSlot(tx);
+        for (int i = 0; i < 30; i++) ex.RenderOffline(blk, 512);
+        Thread.Sleep(200);
+        var afterStop = ex.TakeTestMidiSent(px);
+        yield return (Contains(beforeStop, 0x93, 67, _ => true), "the stopped Session note is playing");
+        yield return (Contains(afterStop, 0xB3, 123, 0) || Contains(afterStop, 0x83, 67, _ => true),
+            "stopping a Session clip releases the external synth's note");
     }
 
     private static bool Contains(byte[] data, byte status, byte d1, byte d2)

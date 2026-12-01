@@ -34,6 +34,8 @@ class MidiParser {
 
     void reset() {
         running_ = 0;
+        pending_[0] = pending_[1] = 0;
+        pendingN_ = 0;
         inSysex_ = false;
         overflow_ = false;
         sysexLen_ = 0;

@@ -109,6 +109,15 @@ window shows.
   stealing the mapping of whichever track now sits at that index.
 - **A pending MIDI Learn target is cleared when the project changes**, so a message after
   opening or creating a project cannot bind a control that belonged to the previous one.
+- **External MIDI output releases Session notes**: stopping a Session clip, switching it,
+  muting/solo-gating its track or deleting it now sends all-notes-off to that track's hardware
+  output. Before, only Nota's internal instrument was released, so a long note could hang on
+  the external synth until Stop.
+- **MIDI port watching is cheaper and more robust**: macOS checks the port list at most once
+  a second instead of on every UI tick; a failed CoreMIDI connection is skipped instead of
+  being listed as a live port; a failed client/port create is cleaned up; and one busy or
+  unplugged RtMidi port no longer stops the remaining inputs from opening. The input parser
+  also clears partial bytes when it is reset.
 - **`.syntetika` files are a real macOS document type**: the app bundle now declares the
   extension, so Finder shows the project icon instead of the unknown-type question mark, and
   double-clicking a project opens it (macOS delivers that as an open-file event, not as an

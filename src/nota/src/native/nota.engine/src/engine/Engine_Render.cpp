@@ -3360,6 +3360,9 @@ void Engine::mixGraph(Graph* g, float* out, int32_t frames, double blockStart, d
                 if (sp->maybeApply(
                         blockStart / spb, frames / spb, launchQuant_.load(std::memory_order_relaxed), seamOffs_)) {
                     if (t.instrument) t.instrument->allNotesOff();
+                    // A launch or stop switches the clip this track is playing: release the
+                    // notes an external synth is still holding on that route too.
+                    if (t.midiOutPort() >= 0) queueAllNotesOff(t.midiOutPort(), t.midiOutChannel());
                     if (t.liveHeld) t.liveHeld->forgetRouted(); // #504: the voices are gone
                     for (auto& md : t.midiEffects)
                         if (md) md->reset(); // clock switch → flush arp
@@ -3374,8 +3377,9 @@ void Engine::mixGraph(Graph* g, float* out, int32_t frames, double blockStart, d
                     // The clip moves on without its note-offs reaching the instrument: release
                     // what it holds, or a note crossed while silent would sound on after unmute.
                     // Once, on going silent: a hosted plug-in queues each release until it renders.
-                    if (t.instrument && !t.sessionSilentReleased) {
-                        t.instrument->allNotesOff();
+                    if (!t.sessionSilentReleased) {
+                        if (t.instrument) t.instrument->allNotesOff();
+                        if (t.midiOutPort() >= 0) queueAllNotesOff(t.midiOutPort(), t.midiOutChannel());
                         if (t.liveHeld) t.liveHeld->forgetRouted(); // #504
                     }
                     // Those voices were flushed; an old latching release must not survive the
