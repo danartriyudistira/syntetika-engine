@@ -45,14 +45,19 @@
   // scroll instead of shrinking every cell. Eight lanes are always the target; more lanes or
   // scenes simply run off the screen and both axes scroll, with the headers pinned.
   const visibleLanes = 8;
+  const MIN_CELL = 44, MAX_AUTO_CELL = 160, MAX_CELL = 320, CELL_STEP = 16;
   let scrollEl = $state<HTMLDivElement>();
-  let cell = $state(96);
+  let autoCell = $state(96);
+  const manual = $derived(app.prefs.sceneCell > 0);
+  const cell = $derived(manual ? Math.max(MIN_CELL, Math.min(MAX_CELL, app.prefs.sceneCell)) : autoCell);
   const cols = $derived(`repeat(${(across ? scenes.length : lanes.length) + 1}, var(--cell))`);
   const rows = $derived(`repeat(${(across ? lanes.length : scenes.length) + (across ? 1 : 2)}, var(--cell))`);
+  // Automatic stays at the eight-lane size; the size pill's + and − switch to a saved manual
+  // size, and tapping the number goes back to automatic.
   $effect(() => {
     const el = scrollEl;
     if (!el) return;
-    const min = form === 'phone' || form === 'phoneLand' ? 44 : 56;
+    const min = form === 'phone' || form === 'phoneLand' ? MIN_CELL : 56;
     const apply = () => {
       const w = el.clientWidth - 8;
       const h = el.clientHeight - 8;
@@ -61,13 +66,19 @@
       // cells may grow (up to the cap) instead of leaving the controls small.
       const laneCells = Math.max(1, Math.min(lanes.length, visibleLanes)) + 1;
       const fit = across ? h / laneCells : w / laneCells;
-      cell = Math.max(min, Math.min(132, Math.floor(fit)));
+      autoCell = Math.max(min, Math.min(MAX_AUTO_CELL, Math.floor(fit)));
     };
     apply();
     const ro = new ResizeObserver(apply);
     ro.observe(el);
     return () => ro.disconnect();
   });
+  function nudgeCell(delta: number) {
+    app.prefs.sceneCell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.round(cell + delta)));
+  }
+  function autoSize() {
+    app.prefs.sceneCell = 0;
+  }
   // Where lane j's slot in scene i sits: past the pinned header strip and rail.
   const at = (j: number, i: number) => (across ? `${j + 2} / ${i + 2}` : `${i + 2} / ${j + 2}`);
   const STATE = ['', 'Stopped', 'Queued', 'Playing', 'Recording', 'Recording'];
@@ -131,6 +142,7 @@
   </button>
 {/snippet}
 
+<div class="scenes">
 <div class="scroll" bind:this={scrollEl}>
   {#if !s}
     <div class="loading">Loading…</div>
@@ -209,9 +221,24 @@
     </div>
   {/if}
 </div>
+<div class="size" role="group" aria-label="Scene size">
+  <button type="button" class="sz" onclick={() => nudgeCell(-CELL_STEP)} aria-label="Smaller scenes">−</button>
+  <button type="button" class="sz val" class:auto={!manual} onclick={autoSize}
+    aria-label={manual ? `Scene size ${cell} pixels. Tap for automatic` : 'Scene size follows eight lanes. Tap to keep it'}>{manual ? cell : 'Auto'}</button>
+  <button type="button" class="sz" onclick={() => nudgeCell(CELL_STEP)} aria-label="Larger scenes">+</button>
+</div>
+</div>
 
 <style>
-  .scroll { flex: 1; min-height: 0; overflow: auto; touch-action: pan-x pan-y; overscroll-behavior: contain; }
+  .scenes { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; }
+  .scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; touch-action: pan-x pan-y; overscroll-behavior: contain; }
+  /* The size pill floats over the grid: − makes the cells smaller, + makes them larger. The
+     number resets to the automatic eight-lane size. */
+  .size { position: absolute; right: 10px; bottom: 10px; z-index: 5; display: flex; align-items: stretch; height: 44px; border-radius: min(var(--r-cell), 12px); background: var(--surface-raised); border: 1px solid var(--seam); box-shadow: var(--popover); overflow: hidden; }
+  .sz { width: 44px; padding: 0; display: flex; align-items: center; justify-content: center; background: transparent; color: var(--text-primary); font-size: 22px; font-weight: 500; line-height: 1; }
+  .sz:active { background: var(--bg-sunken); }
+  .val { width: 52px; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-secondary); border-left: 1px solid var(--seam); border-right: 1px solid var(--seam); }
+  .val.auto { font-size: 9px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-tertiary); }
   /* One square per cell: the rail, track headers, Stops, Stop All and clips all use --cell. */
   .grid { display: grid; width: max-content; }
   /* Every cell carries its half of the 4 px gap as padding, so a pinned cell's ground covers

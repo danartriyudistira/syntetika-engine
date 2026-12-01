@@ -29,6 +29,8 @@ export interface Prefs {
   xyHold: boolean;
   bank: number;
   groupsOpen: number[];
+  /** Scenes grid cell size in px; 0 follows the automatic eight-lane size. */
+  sceneCell: number;
   /** Scenes grid: as Nota's Session grid runs ('nota', specs/108), scenes as rows ('down', tracks
    *  across) or as columns ('across', tracks down). */
   sessionGrid: SessionGrid;
@@ -36,7 +38,7 @@ export interface Prefs {
 
 const defaultPrefs: Prefs = {
   theme: 'nota', haptics: true, countIn: true, fullVel: false, keysMode: 'Scale', expressive: false, octave: 3, key: null,
-  xyHold: true, bank: 0, groupsOpen: [], sessionGrid: 'nota',
+  xyHold: true, bank: 0, groupsOpen: [], sceneCell: 0, sessionGrid: 'nota',
 };
 
 /** Saved prefs over the defaults; the old `sessionAxis` becomes `sessionGrid` (specs/108). */

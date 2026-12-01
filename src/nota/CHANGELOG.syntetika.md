@@ -95,7 +95,9 @@ window shows.
   the lane axis only (eight lanes are the target) instead of shrinking to fit every scene.
   Extra scenes run off the right and extra tracks off the bottom; both axes scroll, with the
   scene rail, track names and Stops pinned. The whole grid stays finger-sized however many
-  clips the project has.
+  clips the project has. A **− / + size pill** at the bottom-right changes the cell size beyond
+  the automatic eight-lane fit (up to 320 px), remembers it on that phone/tablet, and the
+  number in the middle returns to automatic.
 - **`.syntetika` files are a real macOS document type**: the app bundle now declares the
   extension, so Finder shows the project icon instead of the unknown-type question mark, and
   double-clicking a project opens it (macOS delivers that as an open-file event, not as an
