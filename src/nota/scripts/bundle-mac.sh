@@ -166,6 +166,34 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
   <string>Syntetika Visual plays cameras as live visuals.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>NotAopenVJ records audio from your selected input device.</string>
+  <!-- macOS needs the document type declared here; without it .syntetika files get a
+       dynamic UTI ("dyn.…"), Finder shows the unknown-type question mark, and
+       double-click/Open With cannot find the app. Windows registers the extension in
+       the installer instead. -->
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>   <string>studio.syntetika.project</string>
+      <key>UTTypeDescription</key>  <string>Syntetika Project</string>
+      <key>UTTypeConformsTo</key>   <array><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key> <array><string>syntetika</string></array>
+        <key>public.mime-type</key>          <string>application/x-syntetika-project</string>
+      </dict>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>       <string>Syntetika Project</string>
+      <key>CFBundleTypeRole</key>       <string>Editor</string>
+      <key>CFBundleTypeIconFile</key>   <string>${APP_NAME}</string>
+      <key>LSHandlerRank</key>          <string>Owner</string>
+      <key>LSItemContentTypes</key>     <array><string>studio.syntetika.project</string></array>
+      <key>CFBundleTypeExtensions</key> <array><string>syntetika</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST

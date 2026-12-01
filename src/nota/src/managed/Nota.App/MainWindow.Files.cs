@@ -419,7 +419,7 @@ public partial class MainWindow
     }
 
     /// <summary>Opens the project the shell passed: a `.syntetika` file or a legacy folder.</summary>
-    private void OpenStartupProject()
+    internal void OpenStartupProject()
     {
         if (Program.StartupProject is not { Length: > 0 } path) return;
         Program.StartupProject = null;

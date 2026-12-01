@@ -7,6 +7,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Nota.Application;
 using Nota.Application.Localization;
@@ -245,6 +246,26 @@ public partial class App : Avalonia.Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // macOS delivers a double-clicked document as an Apple Event ("open files"), not
+            // as an argv entry. The document type is declared in Info.plist (bundle-mac.sh);
+            // this turns the event into the same path the shell passes on Windows/Linux.
+            if (this.TryGetFeature<IActivatableLifetime>() is { } activatable)
+            {
+                activatable.Activated += (_, e) =>
+                {
+                    if (e is not FileActivatedEventArgs files) return;
+                    foreach (var file in files.Files)
+                    {
+                        string? path = file.TryGetLocalPath();
+                        if (string.IsNullOrWhiteSpace(path)) continue;
+                        Program.StartupProject ??= path;
+                        if (desktop.MainWindow is MainWindow { IsLoaded: true } main)
+                            Avalonia.Threading.Dispatcher.UIThread.Post(main.OpenStartupProject);
+                        break;
+                    }
+                };
+            }
+
             // A downloaded update installs once the app is gone (see AppUpdater).
             // When a language restart is also pending, the installer owns the relaunch: a second helper
             // would start the old app, or open the bundle between the installer's two moves.

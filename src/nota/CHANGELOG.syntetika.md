@@ -78,6 +78,10 @@ window shows.
 
 ### Fixed
 
+- **`.syntetika` files are a real macOS document type**: the app bundle now declares the
+  extension, so Finder shows the project icon instead of the unknown-type question mark, and
+  double-clicking a project opens it (macOS delivers that as an open-file event, not as an
+  argv path). The Windows installer already registered the association.
 - **Touch mode with two tabs** keeps one connection: a replaced tab (the same trusted device)
   is told to stop reconnecting, instead of two tabs replacing each other and blinking
   "reconnecting" forever.
