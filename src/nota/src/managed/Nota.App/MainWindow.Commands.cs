@@ -46,6 +46,9 @@ public partial class MainWindow
         B("file.save", () => OnMenuSave(this, e));
         B("file.saveAs", () => OnMenuSaveAs(this, e));
         B("file.saveVersion", () => OnMenuSaveVersion(this, e));
+        B("file.compact", () => OnMenuCompact(this, e),
+            _ => Need(ProjectDisplayPath is not null && ProjectDisplayPath.EndsWith(".syntetika", StringComparison.OrdinalIgnoreCase),
+                Loc.T("compact.only_container")));
         B("file.import", () => OnMenuImport(this, e));
         B("file.export", () => OnMenuExport(this, e));
         B("file.exportSession", () => _ = DoExportSessionAsync());
@@ -188,7 +191,7 @@ public partial class MainWindow
             ("prefs.gamepads", "Gamepads"), ("prefs.remote", "Remote"), ("prefs.mcp", "MCP"),
             ("prefs.plugins", "Plug-ins"), ("prefs.downloads", "Downloads"),
             ("prefs.appearance", "Appearance"), ("prefs.language", "Language"), ("prefs.editing", "Editing"),
-            ("prefs.library", "Library"), ("prefs.shortcuts", "Shortcuts"), ("prefs.updates", "Updates"),
+            ("prefs.library", "Library"), ("prefs.cleanup", "cleanup"), ("prefs.shortcuts", "Shortcuts"), ("prefs.updates", "Updates"),
         })
             B(id, () => ShowPreferencesPage(page));
 

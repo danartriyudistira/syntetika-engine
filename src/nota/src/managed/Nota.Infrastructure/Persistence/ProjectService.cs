@@ -50,6 +50,9 @@ public sealed class ProjectService
     /// clip arrays).
     public const int CurrentFormatVersion = 39;
 
+    /// <summary>The manifest value that keeps a compacted project's samples at 24-bit PCM.</summary>
+    public const string SampleFormatPcm24 = "pcm24";
+
     /// <summary>Manifest file name inside the bundle folder.</summary>
     public const string ManifestName = "project.json";
 
@@ -1171,11 +1174,16 @@ public sealed class ProjectService
             throw new InvalidOperationException("A change-detection capture (contentNames: false) can't be saved.");
         Directory.CreateDirectory(bundleDir);
 
+        // A compacted project must stay 24-bit: Capture builds a fresh document, so carry the
+        // format over from the manifest already on disk.
+        doc.SampleFormat ??= ReadSampleFormat(bundleDir);
+        bool pcm24 = doc.SampleFormat == SampleFormatPcm24;
+
         if (doc.SampleRefs.Count > 0)
         {
             Directory.CreateDirectory(Path.Combine(bundleDir, BundleContent.SamplesDir));
             foreach (var kv in doc.SampleRefs)
-                WriteSampleWav(engine, kv.Value, ResolveInBundle(bundleDir, kv.Key));
+                WriteSampleWav(engine, kv.Value, ResolveInBundle(bundleDir, kv.Key), pcm24);
         }
 
         if (doc.TableRefs.Count > 0)
@@ -1381,18 +1389,52 @@ public sealed class ProjectService
     }
 
     // Writes a sample unless its content-named file is already complete on disk.
-    private static void WriteSampleWav(IAudioEngine engine, long sampleId, string path)
+    private static void WriteSampleWav(IAudioEngine engine, long sampleId, string path, bool pcm24)
     {
         if (!engine.TryGetSampleInfo(sampleId, out var info) || info.Channels <= 0 || info.Frames <= 0) return;
-        long dataBytes = info.Frames * info.Channels * sizeof(float);
-        if (File.Exists(path) && new FileInfo(path).Length >= dataBytes) return;
+        int bytesPerSample = pcm24 ? 3 : sizeof(float);
+        long dataBytes = info.Frames * info.Channels * bytesPerSample;
+        if (ExistingWavMatches(path, pcm24, dataBytes)) return;
         var data = engine.ReadSample(sampleId);
         if (data.Length == 0) return;
         BundleContent.WriteAtomic(path, tmp =>
         {
-            using var w = new WavWriter(tmp, BundleContent.WavSampleRate(info), info.Channels, WavBitDepth.Float32);
+            using var w = new WavWriter(tmp, BundleContent.WavSampleRate(info), info.Channels,
+                pcm24 ? WavBitDepth.Pcm24 : WavBitDepth.Float32);
             w.WriteFrames(data, (int)info.Frames);
         });
+    }
+
+    // A file already on disk is reused only when it has the format and payload this save
+    // would write; otherwise (a 32-bit copy at a compacted name) it is rewritten.
+    private static bool ExistingWavMatches(string path, bool pcm24, long dataBytes)
+    {
+        try
+        {
+            if (!File.Exists(path) || new FileInfo(path).Length < dataBytes + 44) return false;
+            Span<byte> header = stackalloc byte[44];
+            using var stream = File.OpenRead(path);
+            stream.ReadExactly(header);
+            int format = BitConverter.ToUInt16(header[20..]);
+            int bits = BitConverter.ToUInt16(header[34..]);
+            return pcm24 ? format == 1 && bits == 24 : format == 3 && bits == 32;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private static string? ReadSampleFormat(string bundleDir)
+    {
+        try
+        {
+            string manifest = Path.Combine(bundleDir, ManifestName);
+            if (!File.Exists(manifest)) return null;
+            using var parsed = JsonDocument.Parse(File.ReadAllText(manifest));
+            return parsed.RootElement.TryGetProperty("sampleFormat", out var value) ? value.GetString() : null;
+        }
+        catch (JsonException) { return null; }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     // Records a plugin state blob under a bundle-relative path named by its content hash

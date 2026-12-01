@@ -23,6 +23,10 @@ public sealed class ProjectDocument
     /// <summary>Bumped on breaking format changes; older builds refuse newer files.</summary>
     public int FormatVersion { get; set; } = ProjectService.CurrentFormatVersion;
     public string App { get; set; } = "Nota";
+    /// <summary>"pcm24" when the project stores audio as 24-bit PCM (Pack &amp; Compact);
+    /// null/absent keeps 32-bit float. Save reads it back from the existing manifest so a
+    /// compacted project never grows back on the next save.</summary>
+    public string? SampleFormat { get; set; }
     public TransportDto Transport { get; set; } = new();
     /// <summary>Set by the v33 → v34 migration (specs/099) when a #568 tempo point lay outside
     /// 20–300 BPM and was limited: the app tells the user once. Never written back.</summary>

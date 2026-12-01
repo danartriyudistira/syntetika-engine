@@ -1296,6 +1296,15 @@ if (args.Length >= 1 && args[0] == "--cleanup")
     return failures == 0 ? 0 : 1;
 }
 
+// Pack & Compact alone: `--compact`. Also part of the full run.
+if (args.Length >= 1 && args[0] == "--compact")
+{
+    Console.WriteLine("-- project: pack & compact --");
+    foreach (var (ok, label) in CompactionTests.Run()) Check(ok, label);
+    Console.WriteLine(failures == 0 ? "COMPACT PASSED" : $"COMPACT FAILED ({failures})");
+    return failures == 0 ? 0 : 1;
+}
+
 // Opt-in hosted-plugin check (M3-3): `--hostcheck <path-to-nota-scanworker>`.
 // Loads a hosted AU instrument and effect and confirms audio flows through them.
 if (args.Length >= 2 && args[0] == "--hostcheck")
@@ -16421,6 +16430,8 @@ foreach (var (ok, label) in HistoryTests.RunCleanup()) Check(ok, label);
 foreach (var (ok, label) in HistoryTests.RunMcp()) Check(ok, label);
 Console.WriteLine("-- settings: cleanup --");
 foreach (var (ok, label) in StorageCleanupTests.Run()) Check(ok, label);
+Console.WriteLine("-- project: pack & compact --");
+foreach (var (ok, label) in CompactionTests.Run()) Check(ok, label);
 
 // --- nota remote: track-addressed notes, pairing, a phone session over a real socket ---
 Console.WriteLine("-- nota remote --");

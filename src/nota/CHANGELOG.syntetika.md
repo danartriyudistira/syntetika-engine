@@ -74,6 +74,13 @@ window shows.
   rebuilt. The crash snapshot, AI models and the Projects folder are shown but kept (models
   are managed in Downloads). A switch cleans temporary files on a clean quit: the working
   copy, the crash snapshot, staging older than 7 days and logs older than 14 days.
+- **File → Pack & Compact Project…**: the Blender-style pack/compress for a `.syntetika`
+  container. It keeps the current and starred versions, deletes the rest, removes the audio
+  and states only those old versions needed, and can rewrite the current samples as 24-bit
+  PCM (about 25% smaller, transparent for playback). The work happens on a verified temporary
+  copy, then replaces the container; a compacted project stays 24-bit on every later save.
+  Also in the History options menu and the Projects tab's context menu. PetengRasa went from
+  670 MB to 143 MB in the test run.
 
 ### Changed
 

@@ -33,6 +33,8 @@ internal interface IHistoryHost
     bool KeepVersionHistory { get; }
     Task<bool> SwitchToVersionAsync(string versionId);
     Task<bool> OpenVersionAsCopyAsync(string versionId);
+    /// <summary>Open Pack &amp; Compact for the open project.</summary>
+    Task CompactProjectAsync();
     /// <summary>Show a one-line result on the window's status bar.</summary>
     void ReportStatus(string text);
 }
@@ -428,6 +430,8 @@ internal sealed class HistoryView : UserControl
         clean.Classes.Add("danger");
         clean.Click += (_, _) => _ = DeleteUnnamed(unnamed);
         menu.Items.Add(clean);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuKit.Item(Loc.T("compact.menu"), GlyphKind.Save, () => _ = _host.CompactProjectAsync()));
         return menu;
     }
 

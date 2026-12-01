@@ -986,6 +986,24 @@ save/load media benar, `codesign --verify --deep` lolos, tidak ada error baru di
 - **Uji**: `--cleanup` di smoke test lulus 15 cek (scan, batas umur, active copy, project,
   model, recovery, dan clean-on-exit); localization check lulus tanpa key menganggur.
 
+## 7an. Pack & Compact project (1 Des)
+
+- **Fitur**: **File → Pack & Compact Project…** (⌘⇧K), menu opsi History, dan klik kanan
+  project di tab Projects. Project aktif disimpan dulu, lalu container dikompakkan dan
+  dibuka ulang; project tertutup dikompakkan langsung dari tab Projects.
+- **Aturan**: versi **current + starred** dipertahankan; versi lama lain dihapus beserta
+  sample/plugin-state yang hanya dipakai versi itu. Audio current dapat ditulis ulang sebagai
+  **24-bit PCM** (opsi aktif secara default): sekitar 25% lebih kecil dan transparan untuk
+  playback. Audio versi starred tetap apa adanya.
+- **Penyimpanan**: container hasil ditulis ke file sementara, diverifikasi (`project.json`
+  dan history terbaca), baru menggantikan file asli. Project yang sudah dikompakkan menyimpan
+  `sampleFormat: pcm24`; save berikutnya membaca format itu dan tidak kembali ke float32.
+- **Hasil uji nyata**: salinan `PetengRasa.syntetika` 670.417.728 byte → **143.566.336 byte**
+  (hemat ~527 MB, 79%); 27 versi menjadi 1, 6 sample current menjadi 24-bit, dan project
+  terbuka tanpa warning. Setelah Cmd+S, format 24-bit dan jumlah sample tetap.
+- **Uji**: `--compact` lulus 12 cek, termasuk versi starred yang mempertahankan sample lama,
+  manifest pcm24, header WAV 24-bit, dan project yang bisa dibuka kembali.
+
 ## 8. Risiko
 
 | Risiko | Mitigasi |

@@ -50,7 +50,7 @@ revisions and file-level changes are listed in [ATTRIBUTION.md](ATTRIBUTION.md).
 
 ### Session, MIDI and export
 
-- **One-file projects** — save audio, visuals, media and version history in a single `.syntetika` file; legacy `.nota` folders still open and migrate on Save As.
+- **One-file projects** — save audio, visuals, media and version history in a single `.syntetika` file; legacy `.nota` folders still open and migrate on Save As. **Pack & compact** (⌘⇧K) keeps the current and starred versions, drops the rest, and can store the audio as 24-bit PCM — PetengRasa went from 670 MB to 143 MB.
 - **Ableton-style mixer I/O** — instrument strips show **MIDI From → Monitor In/Auto/Off → MIDI out + Channel → Audio To**; audio strips show **Audio From → Monitor → Audio To**. Session I/O uses the same order: Input → Monitor → MIDI out → Output.
 - **External MIDI output per track** — play a hardware or virtual synth (loopMIDI, USB-MIDI) from Arrangement **and** Session clips: notes, CC, pitch bend and channel pressure. Stop, seek, channel change, clip edit, audio-device change and quit send all-notes-off so nothing hangs.
 - **MIDI timing** — timestamped send (each event leaves near its sample time, not as one block burst), a global **MIDI out offset** in **View → A/V Offset**, and a per-track trim in the Inspector. Positive delays the synth; negative advances it inside the current block. Routing and offsets are saved with the project.

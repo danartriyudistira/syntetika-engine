@@ -27,6 +27,7 @@
             <NativeMenuItem Header="{app:T 'main.save'}" app:Commands.Id="file.save"/>
             <NativeMenuItem Header="{app:T 'main.save_as'}" app:Commands.Id="file.saveAs"/>
             <NativeMenuItem Header="{app:T 'main.save_version_with_note'}" app:Commands.Id="file.saveVersion"/>
+            <NativeMenuItem Header="{app:T 'compact.menu'}" app:Commands.Id="file.compact"/>
             <NativeMenuItemSeparator/>
             <NativeMenuItem Header="{app:T 'main.import_audio'}" app:Commands.Id="file.import"/>
             <NativeMenuItem Header="{app:T 'main.export_audio'}" app:Commands.Id="file.export"/>

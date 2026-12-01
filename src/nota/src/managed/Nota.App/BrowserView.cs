@@ -242,6 +242,8 @@ public sealed partial class BrowserView : UserControl
     public event Action<BrowserItem>? CreateMultisampleRequested;
     /// <summary>Delete a project bundle (moves to Trash after confirmation).</summary>
     public event Action<BrowserItem>? DeleteProjectRequested;
+    /// <summary>Pack &amp; Compact a project container from the Projects tab.</summary>
+    public event Action<BrowserItem>? CompactProjectRequested;
     /// <summary>Delete a saved preset file (moves to Trash after confirmation).</summary>
     public event Action<BrowserItem>? DeletePresetRequested;
     /// <summary>Open the user presets folder in the OS file manager (a Presets tab folder row).</summary>
@@ -1875,6 +1877,12 @@ public sealed partial class BrowserView : UserControl
                 var del = MenuKit.Danger(Loc.T("browser.delete"), GlyphKind.Trash, () => DeleteProjectRequested?.Invoke(item));
                 flyout.Items.Add(open);
                 flyout.Items.Add(reveal);
+                if (item.Path.EndsWith(".syntetika", StringComparison.OrdinalIgnoreCase))
+                {
+                    var compact = new MenuItem { Header = Loc.T("compact.menu"), Icon = MenuKit.Icon(GlyphKind.Save) };
+                    compact.Click += (_, _) => CompactProjectRequested?.Invoke(item);
+                    flyout.Items.Add(compact);
+                }
                 flyout.Items.Add(new Separator());
                 flyout.Items.Add(del);
                 return flyout;

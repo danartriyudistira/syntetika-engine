@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Nota.Application;
 using Nota.Application.Localization;
 using Nota.Infrastructure;
+using Nota.Infrastructure.Persistence;
 using Nota.Infrastructure.Storage;
 using Nota.Infrastructure.Visuals;
 using Nota.Presentation;
@@ -89,6 +90,9 @@ public partial class App : Avalonia.Application
         // Settings → Cleanup: temporary files, caches and regenerable factory content.
         services.AddSingleton<IStorageCleanup>(sp =>
             new StorageCleanupService(sp.GetRequiredService<IRecoveryStore>()));
+        // Pack & Compact: keep current + starred versions and optionally store audio as 24-bit.
+        services.AddSingleton<IProjectCompaction>(sp =>
+            new ProjectCompactionService(sp.GetRequiredService<IProjectHistory>()));
         // MIDI Learn service (shared by the UI overlay and the MCP MIDI tools).
         services.AddSingleton<Nota.App.Controllers.ControlApplier>();
         services.AddSingleton<MidiLearnService>();

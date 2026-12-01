@@ -26,6 +26,7 @@ public partial class MainWindow : IHistoryHost, Nota.Mcp.IProjectVersionsAccess
     bool IHistoryHost.KeepVersionHistory => KeepVersionHistory;
     Task<bool> IHistoryHost.SwitchToVersionAsync(string versionId) => SwitchToVersionAsync(versionId);
     Task<bool> IHistoryHost.OpenVersionAsCopyAsync(string versionId) => OpenVersionAsCopyAsync(versionId);
+    Task IHistoryHost.CompactProjectAsync() => CompactProjectAsync();
     void IHistoryHost.ReportStatus(string text) { if (_vm is not null) _vm.StatusText = text; }
 
     // MCP version tools (HistoryTools via ProjectVersionsBridge). No dialogs: the tool decides
