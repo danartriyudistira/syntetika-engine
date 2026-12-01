@@ -125,7 +125,9 @@ void main() {
     vec3 hitPos = camPos;
     bool hit = false;
 
-    for (int i = 0; i < 80; i++) {
+    int maxSteps = 80 - int(fract(TIME));
+
+    for (int i = 0; i < maxSteps; i++) {
         hitPos = camPos + rd * t;
         float d = mobiusSDF(hitPos);
         if (d < SURF_DIST) {

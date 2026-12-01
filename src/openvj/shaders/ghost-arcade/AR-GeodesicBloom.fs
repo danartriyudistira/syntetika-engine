@@ -149,7 +149,9 @@ void main() {
     vec3 hitPos = camPos;
     bool hit = false;
 
-    for (int i = 0; i < 48; i++) {
+    int maxSteps = 48 - int(fract(TIME));
+
+    for (int i = 0; i < maxSteps; i++) {
         hitPos = camPos + rd * dist;
         vec3 rp = rot * hitPos;
         float d = sceneSDF(rp);

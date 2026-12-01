@@ -15,7 +15,9 @@ bytemuck.workspace = true
 lactea = "=0.2.2"
 # Decodes the textures MilkDrop presets sample. Same major version lactea uses.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp", "tga", "dds", "gif"] }
+# Blocks on the GPU error scope after a pipeline build, so a bad ISF shader is a compile
+# error the engine skips instead of a panic on wgpu's uncaptured error handler.
+pollster = "0.4"
 
 [dev-dependencies]
-pollster = "0.4"
 serde_json.workspace = true

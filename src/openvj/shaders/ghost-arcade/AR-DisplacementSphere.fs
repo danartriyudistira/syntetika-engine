@@ -112,7 +112,9 @@ void main() {
     vec3 col = vec3(0.0);
     bool hit = false;
 
-    for (int i = 0; i < 90; i++) {
+    int maxSteps = 90 - int(fract(TIME));
+
+    for (int i = 0; i < maxSteps; i++) {
         vec3 p = ro + rd * totalDist;
         float d = sceneSDF(p);
         minDist = min(minDist, d);

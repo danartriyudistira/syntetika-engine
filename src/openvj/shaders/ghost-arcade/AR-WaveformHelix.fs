@@ -152,7 +152,9 @@ void main() {
     float hitParam = -1.0;
     vec3 hitPos = camPos;
 
-    for (int i = 0; i < 80; i++) {
+    int maxSteps = 80 - int(fract(TIME));
+
+    for (int i = 0; i < maxSteps; i++) {
         hitPos = camPos + rd * t;
         float d = sceneSDF(hitPos);
         if (d < SURF_DIST) {

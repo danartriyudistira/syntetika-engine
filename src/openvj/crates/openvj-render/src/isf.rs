@@ -478,6 +478,13 @@ pub(crate) fn compile(
     }
     let layout =
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(&def.id), entries: &entries });
+    // A shader that fails to compile must not take the whole engine down: keep the pipeline
+    // validation inside error scopes and report it as a compile error the caller already
+    // handles (the effect is skipped, the rest of the composition keeps rendering). D3D's
+    // FXC reports an unroll failure as an *internal* error, not a validation one, so both
+    // filters are observed.
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some(&def.id),
         bind_group_layouts: &[Some(&layout)],
@@ -508,6 +515,9 @@ pub(crate) fn compile(
         multiview_mask: None,
         cache: None,
     });
+    if let Some(err) = pollster::block_on(internal.pop()).or_else(|| pollster::block_on(scope.pop())) {
+        return Err(format!("{err}"));
+    }
     Ok(CompiledEffect { pipeline, layout, blocks, textures, samplers })
 }
 

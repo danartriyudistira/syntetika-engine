@@ -426,6 +426,12 @@ const TRANSPARENT: wgpu::Color = wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
 
 impl Engine {
     pub fn new(device: wgpu::Device, queue: wgpu::Queue, width: u32, height: u32) -> Self {
+        // A shader that fails on this GPU must not take the visual engine down: log the
+        // failure and let the effect be skipped. `isf::compile` also catches the pipeline
+        // error per effect, so a broken effect only loses its own picture.
+        device.on_uncaptured_error(std::sync::Arc::new(|err: wgpu::Error| {
+            eprintln!("openVJ: GPU error (effect skipped): {err}")
+        }));
         let blank = Target::new(&device, "blank", 1, 1, HDR);
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("openvj shaders"),

@@ -123,7 +123,8 @@ void main() {
     vec3 hitPos;
 
     // Step along ray
-    for (int i = 0; i < 80; i++) {
+    int maxSteps = 80 - int(fract(TIME));
+    for (int i = 0; i < maxSteps; i++) {
         vec3 p = camPos + rd * dist2;
         float h = terrainH(p.xz);
         float d = p.y - h;

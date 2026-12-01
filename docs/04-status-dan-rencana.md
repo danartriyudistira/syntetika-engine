@@ -93,6 +93,16 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
   `--midi-learn`, `--compact` dan `--midi-out` juga PASS.
 - Berikutnya: build macOS pre.25, lalu **1.0.3 stable** setelah audisi.
 
+### Perbaikan pre.26 (2 Desember 2026)
+
+- **Switch ke OpenVJ gagal terus**: tujuh shader Ghost Arcade (raymarch 48–90 iterasi dengan
+  texture sampling) ditolak FXC saat di-unroll di DX12; wgpu panic, engine visual restart,
+  Nota kembali setelah timeout 6 detik. Loop dibuat dinamis (`maxSteps` dari `fract(TIME)`),
+  pipeline dikompilasi di error scope Validation + Internal, dan engine memasang handler
+  uncaptured GPU error. Hasil: switch bertahan, engine hidup, tanpa GPU error.
+- Installer Windows `Syntetika-Engine-Setup-1.0.3-x64.exe` (115.739.626 byte, SHA-256
+  `c7a898fd…`); DMG macOS pre.26 menyusul (macOS terbaru tetap pre.24).
+
 ---
 
 ## 2. Yang sudah selesai
