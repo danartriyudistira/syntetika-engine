@@ -238,7 +238,7 @@
   .sz { width: 44px; padding: 0; display: flex; align-items: center; justify-content: center; background: transparent; color: var(--text-primary); font-size: 22px; font-weight: 500; line-height: 1; }
   .sz:active { background: var(--bg-sunken); }
   .val { width: 52px; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-secondary); border-left: 1px solid var(--seam); border-right: 1px solid var(--seam); }
-  .val.auto { font-size: 9px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-tertiary); }
+  .val.auto { font-size: 9px; color: var(--text-tertiary); }
   /* One square per cell: the rail, track headers, Stops, Stop All and clips all use --cell. */
   .grid { display: grid; width: max-content; }
   /* Every cell carries its half of the 4 px gap as padding, so a pinned cell's ground covers
