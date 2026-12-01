@@ -18,6 +18,30 @@ Windows 1.0.3 pre-release SHA-256: `0be56b8bc95f82a78ec64e3c50ba641fc69a4c8bbf0c
 
 These hashes are optional: only the installer/DMG needs to be downloaded. The `.sha256` files are not separate assets.
 
+## Demo project
+
+**PetengRasa** is the audio demo project: 104 BPM in 3/4, eight tracks (four audio stems,
+two instrument parts, two return effects), seven Session scenes with Follow Actions, a
+264-beat Arrangement, and its openVJ visuals — all in one `.syntetika` file.
+
+| | |
+|---|---|
+| Download | [`Syntetika-Demo-PetengRasa.syntetika`](https://github.com/danartriyudistira/syntetika-engine/releases/download/demo-peteng-rasa-v1/Syntetika-Demo-PetengRasa.syntetika) (637 MB) |
+| Release | [Syntetika Demo Project — PetengRasa](https://github.com/danartriyudistira/syntetika-engine/releases/tag/demo-peteng-rasa-v1) |
+| SHA-256 | `2aec41c351c68e1ee873343c83e3d13e7c6ed5029e5965c64da8a1e2509bd78d` |
+| Requires | Syntetika Engine 1.0.2 or newer |
+
+The audio is inside the file — there is no separate sample folder to copy. Open it with
+**File → Open** (or double-click), then press Play or launch a Session scene. Verify the
+download if you like:
+
+```sh
+shasum -a 256 Syntetika-Demo-PetengRasa.syntetika
+```
+
+The other demo — **Ink Industrial**, synth-only and reproducible from the repository — lives
+in [`demo/`](../demo) and is built with `scripts/make-demo.sh`.
+
 ## Install on Windows
 
 1. Download `Syntetika-Engine-Setup-1.0.2-x64.exe` (stable) or

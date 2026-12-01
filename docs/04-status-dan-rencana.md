@@ -954,6 +954,22 @@ save/load media benar, `codesign --verify --deep` lolos, tidak ada error baru di
 - **Belum**: glide/808 pitch-bend, swing/triplet grid, preview audio khusus, akses dari Tools
   rail/MCP, dan generate multi-clip dari dialog (Tools rail sudah multi-clip).
 
+## 7al. Demo audio PetengRasa di GitHub (1 Des)
+
+- **Demo kedua**: `PetengRasa` (104 BPM, 3/4) dijadikan demo audio resmi. Isinya empat stem
+  audio (Drums, Bass, Other, Vocals), dua track instrumen (Volt Warm Pad, Aurora Formant
+  Pad), dua return (Reverb, Delay), tujuh scene Session dengan Follow Actions, Arrangement
+  264 beat, dan visual openVJ di file yang sama.
+- **Rilis aset**: karena audio di dalamnya 637 MB, project tidak masuk ke git. Berkas
+  `Syntetika-Demo-PetengRasa.syntetika` (SHA-256 `2aec41c3…2509bd78d`) dipublikasikan
+  sebagai aset release
+  [demo-peteng-rasa-v1](https://github.com/danartriyudistira/syntetika-engine/releases/tag/demo-peteng-rasa-v1),
+  ditandai pre-release agar `releases/latest` tetap menunjuk build stabil. Demo synth
+  **Ink Industrial** di `demo/` tetap reproducible lewat `scripts/make-demo.sh`.
+- **Dokumentasi**: tautan dan checksum ada di README, `docs/download.md`, dan
+  `demo/README.md`. Semua sample, plugin state, riwayat versi, dan visual sudah ada di dalam
+  satu file; tidak ada plugin eksternal yang dibutuhkan.
+
 ## 8. Risiko
 
 | Risiko | Mitigasi |

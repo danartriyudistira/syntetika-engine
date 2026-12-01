@@ -28,6 +28,11 @@ Syntetika Engine is a live audio-visual workspace: Nota's Session view, with an 
 Only the installer/DMG needs to be downloaded. SHA-256 hashes are **optional** and listed in
 the release notes and [docs/download.md](docs/download.md).
 
+**Demo project:** [`Syntetika-Demo-PetengRasa.syntetika`](https://github.com/danartriyudistira/syntetika-engine/releases/tag/demo-peteng-rasa-v1)
+(637 MB) — a full 104 BPM track with its stems, instruments, seven Session scenes and openVJ
+visuals in one file. Open it with **File → Open**. Details and checksum:
+[docs/download.md](docs/download.md#demo-project).
+
 ## Built on two excellent open-source projects
 
 This project is an **integration**, not a new DAW or a new VJ engine:

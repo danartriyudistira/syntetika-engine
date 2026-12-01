@@ -1,5 +1,16 @@
 # Syntetika Demo
 
+Two demo projects are published from this repository:
+
+- **PetengRasa** — the audio demo: a 104 BPM track with its four stems, two instrument
+  parts, seven Session scenes and openVJ visuals in one `.syntetika` file. It is published
+  as a GitHub release asset because the audio inside it is 637 MB:
+  [Syntetika Demo Project — PetengRasa](https://github.com/danartriyudistira/syntetika-engine/releases/tag/demo-peteng-rasa-v1).
+- **Ink Industrial** — the reproducible synth demo below: no samples, rebuilt from manifest
+  and recipes by `scripts/make-demo.sh`.
+
+## Ink Industrial
+
 The demo project shown in the README and the release notes: **Ink Industrial**, 105 BPM,
 2:59, three synth layers (DrumBrute, Model D, Kobol) with five Session scenes that advance
 through Follow Actions, plus one ink-kaleido visual per section on three openVJ layers.
