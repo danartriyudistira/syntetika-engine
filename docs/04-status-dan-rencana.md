@@ -77,18 +77,21 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
   melanjutkan clip setelah stop.
 - **Windows 1.0.3 juga tersedia** di rilis pre.24: `Syntetika-Engine-Setup-1.0.3-x64.exe`
   (115.708.201 byte, SHA-256 `0be56b8b…`), bersama DMG macOS `8c769703…`.
-- **Sudah masuk `main`, belum dirilis** (kandidat pre.25): **Pack & Compact** untuk project
+- **Rilis pre.25 (Windows x64, 2 Desember 2026)**: **Pack & Compact** untuk project
   `.syntetika`, **Settings → Cleanup** untuk file sementara/cache, `.syntetika` terdaftar sebagai
   document type macOS, ukuran sel touch Scenes + kontrol scene size, perbaikan **MIDI Learn**
   (note trigger dan identitas track), **hardening MIDI out eksternal** + pelepasan note Session,
-  dan **MIDI output tampil di Settings**. Demo audio **PetengRasa** dirilis terpisah
+  dan **MIDI output tampil di Settings**. Installer Windows
+  `Syntetika-Engine-Setup-1.0.3-x64.exe` (115.730.917 byte, SHA-256 `73932669…`); DMG macOS
+  pre.25 menyusul (macOS terbaru tetap pre.24). Demo audio **PetengRasa** dirilis terpisah
   (`demo-peteng-rasa-v1`).
 - **Status tes 1 Desember** (laptop referensi i5-10310U): semua suite fungsional PASS
   (`--session-resync`, `--deck-arrangements`, `--browser-files`, `--midi-loop`,
   `--export-session`, `--midi-out`, `--localization`); full smoke hanya gagal di 6 gate performa
   karena baterai 20% dan CPU terkunci 802 MHz (bukan bug fungsional). `--perf` terisolasi hanya
-  gagal di skenario overload yang memang lebih berat dari mesin.
-- Berikutnya: pre.25 dengan fitur `main` di atas, lalu **1.0.3 stable** setelah audisi.
+  gagal di skenario overload yang memang lebih berat dari mesin. Di pre.25, `--cleanup`,
+  `--midi-learn`, `--compact` dan `--midi-out` juga PASS.
+- Berikutnya: build macOS pre.25, lalu **1.0.3 stable** setelah audisi.
 
 ---
 
