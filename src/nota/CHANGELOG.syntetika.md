@@ -91,6 +91,11 @@ window shows.
 
 ### Fixed
 
+- **Touch Scenes keep their touch size when the grid is busy**: the square cell now follows
+  the lane axis only (eight lanes are the target) instead of shrinking to fit every scene.
+  Extra scenes run off the right and extra tracks off the bottom; both axes scroll, with the
+  scene rail, track names and Stops pinned. The whole grid stays finger-sized however many
+  clips the project has.
 - **`.syntetika` files are a real macOS document type**: the app bundle now declares the
   extension, so Finder shows the project icon instead of the unknown-type question mark, and
   double-clicking a project opens it (macOS delivers that as an open-file event, not as an

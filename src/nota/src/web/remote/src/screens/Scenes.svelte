@@ -41,8 +41,10 @@
   const across = $derived(effectiveAcross(app.prefs.sessionGrid, s));   // specs/108: own choice or Nota's
   const scenes = $derived(Array.from({ length: s?.n ?? 0 }, (_, i) => i));
   // One square for every cell: scene rail, track headers, Stop buttons, Stop All and clips.
-  // The cell is the largest square that fits the visible tracks/scenes; if it would be below
-  // a finger-sized minimum, keep that minimum and let the grid scroll (headers stay pinned).
+  // The size follows the lane axis only: scenes (across) or tracks (down) that do not fit
+  // scroll instead of shrinking every cell. Eight lanes are always the target; more lanes or
+  // scenes simply run off the screen and both axes scroll, with the headers pinned.
+  const visibleLanes = 8;
   let scrollEl = $state<HTMLDivElement>();
   let cell = $state(96);
   const cols = $derived(`repeat(${(across ? scenes.length : lanes.length) + 1}, var(--cell))`);
@@ -50,15 +52,16 @@
   $effect(() => {
     const el = scrollEl;
     if (!el) return;
-    const nCols = Math.max(1, (across ? scenes.length : lanes.length) + 1);
-    const nRows = Math.max(1, (across ? lanes.length : scenes.length) + (across ? 1 : 2));
     const min = form === 'phone' || form === 'phoneLand' ? 44 : 56;
     const apply = () => {
       const w = el.clientWidth - 8;
       const h = el.clientHeight - 8;
       if (w <= 0 || h <= 0) return;
-      const fit = Math.floor(Math.min(w / nCols, h / nRows));
-      cell = Math.max(min, Math.min(180, fit));
+      // The pinned lane strip is one cell too; with fewer than eight lanes the remaining
+      // cells may grow (up to the cap) instead of leaving the controls small.
+      const laneCells = Math.max(1, Math.min(lanes.length, visibleLanes)) + 1;
+      const fit = across ? h / laneCells : w / laneCells;
+      cell = Math.max(min, Math.min(132, Math.floor(fit)));
     };
     apply();
     const ro = new ResizeObserver(apply);
