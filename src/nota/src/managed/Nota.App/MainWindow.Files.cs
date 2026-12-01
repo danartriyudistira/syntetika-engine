@@ -272,6 +272,7 @@ public partial class MainWindow
         _panLawLegacy = false;     // new projects use the Stereo pan law (set by the template)
         _projectPath = null;
         _projectFile = null;
+        _vm.ActiveWorkingDir = null;
         VisualBridge.Current?.SetProjectDir(null);
         VisualBridge.Current?.ResetComposition();   // a new project starts with a blank picture
         if (oldWasContainer) ReleaseWorkingDir(oldWorking);
@@ -472,6 +473,8 @@ public partial class MainWindow
             _panLawLegacy = result.Transport.PanLawLegacy;
             _projectPath = dir;
             _projectFile = containerFile;
+            if (_vm is not null)
+                _vm.ActiveWorkingDir = ProjectContainer.IsWorkingDir(dir) ? dir : null;
             VisualBridge.Current?.SetProjectDir(dir);
             VisualBridge.Current?.VizLoad(dir);
             VisualBridge.Current?.SyncDecks();   // the project's deck list is the truth

@@ -25,6 +25,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public BrowserViewModel Browser { get; }
     public ISettingsService Settings { get; }
 
+    /// <summary>The extracted working copy of the open `.syntetika` project (null for a legacy
+    /// folder or an unsaved project). Settings → Cleanup must never delete this folder.</summary>
+    public string? ActiveWorkingDir { get; set; }
+
     /// <summary>Fired ~30 Hz with the playhead position in beats.</summary>
     public event Action<double>? PlayheadUpdated;
     /// <summary>Fired ~30 Hz only while recording (to refresh captured notes).</summary>

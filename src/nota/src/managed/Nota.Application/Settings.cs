@@ -126,6 +126,9 @@ public sealed class Settings
     public bool MixerCompact { get; set; }
     /// <summary>Record a project version on every save (the History tab). On by default.</summary>
     public bool KeepVersionHistory { get; set; } = true;
+    /// <summary>Delete temporary files on a clean quit (Settings → Cleanup): the open project's
+    /// working copy, the crash snapshot, staging files and old logs. On by default.</summary>
+    public bool CleanTemporaryFilesOnQuit { get; set; } = true;
     /// <summary>Bars of metronome count-in before Play / Record from stop (0 = off). Set from
     /// the metronome button's right-click menu.</summary>
     public int CountInBars { get; set; }

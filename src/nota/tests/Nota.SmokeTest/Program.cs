@@ -1287,6 +1287,15 @@ if (args.Length >= 1 && args[0] == "--history")
     return failures == 0 ? 0 : 1;
 }
 
+// Settings → Cleanup alone: `--cleanup`. Also part of the full run.
+if (args.Length >= 1 && args[0] == "--cleanup")
+{
+    Console.WriteLine("-- settings: cleanup --");
+    foreach (var (ok, label) in StorageCleanupTests.Run()) Check(ok, label);
+    Console.WriteLine(failures == 0 ? "CLEANUP PASSED" : $"CLEANUP FAILED ({failures})");
+    return failures == 0 ? 0 : 1;
+}
+
 // Opt-in hosted-plugin check (M3-3): `--hostcheck <path-to-nota-scanworker>`.
 // Loads a hosted AU instrument and effect and confirms audio flows through them.
 if (args.Length >= 2 && args[0] == "--hostcheck")
@@ -16410,6 +16419,8 @@ foreach (var (ok, label) in HistoryTests.RunGraph()) Check(ok, label);
 foreach (var (ok, label) in HistoryTests.RunSummary()) Check(ok, label);
 foreach (var (ok, label) in HistoryTests.RunCleanup()) Check(ok, label);
 foreach (var (ok, label) in HistoryTests.RunMcp()) Check(ok, label);
+Console.WriteLine("-- settings: cleanup --");
+foreach (var (ok, label) in StorageCleanupTests.Run()) Check(ok, label);
 
 // --- nota remote: track-addressed notes, pairing, a phone session over a real socket ---
 Console.WriteLine("-- nota remote --");

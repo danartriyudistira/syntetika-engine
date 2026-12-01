@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Nota.Application;
 using Nota.Application.Localization;
 using Nota.Infrastructure;
+using Nota.Infrastructure.Storage;
 using Nota.Infrastructure.Visuals;
 using Nota.Presentation;
 
@@ -85,6 +86,9 @@ public partial class App : Avalonia.Application
         services.AddSingleton<IPeriodicTimerFactory, AvaloniaPeriodicTimerFactory>();
         services.AddSingleton<RecoveryService>();
         services.AddSingleton<IRecoveryStore>(sp => sp.GetRequiredService<RecoveryService>());
+        // Settings → Cleanup: temporary files, caches and regenerable factory content.
+        services.AddSingleton<IStorageCleanup>(sp =>
+            new StorageCleanupService(sp.GetRequiredService<IRecoveryStore>()));
         // MIDI Learn service (shared by the UI overlay and the MCP MIDI tools).
         services.AddSingleton<Nota.App.Controllers.ControlApplier>();
         services.AddSingleton<MidiLearnService>();
@@ -294,6 +298,14 @@ public partial class App : Avalonia.Application
                 if (bridge is { Connected: true }) bridge.WaitForSave(1200);
                 Services.GetService<VisualEngineProcess>()?.Stop();
                 bridge?.Stop();
+            };
+            // Clean shutdown: the working copies and the crash snapshot are not needed any more.
+            // A crash skips Exit, so the snapshot survives exactly when it is useful.
+            desktop.Exit += (_, _) =>
+            {
+                if (!Services.GetRequiredService<ISettingsService>().Current.CleanTemporaryFilesOnQuit) return;
+                try { Services.GetRequiredService<IStorageCleanup>().CleanOnExit(); }
+                catch (Exception ex) { Services.GetRequiredService<ILogSink>().Error("Cleanup on quit failed", ex); }
             };
 
             // Show the splash immediately, then defer the heavy engine spin-up to a

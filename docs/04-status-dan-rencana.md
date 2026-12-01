@@ -970,6 +970,22 @@ save/load media benar, `codesign --verify --deep` lolos, tidak ada error baru di
   `demo/README.md`. Semua sample, plugin state, riwayat versi, dan visual sudah ada di dalam
   satu file; tidak ada plugin eksternal yang dibutuhkan.
 
+## 7am. Preferences → Cleanup (1 Des)
+
+- **Halaman baru**: General → **Cleanup** mengukur ruang di luar installer — working copy
+  project yang tidak terbuka, staging, log, cache thumbnail/analisis, cache Chrome Touch
+  mode, serta kit drum/Mosaic/Grain yang bisa diregenerasi. Hanya file yang aman atau bisa
+  dibuat ulang yang dihapus; project di Documents, snapshot crash dan model AI tidak disentuh
+  (model dikelola di Downloads).
+- **Keselamatan**: working copy project yang sedang terbuka tidak bisa dicentang; sample,
+  plugin-state, dan file project tidak pernah menjadi target. Setiap baris menunjukkan ukuran
+  dan aksi Clean; ada konfirmasi untuk konten generatif.
+- **Otomatis saat quit bersih**: hapus working copy, snapshot crash, staging > 7 hari dan log
+  > 14 hari (bisa dimatikan). Di mesin ini kondisi awalnya: working 1,6 GB, recovery 243 MB,
+  Touch Chrome 199 MB, konten generatif 231 MB, staging/log/cache ~48 MB.
+- **Uji**: `--cleanup` di smoke test lulus 15 cek (scan, batas umur, active copy, project,
+  model, recovery, dan clean-on-exit); localization check lulus tanpa key menganggur.
+
 ## 8. Risiko
 
 | Risiko | Mitigasi |

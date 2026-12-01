@@ -90,6 +90,7 @@ public sealed partial class PreferencesWindow : NotaWindow
             new Page("Language", Loc.T("preferences.language"), Loc.T("preferences.language_subtitle"), GlyphKind.Globe),
             new Page("Editing", Loc.T("preferences.editing"), Loc.T("preferences.editing_subtitle"), GlyphKind.Edit),
             new Page("Library", Loc.T("preferences.library"), Loc.T("preferences.content_folders_and_version_history"), GlyphKind.Library),
+            new Page("cleanup", Loc.T("preferences.cleanup"), Loc.T("preferences.cleanup_subtitle"), GlyphKind.Trash),
             new Page("Shortcuts", Loc.T("preferences.shortcuts"), Loc.T("preferences.shortcuts_subtitle"), GlyphKind.Shortcuts),
             new Page("Updates", Loc.T("preferences.updates"), Loc.T("preferences.new_versions_of_nota"), GlyphKind.Update),
         }),
@@ -329,6 +330,7 @@ public sealed partial class PreferencesWindow : NotaWindow
         "Language" => LanguagePane(),
         "Editing" => EditingPane(),
         "Library" => LibraryPane(),
+        "cleanup" => CleanupPane(),
         "Updates" => UpdatesPane(),
         _ => ShortcutsPane(),
     };

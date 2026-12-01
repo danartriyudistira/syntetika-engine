@@ -68,6 +68,12 @@ window shows.
   **Delete** removes them. **Sections belong to the open deck**, so a new deck starts with an
   empty section lane. Sections from an older file stay with the first deck. Project format
   v39 saves each deck's arrangement (parked in the shared clip arrays).
+- **Settings → Cleanup**: one page for the space the app keeps outside the installer. It
+  measures stale working copies, staging, logs, visual/analysis caches, Touch-mode Chrome
+  caches and the regenerable drum-kit/Mosaic/Grain renders, then removes only what can be
+  rebuilt. The crash snapshot, AI models and the Projects folder are shown but kept (models
+  are managed in Downloads). A switch cleans temporary files on a clean quit: the working
+  copy, the crash snapshot, staging older than 7 days and logs older than 14 days.
 
 ### Changed
 
