@@ -58,6 +58,10 @@
     <Compile Include="..\..\src\managed\Nota.App\ClipEditor\*.cs" LinkBase="ClipEditor" />
     <!-- The clip editors' horizontal zoom maths is pure; the tests compile it without Avalonia. -->
     <Compile Include="..\..\src\managed\Nota.App\ClipZoomMath.cs" Link="ClipZoomMath.cs" />
+    <!-- MIDI Learn's mapping table and note/CC trigger rules (no window code). -->
+    <Compile Include="..\..\src\managed\Nota.App\MidiLearn.cs" Link="MidiLearn.cs" />
+    <Compile Include="..\..\src\managed\Nota.App\MidiLearnService.cs" Link="MidiLearnService.cs" />
+    <Compile Include="..\..\src\managed\Nota.App\Controllers\ControlApplier.cs" Link="Controllers/ControlApplier.cs" />
     <!-- The splash's per-release art: scene + composer (specs/074; no Avalonia inside). -->
     <Compile Include="..\..\src\managed\Nota.App\Theme\SplashArt\SplashScene.cs" Link="SplashArt/SplashScene.cs" />
     <Compile Include="..\..\src\managed\Nota.App\Theme\SplashArt\SplashArtComposer.cs" Link="SplashArt/SplashArtComposer.cs" />

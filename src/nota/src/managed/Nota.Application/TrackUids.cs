@@ -51,6 +51,12 @@ public static class TrackUids
         lock (Gate) return ByTrack.TryGetValue(trackId, out uid!);
     }
 
+    /// <summary>The live track a saved id belongs to, if it is still in the project.</summary>
+    public static bool TryGetTrackId(string uid, out int trackId)
+    {
+        lock (Gate) return ByUid.TryGetValue(uid, out trackId);
+    }
+
     /// <summary>A new project or a project load starts a fresh id space.</summary>
     public static void Clear()
     {

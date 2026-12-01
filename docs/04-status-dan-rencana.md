@@ -1004,6 +1004,22 @@ save/load media benar, `codesign --verify --deep` lolos, tidak ada error baru di
 - **Uji**: `--compact` lulus 12 cek, termasuk versi starred yang mempertahankan sample lama,
   manifest pcm24, header WAV 24-bit, dan project yang bisa dibuka kembali.
 
+## 7ao. Perbaikan MIDI Learn (2 Des)
+
+- **Bug utama**: pad MIDI hanya memicu sekali. Queue Learn native hanya mengirim note-on,
+  sedangkan `TriggerLatch` dianggap masih menyala setelah press pertama, sehingga semua
+  note-on berikutnya diabaikan. Sekarang sumber note memicu tombol pada setiap note-on;
+  CC dan tombol gamepad tetap sekali per crossing.
+- **Identitas track**: `midimap.json` menyimpan `TrackUid`/`ScopeTrackUid` yang stabil,
+  dengan `TrackIndex` hanya sebagai fallback file lama. Reorder track tidak memindahkan
+  mapping ke track lain; track yang dihapus membuang mapping-nya, bukan mengambil mapping
+  track yang sekarang ada di index itu.
+- **Pending Learn**: target yang menunggu di project lama dibersihkan saat project baru
+  dibuka/dibuat, jadi pesan MIDI berikutnya tidak mengikat kontrol dari project sebelumnya.
+- **Uji**: `--midi-learn` lulus 4 cek baru (note berulang 3/3, CC 3/3, binding tidak
+  memicu, dan mapping mengikuti UID setelah urutan track berubah); localization dan
+  smoke lain tetap lulus.
+
 ## 8. Risiko
 
 | Risiko | Mitigasi |

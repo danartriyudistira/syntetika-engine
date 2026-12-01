@@ -98,6 +98,17 @@ window shows.
   clips the project has. A **− / + size pill** at the bottom-right changes the cell size beyond
   the automatic eight-lane fit (up to 320 px), remembers it on that phone/tablet, and the
   number in the middle returns to automatic.
+- **MIDI-mapped pads fire on every press**: the native Learn queue sends note-on only, so
+  the old trigger latch stayed on after the first note and swallowed every press after it.
+  Note sources now trigger on each note-on; held CCs and gamepad buttons still fire once per
+  crossing.
+- **MIDI mappings follow their track, not its old position**: `midimap.json` now stores the
+  project's stable track id (and the phone-control scope id), resolving it on load with the
+  position only as a fallback for older files. Reordering tracks no longer moves a Session
+  pad or a track control to another track; a deleted track drops its mapping instead of
+  stealing the mapping of whichever track now sits at that index.
+- **A pending MIDI Learn target is cleared when the project changes**, so a message after
+  opening or creating a project cannot bind a control that belonged to the previous one.
 - **`.syntetika` files are a real macOS document type**: the app bundle now declares the
   extension, so Finder shows the project icon instead of the unknown-type question mark, and
   double-clicking a project opens it (macOS delivers that as an open-file event, not as an

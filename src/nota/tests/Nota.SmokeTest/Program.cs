@@ -1296,6 +1296,15 @@ if (args.Length >= 1 && args[0] == "--cleanup")
     return failures == 0 ? 0 : 1;
 }
 
+// MIDI Learn triggers alone: `--midi-learn`. Also part of the full run.
+if (args.Length >= 1 && args[0] == "--midi-learn")
+{
+    Console.WriteLine("-- midi: learn triggers --");
+    foreach (var (ok, label) in MidiLearnTests.Run()) Check(ok, label);
+    Console.WriteLine(failures == 0 ? "MIDI LEARN PASSED" : $"MIDI LEARN FAILED ({failures})");
+    return failures == 0 ? 0 : 1;
+}
+
 // Pack & Compact alone: `--compact`. Also part of the full run.
 if (args.Length >= 1 && args[0] == "--compact")
 {
@@ -16430,6 +16439,8 @@ foreach (var (ok, label) in HistoryTests.RunCleanup()) Check(ok, label);
 foreach (var (ok, label) in HistoryTests.RunMcp()) Check(ok, label);
 Console.WriteLine("-- settings: cleanup --");
 foreach (var (ok, label) in StorageCleanupTests.Run()) Check(ok, label);
+Console.WriteLine("-- midi: learn triggers --");
+foreach (var (ok, label) in MidiLearnTests.Run()) Check(ok, label);
 Console.WriteLine("-- project: pack & compact --");
 foreach (var (ok, label) in CompactionTests.Run()) Check(ok, label);
 

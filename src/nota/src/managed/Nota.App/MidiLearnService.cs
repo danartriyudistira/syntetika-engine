@@ -196,6 +196,7 @@ public sealed class MidiLearnService
 
     public void Clear()
     {
+        ClearPending();   // a target picked in the old project must not bind the next message
         if (_mappings.Count == 0) return;
         foreach (var m in _mappings) SendLed(m, false);
         _mappings.Clear();
@@ -370,8 +371,10 @@ public sealed class MidiLearnService
     {
         if (m.Target.IsButton && m.SourceKind == MidiSourceKind.Note)
         {
-            // A note-on fires; anything else crosses the half-way point (ApplyNormalized).
-            ApplyNormalized(m, value127 > 0 ? 1.0 : 0.0);
+            // The learn queue delivers note-on only (the native surface filters note-off), so
+            // one note-on is one press. Do not run it through TriggerLatch: the latch would
+            // stay true after the first press and swallow every press after it.
+            if (value127 > 0) _applier.Trigger(m.Target);
             return;
         }
         ApplyNormalized(m, Math.Clamp(value127 / 127.0, 0, 1));
@@ -410,6 +413,8 @@ public sealed class MidiLearnService
     private sealed class Dto
     {
         public int TrackIndex { get; set; } = -1;
+        /// <summary>The stable track identity; absent in files from before this field.</summary>
+        public string TrackUid { get; set; } = "";
         public int Kind { get; set; }
         public int DeviceIndex { get; set; } = -1;
         public int ParamIndex { get; set; } = -1;
@@ -425,6 +430,7 @@ public sealed class MidiLearnService
         public string DisplayName { get; set; } = "";
         /// <summary>A per-track phone control's track (−1 = none).</summary>
         public int ScopeTrackIndex { get; set; } = -1;
+        public string ScopeTrackUid { get; set; } = "";
         public string SourcePortUid { get; set; } = "";
         public string OutputUid { get; set; } = "";
     }
@@ -438,6 +444,7 @@ public sealed class MidiLearnService
             list.Add(new Dto
             {
                 TrackIndex = IndexOfTrackId(t.TrackId),
+                TrackUid = t.TrackId > 0 ? TrackUids.UidFor(t.TrackId) : "",
                 Kind = (int)t.Kind,
                 DeviceIndex = t.DeviceIndex,
                 ParamIndex = t.ParamIndex,
@@ -450,6 +457,7 @@ public sealed class MidiLearnService
                 Invert = m.Invert,
                 DisplayName = m.DisplayName,
                 ScopeTrackIndex = m.ScopeTrackId > 0 ? IndexOfTrackId(m.ScopeTrackId) : -1,
+                ScopeTrackUid = m.ScopeTrackId > 0 ? TrackUids.UidFor(m.ScopeTrackId) : "",
                 SourcePortUid = m.SourcePortUid,
                 OutputUid = m.OutputUid,
             });
@@ -460,6 +468,7 @@ public sealed class MidiLearnService
 
     public void LoadMappings(string bundleDir)
     {
+        ClearPending();   // the pending target belongs to the project being replaced
         foreach (var m in _mappings) SendLed(m, false);   // a project switch leaves no pad stuck lit
         _mappings.Clear();
         var path = System.IO.Path.Combine(bundleDir, SidecarName);
@@ -471,9 +480,10 @@ public sealed class MidiLearnService
                 foreach (var d in list)
                 {
                     var kind = (MidiTargetKind)d.Kind;
-                    int trackId = TrackScoped(kind) ? TrackIdAtIndex(d.TrackIndex) : -1;
+                    int trackId = TrackScoped(kind) ? ResolveTrack(d.TrackUid, d.TrackIndex) : -1;
                     if (TrackScoped(kind) && trackId < 0) continue;   // track since deleted
-                    int scope = d.ScopeTrackIndex >= 0 ? TrackIdAtIndex(d.ScopeTrackIndex) : 0;
+                    int scope = d.ScopeTrackIndex >= 0 || d.ScopeTrackUid.Length > 0
+                        ? ResolveTrack(d.ScopeTrackUid, d.ScopeTrackIndex) : 0;
                     if (scope < 0) continue;                          // its phone's track since deleted
                     _mappings.Add(new MidiMapping
                     {
@@ -530,4 +540,14 @@ public sealed class MidiLearnService
 
     private int TrackIdAtIndex(int index)
         => index >= 0 && _engine.TryGetTrackInfo(index, out var ti) ? ti.Id : -1;
+
+    // Prefer the saved stable id; only a file from before TrackUid falls back to the position.
+    // A uid that is no longer in the project means the track was deleted — never quietly bind
+    // the mapping to whichever track now sits at the old index.
+    private int ResolveTrack(string uid, int index)
+    {
+        if (uid is { Length: > 0 })
+            return TrackUids.TryGetTrackId(uid, out int byUid) ? byUid : -1;
+        return TrackIdAtIndex(index);
+    }
 }
