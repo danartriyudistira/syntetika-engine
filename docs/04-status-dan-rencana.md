@@ -1023,7 +1023,7 @@ save/load media benar, `codesign --verify --deep` lolos, tidak ada error baru di
   dihentikan/diganti, track di-mute/solo-gate, atau track dihapus (sebelumnya note bisa
   menggantung di synth). Polling port macOS dibatasi 1 detik, koneksi CoreMIDI yang gagal
   tidak dicantumkan, client/port yang gagal dibersihkan, dan satu port RtMidi yang gagal
-  tidak menghentikan port lain. `--midi-out` lulus 23 cek termasuk note Session yang
+  tidak menghentikan port lain. `--midi-out` lulus 22 cek termasuk note Session yang
   dihentikan.
 
 ## 8. Risiko
