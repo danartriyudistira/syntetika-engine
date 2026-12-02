@@ -102,7 +102,9 @@ Installer memasang **untuk semua user secara default** ke
 bisa memilih **install for me only** (`/CURRENTUSER`) untuk mesin tanpa admin. Launcher
 `Syntetika Engine.exe` meneruskan argumen ke `Nota.App.exe`, jadi asosiasi `.syntetika` dan
 menu klik-kanan folder `.nota` tetap bekerja. Upgrade dari 1.0.3 (layout lama yang menaruh
-semua file di root) menghapus file lama lewat `[InstallDelete]` sebelum menyalin layout baru.
+semua file di root) membersihkan file lama lewat pembersihan terpandu yang hanya berjalan
+saat layout lama benar-benar terdeteksi (`Nota.App.dll` di folder app), jadi folder tujuan
+yang dipilih pengguna tidak pernah ikut tersapu.
 Karena project Nota adalah *folder* berakhiran `.nota` — dan Windows selalu membuka folder di
 Explorer — installer menambahkan menu klik-kanan **"Open with Syntetika Engine"** untuk folder
 `.nota`, bukan asosiasi ekstensi. Skrip juga menulis `<installer>.sha256` di `dist/`; hash itu
