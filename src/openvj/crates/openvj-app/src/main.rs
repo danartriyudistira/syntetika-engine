@@ -402,24 +402,35 @@ fn main() -> Result<()> {
             match crate::html_shader::install(&path) {
                 Ok(shader) => {
                     openvj_core::effect_folders::rescan_now();
-                    let loaded = app
-                        .try_borrow_mut()
-                        .map(|mut a| a.assign_isf_generator(&shader.id))
-                        .unwrap_or(false);
-                    let msg = if loaded {
-                        format!("Imported {} ({} controls) and loaded it", shader.name, shader.inputs)
-                    } else {
-                        format!("Imported {} ({} controls) into Sources", shader.name, shader.inputs)
-                    };
                     if let Ok(mut a) = app.try_borrow_mut() {
-                        a.status_message(&msg);
+                        a.status_message(&format!(
+                            "Compiling {} ({} controls)…",
+                            shader.name, shader.inputs
+                        ));
                     }
-                    eprintln!(
-                        "openVJ: HTML shader {} -> {} ({} inputs)",
-                        shader.name,
-                        shader.path.display(),
-                        shader.inputs
-                    );
+                    let app_compile = app.clone();
+                    // Let the status paint before the first GPU compile; heavy shaders can
+                    // take a while to build their pipeline.
+                    slint::Timer::single_shot(Duration::from_millis(150), move || {
+                        let loaded = app_compile
+                            .try_borrow_mut()
+                            .map(|mut a| a.assign_isf_generator(&shader.id))
+                            .unwrap_or(false);
+                        let msg = if loaded {
+                            format!("Imported {} ({} controls) and loaded it", shader.name, shader.inputs)
+                        } else {
+                            format!("Imported {} ({} controls) into Sources", shader.name, shader.inputs)
+                        };
+                        if let Ok(mut a) = app_compile.try_borrow_mut() {
+                            a.status_message(&msg);
+                        }
+                        eprintln!(
+                            "openVJ: HTML shader {} -> {} ({} inputs)",
+                            shader.name,
+                            shader.path.display(),
+                            shader.inputs
+                        );
+                    });
                 }
                 Err(e) => {
                     eprintln!("openVJ: HTML shader import failed: {e}");

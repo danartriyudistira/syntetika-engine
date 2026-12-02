@@ -204,6 +204,16 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
 - Diuji: binary instalasi 1280×720 fixed tidak mengeluarkan log `render scale`; unit test
   render scale 5 PASSED. Installer Windows (112.983.291 byte, SHA-256 `6282bf51c96bf0b3770c0bc8ea86bb1a3ee9eee4fd51883a5bc516b0db053c3e`).
 
+### Rilis pre.36 (3 Desember 2026, Windows x64)
+
+- **Loader HTML lebih luas**: mendukung `const SRC`, `fragmentShader`/`shader`/`frag`/
+  `glsl`/`code`, blok `<script type="x-shader/x-fragment">`, dan `<script>` berisi GLSL
+  murni. Three.js/JS app sekarang memberi pesan yang jelas, bukan “no const SRC”.
+- **Status kompilasi**: status “Compiling …” tampil sebelum pipeline GPU shader berat
+  dibangun; `microbes` terimpor (0 slider) tetapi kompilasi pertama lama.
+- Unit test parser 3 PASSED; Liquid Rainbow tetap berjalan dengan 3 slider. Installer
+  Windows (112.966.141 byte, SHA-256 `61ce12e88171ae05656253b9a92887fff8a816964cbf9b54dfb7d3d906714a2c`).
+
 ---
 
 ## 2. Yang sudah selesai

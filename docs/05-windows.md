@@ -68,7 +68,8 @@ layar, **Ctrl+Alt+Shift+Esc** (fallback Ctrl+Alt+Shift+F12) keluar dari fullscre
 menyembunyikan output tanpa mematikan engine. Resolusi komposisi diatur di
 **Settings → Output** (Width × Height, lalu **Apply**); nilainya ikut tersimpan di
 komposisi visual project. Matikan **Adaptive render scale** di halaman yang sama agar
-output selalu memakai resolusi komposisi (FPS bisa turun pada visual berat). Shader HTML lokal (Shadertoy/WebGL2 dengan slider range) diimpor
+output selalu memakai resolusi komposisi (FPS bisa turun pada visual berat). Shader HTML
+lokal (Shadertoy/WebGL2, termasuk blok `<script type="x-shader/x-fragment">`) diimpor
 lewat **Sources → HTML shader…**; openVJ menulis generator ISF ke
 `Documents\openVJ\Effects` dan slider-nya muncul di clip editor.
 

@@ -34,8 +34,19 @@ pub fn install(file: &Path) -> Result<ImportedShader, String> {
 
 /// (id, display name, ISF text, input count).
 pub fn convert(html: &str, stem: &str) -> Result<(String, String, String, usize), String> {
-    let mut glsl = extract_src(html)
-        .ok_or_else(|| "no `const SRC = \"...\"` shader string found".to_string())?;
+    let Some(mut glsl) = extract_src(html) else {
+        let lower = html.to_ascii_lowercase();
+        if lower.contains("three.") || lower.contains("<script src=") || lower.contains("import ") {
+            return Err(
+                "this page is a JavaScript/Three.js app, not a self-contained Shadertoy/WebGL2 shader"
+                    .to_string(),
+            );
+        }
+        return Err(
+            "no shader source found (const SRC, fragmentShader, or a <script type=\"x-shader/x-fragment\"> block)"
+                .to_string(),
+        );
+    };
     let name = title(html).unwrap_or_else(|| stem.to_string());
     let controls = controls(html);
     let mut inputs = Vec::new();
@@ -84,7 +95,10 @@ struct Control {
 }
 
 fn extract_src(html: &str) -> Option<String> {
-    for key in ["const SRC", "let SRC", "var SRC", "SRC"] {
+    for key in [
+        "SRC", "FRAGMENT", "fragmentShader", "fragment_shader", "fragmentSource",
+        "FRAGMENT_SHADER", "shader", "fs", "frag", "glsl", "code",
+    ] {
         let mut from = 0;
         while let Some(offset) = html[from..].find(key) {
             let start = from + offset;
@@ -97,14 +111,51 @@ fn extract_src(html: &str) -> Option<String> {
                 {
                     let body = &after[1..];
                     if let Some(end) = string_end(body, quote) {
-                        return Some(decode_js(&body[..end]));
+                        let text = decode_js(&body[..end]);
+                        if looks_like_glsl(&text) {
+                            return Some(text);
+                        }
                     }
                 }
             }
             from = start + key.len();
         }
     }
+    // A GLSL block in the page itself, e.g. <script type="x-shader/x-fragment">.
+    for (start, tag) in tags(html, "script") {
+        let a = attrs(&tag);
+        let ty = a.get("type").map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+        let id = a.get("id").map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+        if !(ty.contains("x-shader") || ty.contains("glsl") || id.contains("fragment") || id == "shader") {
+            continue;
+        }
+        let rest = &html[start + tag.len()..];
+        let close = rest.to_ascii_lowercase().find("</script>").unwrap_or(rest.len());
+        let code = rest[..close].trim();
+        if looks_like_glsl(code) {
+            return Some(code.to_string());
+        }
+    }
+    // Last resort: a <script> that is entirely GLSL (some hand-written demos omit the type).
+    for (start, tag) in tags(html, "script") {
+        let a = attrs(&tag);
+        if a.contains_key("src") {
+            continue;
+        }
+        let rest = &html[start + tag.len()..];
+        let close = rest.to_ascii_lowercase().find("</script>").unwrap_or(rest.len());
+        let code = rest[..close].trim();
+        if looks_like_glsl(code) {
+            return Some(code.to_string());
+        }
+    }
     None
+}
+
+fn looks_like_glsl(text: &str) -> bool {
+    text.contains("mainImage")
+        || text.contains("gl_FragColor")
+        || (text.contains("void main") && (text.contains("#version") || text.contains("precision") || text.contains("uniform")))
 }
 
 fn string_end(body: &str, quote: char) -> Option<usize> {
@@ -546,5 +597,25 @@ function defineAll(s) {
         assert!(!isf.contains("#define BAND_SCALE"));
         // The select drives a preprocessor #if, so it keeps its #define.
         assert!(isf.contains("#define PALETTE 0"));
+    }
+
+    #[test]
+    fn extracts_inline_script_shader() {
+        let html = r##"<title>Inline Shader</title>
+<label>gain <input id="gain" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+<script type="x-shader/x-fragment">#define GAIN 0.5
+void main() { gl_FragColor = vec4(GAIN); }</script>"##;
+        let (_, _, isf, n) = convert(html, "inline").unwrap();
+        assert_eq!(n, 1);
+        assert!(isf.contains("\"NAME\": \"GAIN\""));
+        assert!(!isf.contains("#define GAIN"));
+        assert!(isf.contains("gl_FragColor"));
+    }
+
+    #[test]
+    fn explains_threejs_pages() {
+        let err = convert("<html><script src=\"three.js\"></script><script>new THREE.Scene()</script></html>", "lights")
+            .unwrap_err();
+        assert!(err.contains("Three.js"));
     }
 }
