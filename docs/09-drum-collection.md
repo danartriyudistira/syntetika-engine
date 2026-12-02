@@ -59,3 +59,10 @@ Status "revisi 1/2" menunggu audisi telinga. Pass decay v2.1 menyesuaikan t30 ki
   ambigu dan maksimal berbagi 10 pad dengan kit lain.
 - Kit dipakai bersama oleh Drum Rack dan Nota Rhythm; folder Syntetika muncul di keduanya.
 - Kit factory lama (25) dan genre preset (20) tidak berubah.
+
+## Validasi mesin (2 Des 2026)
+
+`Nota.SmokeTest --audition` merender **semua 45 kit** (20 Syntetika + 25 factory lama)
+sebagai Drum Rack dan Nota Rhythm: **tidak ada yang silent**, worst render **995 ms**
+(1543 preset lain juga audible). Ini validasi mesin, bukan audisi telinga: status
+**lolos/revisi** di tabel tetap menunggu keputusan user setelah mendengar di browser.
