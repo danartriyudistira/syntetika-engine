@@ -65,7 +65,9 @@ Proses di-restart bila crash dan dimatikan saat app keluar, dengan `OPENVJ_NOTA`
 `SYNTETIKA_UI_HIDDEN`, `SYNTETIKA_AUDIO_TAP`, `OPENVJ_FFMPEG_DIR` (menunjuk `tools\ffmpeg`)
 dan `SYNTETIKA_EXIT_ON_DISCONNECT` di environment-nya. Jika output fullscreen menutupi
 layar, **Ctrl+Alt+Shift+Esc** (fallback Ctrl+Alt+Shift+F12) keluar dari fullscreen dan
-menyembunyikan output tanpa mematikan engine.
+menyembunyikan output tanpa mematikan engine. Resolusi komposisi diatur di
+**Settings → Output** (Width × Height, lalu **Apply**); nilainya ikut tersimpan di
+komposisi visual project.
 
 ## Packaging
 

@@ -1817,6 +1817,23 @@ impl App {
         }
     }
 
+    /// Changes the composition and renderer size. The adaptive scale still applies on top.
+    pub fn set_resolution(&mut self, width: u32, height: u32) {
+        let width = (width.clamp(160, 7680) / 2) * 2;
+        let height = (height.clamp(90, 4320) / 2) * 2;
+        if width == self.comp.width && height == self.comp.height {
+            return;
+        }
+        self.comp.width = width;
+        self.comp.height = height;
+        self.engine.resize(width, height);
+        self.render_scale = 1.0;
+        self.render_avg_ms = 0.0;
+        self.render_scale_at = self.now();
+        self.set_status(format!("Resolution {width} x {height}"));
+        eprintln!("openVJ: resolution {width}x{height}");
+    }
+
     /// A new Nota project starts with a clean picture: no clips, effects, media, history or
     /// extra decks. The output resolution is kept (an engine preference), the layout message
     /// that follows builds the layers/columns for the new project.
@@ -3131,6 +3148,8 @@ impl App {
         ui.set_master(self.comp.master);
         ui.set_bpm(self.comp.bpm);
         ui.set_comp_name(self.comp_title().into());
+        ui.set_res_width(self.comp.width as i32);
+        ui.set_res_height(self.comp.height as i32);
         ui.set_output_open(self.output_open);
         ui.set_mapping_status(self.mapping.status().into());
         ui.set_mapped(self.mapping.setup.is_some());

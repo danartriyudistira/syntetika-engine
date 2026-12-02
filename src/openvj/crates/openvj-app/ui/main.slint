@@ -1365,6 +1365,13 @@ export component MainWindow inherits Window {
     in property <string> mapping-status;
     in property <bool> mapped;
     in property <bool> test-card;
+    in-out property <int> res-width: 1280;
+    in-out property <int> res-height: 720;
+    in-out property <string> res-width-text: "1280";
+    in-out property <string> res-height-text: "720";
+    callback resolution-apply(string, string);
+    changed res-width => { root.res-width-text = "\{root.res-width}"; }
+    changed res-height => { root.res-height-text = "\{root.res-height}"; }
     in property <bool> syphon-available;
     in property <bool> syphon-on;
     in property <bool> syphon-receiving;
@@ -2096,6 +2103,10 @@ export component MainWindow inherits Window {
             mapping-status: root.mapping-status;
             mapped: root.mapped;
             test-card: root.test-card;
+            res-width: root.res-width;
+            res-height: root.res-height;
+            res-width-text <=> root.res-width-text;
+            res-height-text <=> root.res-height-text;
             syphon-available: root.syphon-available;
             syphon-on: root.syphon-on;
             syphon-receiving: root.syphon-receiving;
@@ -2112,6 +2123,7 @@ export component MainWindow inherits Window {
             import-mapping => { root.import-mapping(); }
             clear-mapping => { root.clear-mapping(); }
             toggle-test-card => { root.toggle-test-card(); }
+            resolution-apply(w, h) => { root.resolution-apply(w, h); }
             syphon-toggle => { root.syphon-toggle(); }
             choose-folder => { root.browser-choose-folder(); }
             relink-media => { root.relink-media(); }

@@ -259,6 +259,11 @@ export component SettingsOverlay inherits Rectangle {
     in property <string> mapping-status;
     in property <bool> mapped;
     in property <bool> test-card;
+    in property <int> res-width;
+    in property <int> res-height;
+    in-out property <string> res-width-text;
+    in-out property <string> res-height-text;
+    callback resolution-apply(string, string);
     in property <bool> syphon-available;
     in property <bool> syphon-on;
     in property <bool> syphon-receiving;
@@ -494,6 +499,34 @@ export component SettingsOverlay inherits Rectangle {
                                 SettingsButton {
                                     text: "Go fullscreen";
                                     clicked => { root.fullscreen-output(); }
+                                }
+                            }
+                            PrefRow {
+                                title: "Resolution";
+                                detail: "Composition and output size. Current: \{root.res-width} x \{root.res-height}. Adaptive scaling still lowers the internal render size when a visual is slow.";
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    LineEdit {
+                                        width: 68px;
+                                        text: root.res-width-text;
+                                        edited(t) => { root.res-width-text = t; }
+                                        accepted(t) => { root.res-width-text = t; }
+                                    }
+                                    Text {
+                                        text: "x";
+                                        color: Theme.text-dim;
+                                        vertical-alignment: center;
+                                    }
+                                    LineEdit {
+                                        width: 68px;
+                                        text: root.res-height-text;
+                                        edited(t) => { root.res-height-text = t; }
+                                        accepted(t) => { root.res-height-text = t; }
+                                    }
+                                    SettingsButton {
+                                        text: "Apply";
+                                        clicked => { root.resolution-apply(root.res-width-text, root.res-height-text); }
+                                    }
                                 }
                             }
                             PrefRow {

@@ -158,6 +158,16 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
   fullscreen ditampilkan, hotkey menutupnya (`output window hidden`), proses tetap hidup.
 - Installer Windows (112.908.458 byte, SHA-256 `fbdb8b2393e61b805fc5d8e1030a9185479c690a65fd6b6e80bbb60ad343217e`); macOS tetap pre.24.
 
+### Rilis pre.32 (2 Desember 2026, Windows x64)
+
+- **Custom resolution openVJ**: **Settings → Output** sekarang punya field Width/Height dan
+  tombol **Apply**. Nilai (160–7680 × 90–4320, dibulatkan genap) langsung mengubah komposisi
+  dan renderer; adaptive render scale tetap bekerja di atasnya. Resolusi disimpan bersama
+  komposisi visual project.
+- Diuji pada binary instalasi: resolusi 1920×1080 tercatat di log, label komposisi/status
+  bar berubah, dan snapshot Settings menampilkan field 1920 × 1080.
+- Installer Windows (112.927.786 byte, SHA-256 `68ec58f4f47bf7f0451edc99c9f50d0b26c2f2c78b8b12a9a7715236c748f8bb`); macOS tetap pre.24.
+
 ---
 
 ## 2. Yang sudah selesai

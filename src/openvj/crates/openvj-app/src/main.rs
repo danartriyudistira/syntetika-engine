@@ -237,6 +237,13 @@ fn main() -> Result<()> {
     let comp = Composition::demo();
     let engine = Engine::new(device, queue, comp.width, comp.height);
     let app = Rc::new(RefCell::new(App::new(engine, comp, auto_mode)));
+    // Debug aid: force a composition size at startup. `OPENVJ_RESOLUTION_TEST=1920x1080`.
+    if let Ok(spec) = std::env::var("OPENVJ_RESOLUTION_TEST")
+        && let Some((w, h)) = spec.split_once('x')
+        && let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>())
+    {
+        app.borrow_mut().set_resolution(w, h);
+    }
     // Syntetika Engine: follow Nota's transport when OPENVJ_NOTA points at its bridge.
     if let Ok(addr) = std::env::var("OPENVJ_NOTA") {
         app.borrow_mut().set_nota_bridge(nota_bridge::NotaBridge::connect(&addr));
@@ -346,6 +353,12 @@ fn main() -> Result<()> {
     on!(on_new_comp, |a| a.new_composition());
     on!(on_clear_mapping, |a| a.clear_mapping());
     on!(on_toggle_test_card, |a| a.toggle_test_card());
+    on!(on_resolution_apply, |a, w: slint::SharedString, h: slint::SharedString| {
+        match (w.trim().parse::<u32>(), h.trim().parse::<u32>()) {
+            (Ok(w), Ok(h)) => a.set_resolution(w, h),
+            _ => a.status_message("Resolution must be width x height, for example 1920 x 1080"),
+        }
+    });
     on!(on_input_clicked, |a, i: i32| a.input_clicked(i as usize));
     on!(on_input_double_clicked, |a, i: i32| a.input_double_clicked(i as usize));
     on!(on_refresh_inputs, |a| a.refresh_inputs());
@@ -1139,6 +1152,13 @@ fn main() -> Result<()> {
         ui.show()?;
         app.borrow_mut().ui_shown(true);
         ui.invoke_focus_keys();
+    }
+    // Debug aid: open a settings page for screenshots. `OPENVJ_SETTINGS_TEST=2`.
+    if let Ok(page) = std::env::var("OPENVJ_SETTINGS_TEST")
+        && let Ok(page) = page.parse::<i32>()
+    {
+        ui.set_settings_open(true);
+        ui.set_settings_page(page);
     }
     if ui_hidden {
         // Hosted engine: the editor is hidden and the output window may be the only visible
