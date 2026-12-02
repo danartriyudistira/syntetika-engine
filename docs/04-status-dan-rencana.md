@@ -148,6 +148,16 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
   Root instalasi tetap 19 file.
 - Installer Windows (112.921.985 byte, SHA-256 `ce38805a20ab301c924206171d68364bf0add4787373f1f17cbdc7b69ea8cece`); macOS tetap pre.24.
 
+### Rilis pre.31 (2 Desember 2026, Windows x64)
+
+- **Hotkey darurat visual**: **Ctrl+Alt+Shift+Esc** (fallback Ctrl+Alt+Shift+F12) keluar dari
+  fullscreen dan menyembunyikan output walau jendela visual yang fokus. Dipasang dengan
+  `RegisterHotKey` di proses `syntetika-visual`; timer Slint menjalankan jalur
+  `show(false)` yang sama dengan tombol tutup output.
+- Diuji di binary publish dan instalasi Program Files: log registrasi muncul, output
+  fullscreen ditampilkan, hotkey menutupnya (`output window hidden`), proses tetap hidup.
+- Installer Windows (112.908.458 byte, SHA-256 `fbdb8b2393e61b805fc5d8e1030a9185479c690a65fd6b6e80bbb60ad343217e`); macOS tetap pre.24.
+
 ---
 
 ## 2. Yang sudah selesai

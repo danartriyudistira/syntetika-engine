@@ -5,6 +5,7 @@ mod browser;
 mod discover;
 mod finder_drop;
 mod history;
+mod hotkey;
 mod library;
 mod link;
 mod mapping;
@@ -894,6 +895,18 @@ fn main() -> Result<()> {
                     EventResult::PreventDefault
                 }
                 _ => EventResult::Propagate,
+            }
+        });
+    }
+    // Emergency escape: Ctrl+Alt+Shift+Esc hides the output even when it owns the screen.
+    hotkey::install();
+    let _panic_timer = Timer::default();
+    {
+        let show = show_output.clone();
+        _panic_timer.start(TimerMode::Repeated, Duration::from_millis(150), move || {
+            if hotkey::take_request() {
+                eprintln!("openVJ: emergency hotkey: output hidden");
+                show(false, None);
             }
         });
     }

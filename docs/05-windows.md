@@ -63,7 +63,9 @@ Nota menyalakan `syntetika-visual.exe` sendiri saat visual pertama diminta (Visu
 OpenVJ, mapping, atau tab OpenVJ; `SYNTETIKA_VISUAL_ALWAYS=1` mengembalikan auto-start).
 Proses di-restart bila crash dan dimatikan saat app keluar, dengan `OPENVJ_NOTA`,
 `SYNTETIKA_UI_HIDDEN`, `SYNTETIKA_AUDIO_TAP`, `OPENVJ_FFMPEG_DIR` (menunjuk `tools\ffmpeg`)
-dan `SYNTETIKA_EXIT_ON_DISCONNECT` di environment-nya.
+dan `SYNTETIKA_EXIT_ON_DISCONNECT` di environment-nya. Jika output fullscreen menutupi
+layar, **Ctrl+Alt+Shift+Esc** (fallback Ctrl+Alt+Shift+F12) keluar dari fullscreen dan
+menyembunyikan output tanpa mematikan engine.
 
 ## Packaging
 
