@@ -44,8 +44,14 @@ dotnet publish (Join-Path $nota 'src/managed/Nota.App') -c Release -r $rid --sel
     -p:EnableCompressionInSingleFile=false -o $pubDir
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 
-Copy-Item $dll $pubDir -Force
-if (Test-Path $scanWorker) { Copy-Item $scanWorker $pubDir -Force }
+# Native engine and scanner live in engine\ next to the single-file app (the DllImport
+# resolver and PluginScan look there first). Publish may also drop copies at the root.
+$engineDir = Join-Path $pubDir 'engine'
+New-Item -ItemType Directory -Force -Path $engineDir | Out-Null
+Copy-Item $dll (Join-Path $engineDir 'nota_engine.dll') -Force
+if (Test-Path $scanWorker) { Copy-Item $scanWorker (Join-Path $engineDir 'nota-scanworker.exe') -Force }
+Remove-Item (Join-Path $pubDir 'nota_engine.dll') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $pubDir 'nota-scanworker.exe') -Force -ErrorAction SilentlyContinue
 
 # The product-named launcher (starts Nota.App.exe with the same arguments).
 $launcher = Join-Path $root 'dist/launcher/Syntetika Engine.exe'
@@ -179,7 +185,7 @@ function Write-Checksum([string]$file) {
 
 Write-Host '==> Signing the engine, app and visual engine'
 $signPayload = @(
-    'Nota.App.exe', 'Syntetika Engine.exe', 'nota_engine.dll', 'nota-scanworker.exe',
+    'Nota.App.exe', 'Syntetika Engine.exe', 'engine\nota_engine.dll', 'engine\nota-scanworker.exe',
     'visual\syntetika-visual.exe', 'tools\ffmpeg\ffmpeg.exe', 'tools\ffmpeg\ffprobe.exe'
 ) | ForEach-Object { Join-Path $pubDir $_ } | Where-Object { Test-Path $_ }
 Sign-Files $signPayload

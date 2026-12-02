@@ -7,7 +7,7 @@ berjalan di Windows 11 x64. Dokumen ini mencatat apa yang berbeda dari build mac
 
 | Target | Status | Artefak |
 |---|---|---|
-| Engine Nota (WASAPI/ASIO) | **OK** | `nota_engine.dll`, `nota-scanworker.exe` |
+| Engine Nota (WASAPI/ASIO) | **OK** | `engine\nota_engine.dll`, `engine\nota-scanworker.exe` |
 | Aplikasi Nota (.NET 10 + Avalonia) | **OK** | `Nota.App.exe` (single-file) |
 | Launcher produk | **OK** | `Syntetika Engine.exe` |
 | openVJ (`syntetika-visual`) | **OK** | `visual\syntetika-visual.exe` (DX12) |
@@ -80,8 +80,8 @@ single-file**, jadi PC tanpa .NET tetap bisa menjalankan app dan root instalasi 
 Syntetika Engine\
   Syntetika Engine.exe        launcher (Start Menu, asosiasi, desktop)
   Nota.App.exe                app .NET single-file
-  nota_engine.dll             engine audio native
-  nota-scanworker.exe         scanner plugin out-of-process
+  engine\nota_engine.dll      engine audio native
+  engine\nota-scanworker.exe  scanner plugin out-of-process
   libSkiaSharp.dll, libHarfBuzzSharp.dll, ...  native .NET/VC++ (root)
   visual\syntetika-visual.exe
   tools\ffmpeg\ffmpeg.exe, ffprobe.exe, av*.dll, sw*.dll, LICENSE.txt

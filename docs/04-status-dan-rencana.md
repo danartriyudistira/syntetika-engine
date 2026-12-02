@@ -113,6 +113,18 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
   dibersihkan hanya saat layout itu terdeteksi (`Nota.App.dll`), jadi folder custom aman.
 - Installer Windows (113.619.487 byte, SHA-256 `9001501d…`); DMG macOS terbaru tetap pre.24.
 
+### Rilis pre.28 (2 Desember 2026, Windows x64)
+
+- **Engine native pindah ke `engine\`**: `nota_engine.dll` dan `nota-scanworker.exe` tidak lagi
+  di root; aplikasi memakai `DllImportResolver` (cari `engine\` lalu root) dan scanner mencari
+  worker di `engine\`. Root instalasi turun menjadi **18 file**.
+- **Upgrade bersih**: salinan lama di root dihapus sebelum dan sesudah instalasi
+  (`ssInstall` + `ssPostInstall`); sapuan layout lama tetap hanya berjalan saat `Nota.App.dll`
+  terdeteksi, jadi folder pilihan pengguna tidak tersapu.
+- Diverifikasi di `C:\Program Files\Syntetika Engine` (all-users, UAC): root 18 file,
+  `engine\` lengkap, app/audio 48 kHz/visual/FFmpeg/menu `.nota` bekerja; smoke `--midi-loop`
+  PASS. Installer Windows (112.889.598 byte, SHA-256 `f2f9b5de…`); macOS tetap pre.24.
+
 ---
 
 ## 2. Yang sudah selesai

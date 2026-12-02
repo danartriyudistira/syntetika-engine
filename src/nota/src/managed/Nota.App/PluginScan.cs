@@ -23,8 +23,16 @@ internal static class PluginScan
         get
         {
             var name = OperatingSystem.IsWindows() ? "nota-scanworker.exe" : "nota-scanworker";
-            var path = Path.Combine(AppContext.BaseDirectory, name);
-            return File.Exists(path) ? path : null;
+            string baseDir = AppContext.BaseDirectory;
+            foreach (string candidate in new[]
+            {
+                Path.Combine(baseDir, "engine", name),
+                Path.Combine(baseDir, name),
+            })
+            {
+                if (File.Exists(candidate)) return candidate;
+            }
+            return null;
         }
     }
 

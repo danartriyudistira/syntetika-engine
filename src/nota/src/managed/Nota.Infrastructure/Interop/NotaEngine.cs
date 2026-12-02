@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Egor Khindikaynen (Nota). See LICENSES/ for license terms.
 
+using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace Nota.Infrastructure;
@@ -15,6 +16,30 @@ namespace Nota.Infrastructure;
 public sealed partial class NotaEngine : IAudioEngine
 {
     private IntPtr _handle;
+
+    static NotaEngine()
+    {
+        // The Windows installer keeps the engine in engine\ beside the app; the dev build and
+        // the macOS bundle keep it beside the app. Resolve it explicitly so both layouts work.
+        NativeLibrary.SetDllImportResolver(typeof(NotaEngine).Assembly, ResolveNativeLibrary);
+    }
+
+    private static IntPtr ResolveNativeLibrary(string name, Assembly assembly, DllImportSearchPath? searchPath)
+    {
+        if (!string.Equals(name, "nota_engine", StringComparison.Ordinal)) return IntPtr.Zero;
+        string[] candidates = OperatingSystem.IsWindows()
+            ? ["engine/nota_engine.dll", "nota_engine.dll"]
+            : OperatingSystem.IsMacOS()
+                ? ["engine/libnota_engine.dylib", "libnota_engine.dylib",
+                   "../Frameworks/libnota_engine.dylib", "../Helpers/libnota_engine.dylib"]
+                : ["engine/libnota_engine.so", "libnota_engine.so"];
+        foreach (string relative in candidates)
+        {
+            string full = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, relative));
+            if (File.Exists(full) && NativeLibrary.TryLoad(full, out IntPtr handle)) return handle;
+        }
+        return IntPtr.Zero;
+    }
 
     public NotaEngine()
     {

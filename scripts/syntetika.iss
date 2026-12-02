@@ -76,6 +76,11 @@ var
   Dir: String;
 begin
   Dir := AddBackslash(ExpandConstant('{app}'));
+  // Files that moved into engine\ (or disappeared from the root) go even when the old flat
+  // layout is not present; these names belong to this app only.
+  DeleteFile(Dir + 'nota_engine.dll');
+  DeleteFile(Dir + 'nota-scanworker.exe');
+  DeleteFile(Dir + 'createdump.exe');
   if not FileExists(Dir + 'Nota.App.dll') then
     Exit;
   if FindFirst(Dir + '*.dll', FindRec) then
@@ -89,7 +94,6 @@ begin
   DeleteFile(Dir + 'syntetika-visual.exe');
   DeleteFile(Dir + 'ffmpeg.exe');
   DeleteFile(Dir + 'ffprobe.exe');
-  DeleteFile(Dir + 'createdump.exe');
   DeleteFile(Dir + 'Nota.App.deps.json');
   DeleteFile(Dir + 'Nota.App.runtimeconfig.json');
   DeleteFile(Dir + 'licenses\README.md');
@@ -98,7 +102,18 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
-    DeleteLegacyLayout;
+    DeleteLegacyLayout
+  else if CurStep = ssPostInstall then
+  begin
+    // The engine lives in engine\ now. A root copy left by an older install (or a file that
+    // was in use during ssInstall) is removed after the new files are in place.
+    if FileExists(AddBackslash(ExpandConstant('{app}')) + 'engine\nota_engine.dll') then
+    begin
+      DeleteFile(AddBackslash(ExpandConstant('{app}')) + 'nota_engine.dll');
+      DeleteFile(AddBackslash(ExpandConstant('{app}')) + 'nota-scanworker.exe');
+    end;
+    DeleteFile(AddBackslash(ExpandConstant('{app}')) + 'createdump.exe');
+  end;
 end;
 
 [Icons]
