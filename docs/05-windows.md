@@ -80,6 +80,7 @@ single-file**, jadi PC tanpa .NET tetap bisa menjalankan app dan root instalasi 
 Syntetika Engine\
   Syntetika Engine.exe        launcher (Start Menu, asosiasi, desktop)
   Nota.App.exe                app .NET single-file
+  SyntetikaShell.dll          handler menu .nota (IExplorerCommand, menu klasik)
   engine\nota_engine.dll      engine audio native
   engine\nota-scanworker.exe  scanner plugin out-of-process
   libSkiaSharp.dll, libHarfBuzzSharp.dll, ...  native .NET/VC++ (root)
@@ -107,7 +108,11 @@ saat layout lama benar-benar terdeteksi (`Nota.App.dll` di folder app), jadi fol
 yang dipilih pengguna tidak pernah ikut tersapu.
 Karena project Nota adalah *folder* berakhiran `.nota` — dan Windows selalu membuka folder di
 Explorer — installer menambahkan menu klik-kanan **"Open with Syntetika Engine"** untuk folder
-`.nota`, bukan asosiasi ekstensi. Skrip juga menulis `<installer>.sha256` di `dist/`; hash itu
+`.nota`, bukan asosiasi ekstensi. Handler `SyntetikaShell.dll` (IExplorerCommand) dipasang
+lewat `ExplorerCommandHandler` pada verb yang sama; menu klasik memakainya, dan `GetState`
+menyembunyikannya untuk item selain `*.nota`. Menu **modern** Windows 11 tetap membutuhkan
+sparse MSIX bertanda tangan (belum disertakan); untuk sekarang pakai **Show more options**.
+Skrip juga menulis `<installer>.sha256` di `dist/`; hash itu
 dicantumkan di release notes, bukan diunggah sebagai asset terpisah.
 
 ### Code signing (opsional)

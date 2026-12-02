@@ -137,6 +137,14 @@ Root: HKA; Subkey: "Software\Classes\Directory\shell\SyntetikaEngine"; ValueType
 Root: HKA; Subkey: "Software\Classes\Directory\shell\SyntetikaEngine"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#AppExe},0"; Tasks: folderopen
 Root: HKA; Subkey: "Software\Classes\Directory\shell\SyntetikaEngine\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: folderopen
 
+; Windows 11 shows an IExplorerCommand handler in its modern context menu. The .nota verb
+; points at this handler; the classic menu activates the same object. GetState also hides it
+; for anything that is not a *.nota folder, so both menus stay consistent.
+Root: HKA; Subkey: "Software\Classes\CLSID\{{0881DCDD-FA72-47BC-B452-10A11777985F}"; ValueType: string; ValueName: ""; ValueData: "Syntetika Engine .nota context menu"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\CLSID\{{0881DCDD-FA72-47BC-B452-10A11777985F}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\SyntetikaShell.dll"
+Root: HKA; Subkey: "Software\Classes\CLSID\{{0881DCDD-FA72-47BC-B452-10A11777985F}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"
+Root: HKA; Subkey: "Software\Classes\Directory\shell\SyntetikaEngine"; ValueType: string; ValueName: "ExplorerCommandHandler"; ValueData: "{{0881DCDD-FA72-47BC-B452-10A11777985F}"; Tasks: folderopen
+
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Launch Syntetika Engine"; Flags: nowait postinstall skipifsilent
 

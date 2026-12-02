@@ -1,0 +1,4 @@
+LIBRARY SyntetikaShell
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

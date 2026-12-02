@@ -125,6 +125,17 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
   `engine\` lengkap, app/audio 48 kHz/visual/FFmpeg/menu `.nota` bekerja; smoke `--midi-loop`
   PASS. Installer Windows (112.889.598 byte, SHA-256 `f2f9b5de…`); macOS tetap pre.24.
 
+### Rilis pre.29 (2 Desember 2026, Windows x64)
+
+- **Handler `.nota` berbasis COM**: `SyntetikaShell.dll` mengimplementasikan
+  `IExplorerCommand`; installer mendaftarkan CLSID + `ExplorerCommandHandler`. Menu klasik
+  memakai handler (judul/ikon/aksi dari DLL), `GetState` hanya mengaktifkan folder `*.nota`.
+- **Menu modern Windows 11 belum aktif**: butuh sparse MSIX bertanda tangan. Registry saja
+  sudah diuji dan tidak memunculkan item; untuk sekarang pakai **Show more options**.
+- Diverifikasi di `C:\Program Files\Syntetika Engine`: CLSID HKLM benar, aktivasi COM S_OK,
+  `GetTitle`/`GetState`/`Invoke` bekerja, app/audio/visual/FFmpeg tetap jalan. Installer
+  Windows (112.910.333 byte, SHA-256 `a9d74eaade067ee3bd88845da92a478c5bb8f0c98762d428851850a1a2034971`); macOS tetap pre.24.
+
 ---
 
 ## 2. Yang sudah selesai

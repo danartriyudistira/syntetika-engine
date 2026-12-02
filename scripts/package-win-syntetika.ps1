@@ -58,6 +58,12 @@ $launcher = Join-Path $root 'dist/launcher/Syntetika Engine.exe'
 if (-not (Test-Path $launcher)) { throw "launcher not found at $launcher - run scripts/build-win.ps1 first." }
 Copy-Item $launcher $pubDir -Force
 
+# Explorer context-menu handler: Windows 11's modern menu activates it through the
+# ExplorerCommandHandler value the installer writes beside the .nota verb.
+$shellExt = Join-Path $root 'dist/shell-ext/SyntetikaShell.dll'
+if (-not (Test-Path $shellExt)) { throw "SyntetikaShell.dll not found at $shellExt - run scripts/build-win.ps1 first." }
+Copy-Item $shellExt $pubDir -Force
+
 # The visual engine the app starts (VisualEngineProcess.FindBinary looks in visual\).
 $visual = Join-Path $openvj 'target/release/syntetika-visual.exe'
 if (-not (Test-Path $visual)) { throw "syntetika-visual.exe not found - run scripts/build-win.ps1 first." }
@@ -185,7 +191,8 @@ function Write-Checksum([string]$file) {
 
 Write-Host '==> Signing the engine, app and visual engine'
 $signPayload = @(
-    'Nota.App.exe', 'Syntetika Engine.exe', 'engine\nota_engine.dll', 'engine\nota-scanworker.exe',
+    'Nota.App.exe', 'Syntetika Engine.exe', 'SyntetikaShell.dll',
+    'engine\nota_engine.dll', 'engine\nota-scanworker.exe',
     'visual\syntetika-visual.exe', 'tools\ffmpeg\ffmpeg.exe', 'tools\ffmpeg\ffprobe.exe'
 ) | ForEach-Object { Join-Path $pubDir $_ } | Where-Object { Test-Path $_ }
 Sign-Files $signPayload
