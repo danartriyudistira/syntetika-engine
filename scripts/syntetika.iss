@@ -66,19 +66,40 @@ Name: "folderopen"; Description: "Add ""Open with {#AppName}"" to legacy .nota f
 [Files]
 Source: "{#PubDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
-; 1.0.3 installed everything flat. Remove the legacy layout before the new files land so an
-; upgrade leaves only the new tree: managed DLLs are inside Nota.App.exe now, FFmpeg lives in
-; tools\ffmpeg and the visual engine in visual\. The files deleted here are all reinstalled
-; by [Files] (or intentionally gone), never user data.
-[InstallDelete]
-Type: files; Name: "{app}\*.dll"
-Type: files; Name: "{app}\syntetika-visual.exe"
-Type: files; Name: "{app}\ffmpeg.exe"
-Type: files; Name: "{app}\ffprobe.exe"
-Type: files; Name: "{app}\Nota.App.deps.json"
-Type: files; Name: "{app}\Nota.App.runtimeconfig.json"
-Type: files; Name: "{app}\createdump.exe"
-Type: files; Name: "{app}\licenses\README.md"
+[Code]
+// 1.0.3 installed everything flat. Remove that legacy layout before the new files land,
+// but only when it is really the old layout (Nota.App.dll beside the app): a fresh install,
+// or a user-chosen folder with unrelated DLLs, must never be swept.
+procedure DeleteLegacyLayout;
+var
+  FindRec: TFindRec;
+  Dir: String;
+begin
+  Dir := AddBackslash(ExpandConstant('{app}'));
+  if not FileExists(Dir + 'Nota.App.dll') then
+    Exit;
+  if FindFirst(Dir + '*.dll', FindRec) then
+  try
+    repeat
+      DeleteFile(Dir + FindRec.Name);
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+  DeleteFile(Dir + 'syntetika-visual.exe');
+  DeleteFile(Dir + 'ffmpeg.exe');
+  DeleteFile(Dir + 'ffprobe.exe');
+  DeleteFile(Dir + 'createdump.exe');
+  DeleteFile(Dir + 'Nota.App.deps.json');
+  DeleteFile(Dir + 'Nota.App.runtimeconfig.json');
+  DeleteFile(Dir + 'licenses\README.md');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    DeleteLegacyLayout;
+end;
 
 [Icons]
 Name: "{autoprograms}\Syntetika Engine"; Filename: "{app}\{#AppExe}"
