@@ -444,6 +444,8 @@ pub struct App {
     dropped_frames: u32,
     /// Adaptive render scale: 1.0 at the composition size, halved while a visual is too slow.
     render_scale: f32,
+    /// Off: keep the render size at the composition resolution even when frames are slow.
+    fixed_output: bool,
     render_avg_ms: f32,
     render_scale_at: f64,
     /// When the slow-render line was last written, so a merely slow visual can't spam the log.
@@ -649,6 +651,7 @@ impl App {
             target_fps,
             dropped_frames: 0,
             render_scale: 1.0,
+            fixed_output: crate::prefs::flag("fixed_output"),
             render_avg_ms: 0.0,
             render_scale_at: 0.0,
             slow_log_at: 0.0,
@@ -2695,11 +2698,37 @@ impl App {
         if self.render_scale < 0.999 { format!("{base} · {:.0}%", self.render_scale * 100.0) } else { base }
     }
 
+    /// Keep the composition resolution fixed instead of letting the adaptive scale soften it.
+    pub fn set_fixed_output(&mut self, fixed: bool) {
+        if self.fixed_output == fixed {
+            return;
+        }
+        self.fixed_output = fixed;
+        crate::prefs::set_flag("fixed_output", fixed);
+        if fixed {
+            let now = self.now();
+            self.render_avg_ms = 0.0;
+            self.set_render_scale(1.0, now);
+        }
+        self.set_status(if fixed {
+            "Fixed output resolution"
+        } else {
+            "Adaptive render scale"
+        });
+    }
+
     /// One pathological generator or effect must not freeze the app: when frames stay far over
     /// budget, render the composition smaller (the picture softens, the performance keeps
     /// going) and restore the size once the load is gone. Hysteresis keeps it from flapping.
     fn adapt_render_scale(&mut self, now: f64, render_ms: f64, live: bool) {
         if render_ms <= 0.0 {
+            return;
+        }
+        if self.fixed_output {
+            if self.render_scale < 0.999 {
+                self.set_render_scale(1.0, now);
+                self.render_avg_ms = 0.0;
+            }
             return;
         }
         self.render_avg_ms = self.render_avg_ms * 0.7 + render_ms as f32 * 0.3;
@@ -3155,6 +3184,7 @@ impl App {
         ui.set_res_width(self.comp.width as i32);
         ui.set_res_height(self.comp.height as i32);
         ui.set_output_open(self.output_open);
+        ui.set_fixed_output(self.fixed_output);
         ui.set_mapping_status(self.mapping.status().into());
         ui.set_mapped(self.mapping.setup.is_some());
         ui.set_test_card(self.mapping.test_card);

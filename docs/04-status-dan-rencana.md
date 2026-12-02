@@ -193,6 +193,17 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
 - Diuji di binary instalasi dengan Liquid Rainbow: `loaded=true`, tiga input, render aktif,
   tanpa error kompilasi. Installer Windows (112.952.287 byte, SHA-256 `04279212cb7c803ecfd57fe8a3599e13dc83a1318acff48594519b91e3539a8d`).
 
+### Rilis pre.35 (2 Desember 2026, Windows x64)
+
+- **Fixed output resolution**: setting **Settings → Output → Adaptive render scale**.
+  Saat dimatikan, ukuran render selalu sama dengan resolusi komposisi; FPS boleh turun,
+  tetapi kualitas tidak berubah-ubah. Pilihan disimpan di `preferences.json`
+  (`fixed_output`).
+- Mesin ini di-set `fixed_output=true`; 720p fixed sekitar 10–18 fps, 1080p fixed ~3 fps
+  pada Intel UHD (terlalu berat). Adaptive tetap tersedia lewat switch.
+- Diuji: binary instalasi 1280×720 fixed tidak mengeluarkan log `render scale`; unit test
+  render scale 5 PASSED. Installer Windows (112.983.291 byte, SHA-256 `6282bf51c96bf0b3770c0bc8ea86bb1a3ee9eee4fd51883a5bc516b0db053c3e`).
+
 ---
 
 ## 2. Yang sudah selesai

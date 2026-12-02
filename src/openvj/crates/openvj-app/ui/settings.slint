@@ -263,7 +263,9 @@ export component SettingsOverlay inherits Rectangle {
     in property <int> res-height;
     in-out property <string> res-width-text;
     in-out property <string> res-height-text;
+    in property <bool> fixed-output;
     callback resolution-apply(string, string);
+    callback set-fixed-output(bool);
     in property <bool> syphon-available;
     in property <bool> syphon-on;
     in property <bool> syphon-receiving;
@@ -527,6 +529,16 @@ export component SettingsOverlay inherits Rectangle {
                                         text: "Apply";
                                         clicked => { root.resolution-apply(root.res-width-text, root.res-height-text); }
                                     }
+                                }
+                            }
+                            PrefRow {
+                                title: "Adaptive render scale";
+                                detail: root.fixed-output
+                                    ? "Off: the output always renders at the composition resolution. FPS may drop on a heavy visual."
+                                    : "On: lowers the internal render size when a heavy visual misses the frame budget. The picture softens instead of stuttering.";
+                                Switch {
+                                    on: !root.fixed-output;
+                                    toggled(on) => { root.set-fixed-output(!on); }
                                 }
                             }
                             PrefRow {

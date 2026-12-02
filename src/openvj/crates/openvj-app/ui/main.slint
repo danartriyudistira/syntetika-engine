@@ -1374,7 +1374,9 @@ export component MainWindow inherits Window {
     in-out property <int> res-height: 720;
     in-out property <string> res-width-text: "1280";
     in-out property <string> res-height-text: "720";
+    in-out property <bool> fixed-output: false;
     callback resolution-apply(string, string);
+    callback set-fixed-output(bool);
     changed res-width => { root.res-width-text = "\{root.res-width}"; }
     changed res-height => { root.res-height-text = "\{root.res-height}"; }
     in property <bool> syphon-available;
@@ -2114,6 +2116,8 @@ export component MainWindow inherits Window {
             res-height: root.res-height;
             res-width-text <=> root.res-width-text;
             res-height-text <=> root.res-height-text;
+            fixed-output: root.fixed-output;
+            set-fixed-output(v) => { root.set-fixed-output(v); }
             syphon-available: root.syphon-available;
             syphon-on: root.syphon-on;
             syphon-receiving: root.syphon-receiving;

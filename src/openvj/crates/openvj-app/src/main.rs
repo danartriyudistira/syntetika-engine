@@ -374,6 +374,7 @@ fn main() -> Result<()> {
             _ => a.status_message("Resolution must be width x height, for example 1920 x 1080"),
         }
     });
+    on!(on_set_fixed_output, |a, fixed: bool| a.set_fixed_output(fixed));
     on!(on_input_clicked, |a, i: i32| a.input_clicked(i as usize));
     on!(on_input_double_clicked, |a, i: i32| a.input_double_clicked(i as usize));
     on!(on_refresh_inputs, |a| a.refresh_inputs());
