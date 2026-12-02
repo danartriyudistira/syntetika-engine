@@ -3,11 +3,13 @@
 ; scripts/package-win-syntetika.ps1, which passes /DAppVersion, /DArch and /DPubDir.
 ; Kept separate from nota.iss so the fork's installer can live beside a stock Nota.
 ;
-; Installs per user by default (no UAC) into %LOCALAPPDATA%\Programs\Syntetika Engine;
-; an administrator can choose an all-users install on the privileges page.
+; Installs for all users by default (Program Files, one UAC prompt); a user can still pick
+; a per-user install on the privileges page or with /CURRENTUSER on the command line.
+; The Start Menu, associations and post-install launch use the product-named launcher
+; `Syntetika Engine.exe`, which starts Nota.App.exe with the same arguments.
 
 #define AppName "Syntetika Engine"
-#define AppExe "Nota.App.exe"
+#define AppExe "Syntetika Engine.exe"
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
@@ -37,10 +39,16 @@ SetupIconFile=..\src\nota\assets\icons\windows\syntetika.ico
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; Per-user by default: the app needs no administrator rights. Choosing "install for all
-; users" on the privileges page elevates and uses Program Files instead.
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+; All users by default: Program Files and one UAC prompt. The privileges page (and
+; /CURRENTUSER) still offers a per-user install for locked-down machines.
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=dialog commandline
+; Close a running Syntetika Engine before replacing files; do not relaunch it ourselves.
+CloseApplications=yes
+RestartApplications=no
+; Keep the previous install's folder when upgrading.
+UsePreviousAppDir=yes
+SetupLogging=yes
 InfoBeforeFile={#PubDir}\licenses\SOURCE.txt
 #if Arch == "arm64"
 ArchitecturesAllowed=arm64
@@ -57,6 +65,20 @@ Name: "folderopen"; Description: "Add ""Open with {#AppName}"" to legacy .nota f
 
 [Files]
 Source: "{#PubDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+
+; 1.0.3 installed everything flat. Remove the legacy layout before the new files land so an
+; upgrade leaves only the new tree: managed DLLs are inside Nota.App.exe now, FFmpeg lives in
+; tools\ffmpeg and the visual engine in visual\. The files deleted here are all reinstalled
+; by [Files] (or intentionally gone), never user data.
+[InstallDelete]
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\syntetika-visual.exe"
+Type: files; Name: "{app}\ffmpeg.exe"
+Type: files; Name: "{app}\ffprobe.exe"
+Type: files; Name: "{app}\Nota.App.deps.json"
+Type: files; Name: "{app}\Nota.App.runtimeconfig.json"
+Type: files; Name: "{app}\createdump.exe"
+Type: files; Name: "{app}\licenses\README.md"
 
 [Icons]
 Name: "{autoprograms}\Syntetika Engine"; Filename: "{app}\{#AppExe}"

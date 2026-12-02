@@ -39,6 +39,8 @@ public static class VideoAudio
             }
         }
         dirs.Add(AppContext.BaseDirectory);
+        dirs.Add(Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg"));
+        dirs.Add(Path.Combine(AppContext.BaseDirectory, "tools"));
         dirs.Add(Path.Combine(AppContext.BaseDirectory, "..", "Helpers"));
         if (OperatingSystem.IsWindows())
         {

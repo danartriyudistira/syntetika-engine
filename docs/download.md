@@ -106,7 +106,7 @@ kept in [release.md](release.md) for when a Developer ID becomes available.
 ## What's inside
 
 Nota is the DAW host; `syntetika-visual` (openVJ) runs beside it — in
-`Contents/Helpers` on macOS, in the app folder as `syntetika-visual.exe` on Windows.
+`Contents/Helpers` on macOS, in `visual\` on Windows.
 FFmpeg ships with both, so video clips carry their sound. Session clips carry visuals; the
 DAW's transport, launches and master audio drive the picture.
 

@@ -36,19 +36,28 @@ if (-not (Test-Path $dll)) {
 }
 $scanWorker = Join-Path $nativeBuild 'nota-scanworker.exe'
 
-Write-Host "==> Publishing $rid (self-contained)"
+Write-Host "==> Publishing $rid (self-contained, single file)"
 if (Test-Path $pubDir) { Remove-Item -Recurse -Force $pubDir }
 dotnet publish (Join-Path $nota 'src/managed/Nota.App') -c Release -r $rid --self-contained true `
-    "-p:NotaNativeDir=$nativeBuild" -p:NotaSkipWebBuild=true -p:DebugType=none -p:DebugSymbols=false -o $pubDir
+    "-p:NotaNativeDir=$nativeBuild" -p:NotaSkipWebBuild=true -p:DebugType=none -p:DebugSymbols=false `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
+    -p:EnableCompressionInSingleFile=false -o $pubDir
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 
 Copy-Item $dll $pubDir -Force
 if (Test-Path $scanWorker) { Copy-Item $scanWorker $pubDir -Force }
 
-# The visual engine the app starts (VisualEngineProcess.FindBinary looks next to itself).
+# The product-named launcher (starts Nota.App.exe with the same arguments).
+$launcher = Join-Path $root 'dist/launcher/Syntetika Engine.exe'
+if (-not (Test-Path $launcher)) { throw "launcher not found at $launcher - run scripts/build-win.ps1 first." }
+Copy-Item $launcher $pubDir -Force
+
+# The visual engine the app starts (VisualEngineProcess.FindBinary looks in visual\).
 $visual = Join-Path $openvj 'target/release/syntetika-visual.exe'
 if (-not (Test-Path $visual)) { throw "syntetika-visual.exe not found - run scripts/build-win.ps1 first." }
-Copy-Item $visual $pubDir -Force
+$visualDir = Join-Path $pubDir 'visual'
+New-Item -ItemType Directory -Force -Path $visualDir | Out-Null
+Copy-Item $visual $visualDir -Force
 
 # Visual C++ runtime, app-local: the engine DLL and the visual engine import it, and a clean
 # Windows has no VC++ redistributable.
@@ -73,12 +82,16 @@ else {
     Write-Warning 'Visual Studio not found; VC++ runtime not bundled.'
 }
 
-# FFmpeg (LGPL), beside the engine so both the app and openVJ find it there.
+# FFmpeg (LGPL) in tools\ffmpeg; Nota and openVJ are pointed at that folder.
 if (-not $NoFfmpeg) {
     $ffmpeg = & (Join-Path $PSScriptRoot 'get-ffmpeg-win.ps1')
     if ($ffmpeg) {
-        Copy-Item (Join-Path $ffmpeg '*') $pubDir -Force
-        Write-Host '==> bundled ffmpeg/ffprobe'
+        $ffmpegDir = Join-Path $pubDir 'tools/ffmpeg'
+        New-Item -ItemType Directory -Force -Path $ffmpegDir | Out-Null
+        Copy-Item (Join-Path $ffmpeg '*') $ffmpegDir -Force
+        $ffmpegLic = Join-Path (Split-Path -Parent $ffmpeg) 'LICENSE.txt'
+        if (Test-Path $ffmpegLic) { Copy-Item $ffmpegLic (Join-Path $ffmpegDir 'LICENSE.txt') -Force }
+        Write-Host '==> bundled ffmpeg/ffprobe in tools\ffmpeg'
     }
 }
 
@@ -94,7 +107,11 @@ Copy-Item (Join-Path $openvj 'THIRD_PARTY_NOTICES.md') (Join-Path $lic 'OPENVJ-T
 Copy-Item (Join-Path $openvj 'LICENSES/SPOUT-BSD-2-Clause.txt') $lic -Force
 Copy-Item (Join-Path $root 'ATTRIBUTION.md') $lic -Force
 Copy-Item (Join-Path $root 'TRADEMARKS.md') $lic -Force
-Copy-Item (Join-Path $root 'README.md') $lic -Force
+
+# User documentation beside the licences.
+$docsDir = Join-Path $pubDir 'docs'
+New-Item -ItemType Directory -Force -Path $docsDir | Out-Null
+Copy-Item (Join-Path $root 'README.md') (Join-Path $docsDir 'README.md') -Force
 if (-not $NoFfmpeg) {
     $ffmpegLic = Join-Path $env:LOCALAPPDATA 'syntetika-build\ffmpeg\LICENSE.txt'
     if (Test-Path $ffmpegLic) { Copy-Item $ffmpegLic (Join-Path $lic 'FFMPEG-LGPL.txt') -Force }
@@ -162,8 +179,8 @@ function Write-Checksum([string]$file) {
 
 Write-Host '==> Signing the engine, app and visual engine'
 $signPayload = @(
-    'Nota.App.exe', 'nota_engine.dll', 'nota-scanworker.exe', 'syntetika-visual.exe',
-    'ffmpeg.exe', 'ffprobe.exe'
+    'Nota.App.exe', 'Syntetika Engine.exe', 'nota_engine.dll', 'nota-scanworker.exe',
+    'visual\syntetika-visual.exe', 'tools\ffmpeg\ffmpeg.exe', 'tools\ffmpeg\ffprobe.exe'
 ) | ForEach-Object { Join-Path $pubDir $_ } | Where-Object { Test-Path $_ }
 Sign-Files $signPayload
 

@@ -77,6 +77,9 @@ public sealed class VisualEngineProcess : IDisposable
         string baseDir = AppContext.BaseDirectory;
         foreach (var candidate in new[]
         {
+            // The installed layout first; a stale root copy from an older install must not
+            // shadow the engine that ships in visual\.
+            Path.Combine(baseDir, "visual", BinaryFile),
             Path.Combine(baseDir, BinaryFile),
             Path.Combine(baseDir, "..", "Helpers", BinaryFile),
             Path.Combine(baseDir, "..", "Resources", BinaryFile),
@@ -136,6 +139,9 @@ public sealed class VisualEngineProcess : IDisposable
             psi.Environment["SYNTETIKA_UI_HIDDEN"] = "1";
             // The master-output ring openVJ analyses for audio-reactive visuals.
             psi.Environment["SYNTETIKA_AUDIO_TAP"] = NotaPaths.AudioTapFile;
+            // FFmpeg ships in tools\ffmpeg (the app root before 1.0.3); openVJ needs the
+            // directory, not just PATH, because Finder/Explorer launches do not inherit it.
+            psi.Environment["OPENVJ_FFMPEG_DIR"] = Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg");
             // If NotA disappears (quit or crash), the visual engine exits instead of lingering.
             psi.Environment["SYNTETIKA_EXIT_ON_DISCONNECT"] = "1";
             // Keep GPU diagnostics in the app's log folder, not on the system console.

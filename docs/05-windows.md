@@ -8,8 +8,9 @@ berjalan di Windows 11 x64. Dokumen ini mencatat apa yang berbeda dari build mac
 | Target | Status | Artefak |
 |---|---|---|
 | Engine Nota (WASAPI/ASIO) | **OK** | `nota_engine.dll`, `nota-scanworker.exe` |
-| Aplikasi Nota (.NET 10 + Avalonia) | **OK** | `Nota.App.exe` |
-| openVJ (`syntetika-visual`) | **OK** | `syntetika-visual.exe` (DX12) |
+| Aplikasi Nota (.NET 10 + Avalonia) | **OK** | `Nota.App.exe` (single-file) |
+| Launcher produk | **OK** | `Syntetika Engine.exe` |
+| openVJ (`syntetika-visual`) | **OK** | `visual\syntetika-visual.exe` (DX12) |
 
 ## Prasyarat
 
@@ -32,9 +33,10 @@ powershell -ExecutionPolicy Bypass -File scripts/build-win.ps1
 ```
 
 Skrip itu menjalankan configure + build engine native (Ninja), `cargo build --release`
-openVJ (fitur `camera,spout`, tanpa Syphon), `dotnet build Nota.sln`, lalu menyalin
+openVJ (fitur `camera,spout`, tanpa Syphon), build launcher native
+`src/launcher/launcher.cpp`, `dotnet build Nota.sln`, lalu menyalin
 `syntetika-visual.exe` ke folder output aplikasi supaya `VisualEngineProcess.FindBinary()`
-menemukannya.
+menemukannya (dev run tetap satu folder; installer memakai `visual\`).
 
 Manual, kalau perlu:
 
@@ -60,8 +62,8 @@ Jalankan:
 Nota menyalakan `syntetika-visual.exe` sendiri saat visual pertama diminta (Visual Output,
 OpenVJ, mapping, atau tab OpenVJ; `SYNTETIKA_VISUAL_ALWAYS=1` mengembalikan auto-start).
 Proses di-restart bila crash dan dimatikan saat app keluar, dengan `OPENVJ_NOTA`,
-`SYNTETIKA_UI_HIDDEN`, `SYNTETIKA_AUDIO_TAP` dan `SYNTETIKA_EXIT_ON_DISCONNECT` di
-environment-nya.
+`SYNTETIKA_UI_HIDDEN`, `SYNTETIKA_AUDIO_TAP`, `OPENVJ_FFMPEG_DIR` (menunjuk `tools\ffmpeg`)
+dan `SYNTETIKA_EXIT_ON_DISCONNECT` di environment-nya.
 
 ## Packaging
 
@@ -71,23 +73,45 @@ powershell -ExecutionPolicy Bypass -File scripts/package-win-syntetika.ps1 x64
 
 Menghasilkan `dist/Syntetika-Engine-Setup-<versi>-x64.exe` (Inno Setup, memakai
 `scripts/syntetika.iss`). Tanpa Inno Setup, skrip menulis ZIP portable
-`dist/Syntetika-Engine-<versi>-portable-x64.zip`. Publish-nya **self-contained**, jadi PC
-tanpa .NET tetap bisa menjalankan app. Paket membawa:
+`dist/Syntetika-Engine-<versi>-portable-x64.zip`. Publish-nya **self-contained dan
+single-file**, jadi PC tanpa .NET tetap bisa menjalankan app dan root instalasi tetap rapi:
+
+```
+Syntetika Engine\
+  Syntetika Engine.exe        launcher (Start Menu, asosiasi, desktop)
+  Nota.App.exe                app .NET single-file
+  nota_engine.dll             engine audio native
+  nota-scanworker.exe         scanner plugin out-of-process
+  libSkiaSharp.dll, libHarfBuzzSharp.dll, ...  native .NET/VC++ (root)
+  visual\syntetika-visual.exe
+  tools\ffmpeg\ffmpeg.exe, ffprobe.exe, av*.dll, sw*.dll, LICENSE.txt
+  licenses\
+  docs\README.md
+  unins000.exe
+```
+
+Paket membawa:
 
 - runtime Visual C++ (app-local, PC bersih tanpa VC++ Redist tetap jalan),
-- FFmpeg + FFprobe LGPL (video dan ekstraksi audio klip video),
-- `licenses/` (AGPL/GPL, third-party notices, atribusi, tawaran source code).
+- FFmpeg + FFprobe LGPL di `tools\ffmpeg` (video dan ekstraksi audio klip video),
+- `licenses/` (AGPL/GPL, third-party notices, atribusi, tawaran source code),
+- `docs/README.md`.
 
-Installer memasang **per user** tanpa UAC ke `%LOCALAPPDATA%\Programs\Syntetika Engine`
-(atau untuk semua user bila dipilih di halaman hak akses). Karena project Nota adalah
-*folder* berakhiran `.nota` — dan Windows selalu membuka folder di Explorer — installer
-menambahkan menu klik-kanan **"Open with Syntetika Engine"** untuk folder `.nota`, bukan
-asosiasi ekstensi. Skrip juga menulis `<installer>.sha256` di `dist/`; hash itu dicantumkan di release notes, bukan diunggah sebagai asset terpisah.
+Installer memasang **untuk semua user secara default** ke
+`C:\Program Files\Syntetika Engine` (satu prompt UAC). Di halaman hak akses pengguna tetap
+bisa memilih **install for me only** (`/CURRENTUSER`) untuk mesin tanpa admin. Launcher
+`Syntetika Engine.exe` meneruskan argumen ke `Nota.App.exe`, jadi asosiasi `.syntetika` dan
+menu klik-kanan folder `.nota` tetap bekerja. Upgrade dari 1.0.3 (layout lama yang menaruh
+semua file di root) menghapus file lama lewat `[InstallDelete]` sebelum menyalin layout baru.
+Karena project Nota adalah *folder* berakhiran `.nota` — dan Windows selalu membuka folder di
+Explorer — installer menambahkan menu klik-kanan **"Open with Syntetika Engine"** untuk folder
+`.nota`, bukan asosiasi ekstensi. Skrip juga menulis `<installer>.sha256` di `dist/`; hash itu
+dicantumkan di release notes, bukan diunggah sebagai asset terpisah.
 
 ### Code signing (opsional)
 
-Installer tidak ditandatangani secara default. Untuk menandatangani app, engine, mesin
-visual, FFmpeg, dan installer sekaligus, set sebelum menjalankan skrip:
+Installer tidak ditandatangani secara default. Untuk menandatangani app, launcher, engine,
+mesin visual, FFmpeg, dan installer sekaligus, set sebelum menjalankan skrip:
 
 ```powershell
 $env:SYNTETIKA_SIGN_CERT = 'C:\path\sertifikat.pfx'   # atau thumbprint dari cert store
@@ -107,7 +131,7 @@ langkah itu dilewati dan SmartScreen tetap menampilkan "Unknown publisher".
 | Gamepad | GameController (macOS) | **XInput** (Xbox-compatible; 4 pad) |
 | MIDI out ke synth eksternal | MIDI out per track (RtMidi) | sama: track menu → **MIDI out** (port + channel) |
 | Audio tap Nota → openVJ | `mmap` POSIX | `CreateFileMapping`/`MapViewOfFile` (`AudioTap.cpp`, `nota_tap.rs`) |
-| FFmpeg | dibundel di `Helpers/` | dibundel di folder app (LGPL, `scripts/get-ffmpeg-win.ps1`) |
+| FFmpeg | dibundel di `Helpers/` | `tools\ffmpeg` (LGPL, `scripts/get-ffmpeg-win.ps1`) |
 | Runtime VC++ | ikut sistem | app-local (`Microsoft.VC143.CRT` dari Visual Studio) |
 | Project `.nota` | document bundle | folder + menu klik-kanan "Open with Syntetika Engine" |
 | Prefs/cache openVJ | `~/Library/.../openVJ` | `%APPDATA%\Syntetika Engine\visual` (profil `openVJ` lama disalin sekali) |

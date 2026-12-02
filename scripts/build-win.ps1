@@ -94,6 +94,10 @@ if (-not $SkipVisual) {
 }
 
 if (-not $SkipManaged) {
+    Write-Host '==> Syntetika launcher'
+    & (Join-Path $PSScriptRoot 'build-launcher.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'launcher build failed' }
+
     Write-Host '==> Nota managed app (.NET 10)'
     dotnet build (Join-Path $nota 'Nota.sln') -c Release --nologo -p:NotaSkipWebBuild=true
     if ($LASTEXITCODE -ne 0) { throw 'managed build failed' }

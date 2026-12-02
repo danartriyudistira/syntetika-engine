@@ -122,7 +122,7 @@ bash scripts/package-dmg-syntetika.sh   # dist/Syntetika-Engine-<version>-arm64.
 Install, Gatekeeper and checksum details: [docs/download.md](docs/download.md).
 
 The app starts its bundled visual engine (`Contents/Helpers/syntetika-visual` on macOS,
-`syntetika-visual.exe` beside the app on Windows) when a visual is first requested, restarts it
+`visual\syntetika-visual.exe` on Windows) when a visual is first requested, restarts it
 if it crashes, and stops it on quit. Then open **Session View**, select a clip, and use the
 **OpenVJ** tab to assign a visual. Set `SYNTETIKA_VISUAL_ALWAYS=1` to start the engine with the
 app instead.
