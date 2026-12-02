@@ -103,6 +103,16 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
 - Installer Windows `Syntetika-Engine-Setup-1.0.3-x64.exe` (115.739.626 byte, SHA-256
   `c7a898fd…`); DMG macOS pre.26 menyusul (macOS terbaru tetap pre.24).
 
+### Rilis pre.27 (2 Desember 2026, Windows x64)
+
+- **Installer Windows dirapikan**: aplikasi single-file (`Nota.App.exe`, root turun dari 400
+  menjadi 20 file), launcher `Syntetika Engine.exe`, `visual\`, `tools\ffmpeg`, `licenses\`,
+  dan `docs\`; native .NET/VC++ tetap di root.
+- **Default Program Files** (`PrivilegesRequired=admin`) dengan opsi per-user; menu folder
+  `.nota` diperbaiki memakai `System.ItemNameDisplay:~=".nota"`; upgrade dari layout lama
+  dibersihkan hanya saat layout itu terdeteksi (`Nota.App.dll`), jadi folder custom aman.
+- Installer Windows (113.619.487 byte, SHA-256 `9001501d…`); DMG macOS terbaru tetap pre.24.
+
 ---
 
 ## 2. Yang sudah selesai
