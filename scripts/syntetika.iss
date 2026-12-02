@@ -43,9 +43,12 @@ WizardStyle=modern
 ; /CURRENTUSER) still offers a per-user install for locked-down machines.
 PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=dialog commandline
-; Close a running Syntetika Engine before replacing files; do not relaunch it ourselves.
+; Close a running Syntetika Engine before replacing files and restart applications the
+; Restart Manager closed. Explorer loads the .nota shell handler, so an update can close it;
+; leaving the shell down hides the taskbar and Alt+Tab and strands the user on a fullscreen
+; window. Restarting is mandatory, not cosmetic.
 CloseApplications=yes
-RestartApplications=no
+RestartApplications=yes
 ; Keep the previous install's folder when upgrading.
 UsePreviousAppDir=yes
 SetupLogging=yes
@@ -67,6 +70,24 @@ Name: "folderopen"; Description: "Add ""Open with {#AppName}"" to legacy .nota f
 Source: "{#PubDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Code]
+function FindWindowW(ClassName, WindowName: String): THandle;
+  external 'FindWindowW@user32.dll stdcall';
+
+// The installer replaces SyntetikaShell.dll, which Explorer may have loaded, so Restart
+// Manager can close Explorer. Never leave the user without a shell: if the taskbar is still
+// missing after the restart window, start Explorer ourselves.
+procedure EnsureShellRestarted;
+var
+  ResultCode: Integer;
+begin
+  if FindWindowW('Shell_TrayWnd', '') <> 0 then
+    Exit;
+  Sleep(2000);
+  if FindWindowW('Shell_TrayWnd', '') <> 0 then
+    Exit;
+  Exec(ExpandConstant('{win}\explorer.exe'), '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+end;
+
 // 1.0.3 installed everything flat. Remove that legacy layout before the new files land,
 // but only when it is really the old layout (Nota.App.dll beside the app): a fresh install,
 // or a user-chosen folder with unrelated DLLs, must never be swept.
@@ -113,6 +134,7 @@ begin
       DeleteFile(AddBackslash(ExpandConstant('{app}')) + 'nota-scanworker.exe');
     end;
     DeleteFile(AddBackslash(ExpandConstant('{app}')) + 'createdump.exe');
+    EnsureShellRestarted;
   end;
 end;
 

@@ -136,6 +136,18 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
   `GetTitle`/`GetState`/`Invoke` bekerja, app/audio/visual/FFmpeg tetap jalan. Installer
   Windows (112.910.333 byte, SHA-256 `a9d74eaade067ee3bd88845da92a478c5bb8f0c98762d428851850a1a2034971`); macOS tetap pre.24.
 
+### Rilis pre.30 (2 Desember 2026, Windows x64)
+
+- **Perbaikan kritis installer**: `RestartApplications=yes` + fallback `EnsureShellRestarted`.
+  Restart Manager bisa menutup Explorer saat mengganti `SyntetikaShell.dll`; pre.29
+  memakai `RestartApplications=no` sehingga taskbar/Alt+Tab hilang dan layar fullscreen
+  menjadi jebakan. Sekarang installer memastikan `Shell_TrayWnd` hidup, atau menjalankan
+  `explorer.exe` sendiri.
+- **Diverifikasi dengan kondisi nyata**: Explorer dimatikan lewat Restart Manager API
+  (taskbar 0, proses 0), lalu installer dijalankan: exit 0, taskbar dan Explorer kembali.
+  Root instalasi tetap 19 file.
+- Installer Windows (112.921.985 byte, SHA-256 `ce38805a20ab301c924206171d68364bf0add4787373f1f17cbdc7b69ea8cece`); macOS tetap pre.24.
+
 ---
 
 ## 2. Yang sudah selesai
