@@ -3315,6 +3315,42 @@ impl App {
 
     // ---------------------------------------------------------------- grid actions
 
+    /// Puts an imported ISF generator (an HTML shader) into the selected slot, or the first
+    /// empty one, and starts it. Returns false when there is no slot or the id isn't loaded.
+    pub fn assign_isf_generator(&mut self, id: &str) -> bool {
+        let target = if let Some(t) = self.selected {
+            Some(t)
+        } else {
+            let mut found = None;
+            'outer: for (l, layer) in self.comp.layers.iter().enumerate() {
+                for (c, clip) in layer.clips.iter().enumerate() {
+                    if clip.is_none() {
+                        found = Some((l, c));
+                        break 'outer;
+                    }
+                }
+            }
+            found
+        };
+        let Some((layer, col)) = target else { return false };
+        self.assign_isf_generator_at(layer, col, id)
+    }
+
+    /// Puts an imported ISF generator in one slot and starts it.
+    pub fn assign_isf_generator_at(&mut self, layer: usize, col: usize, id: &str) -> bool {
+        if !crate::viz::assign(&mut self.comp, layer, col, "isf", id) {
+            return false;
+        }
+        self.mark_visual_edit(&[(layer, col)], &[layer], format!("assign:{layer}:{col}"), 0.0);
+        self.selected = Some((layer, col));
+        self.selected_layer = layer;
+        self.grid_dirty = true;
+        self.props_dirty = true;
+        self.send_viz_state(layer, col, 0);
+        self.cell_clicked(layer, col);
+        true
+    }
+
     pub fn cell_clicked(&mut self, layer: usize, col: usize) {
         self.stop_audition();
         let now = self.now();

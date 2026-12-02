@@ -1015,6 +1015,7 @@ component Browser inherits Rectangle {
     callback input-clicked(int);
     callback input-double-clicked(int);
     callback refresh-inputs();
+    callback import-html();
     callback file-clicked(int);
     callback file-double-clicked(int);
     callback open-effects-folder();
@@ -1136,6 +1137,10 @@ component Browser inherits Rectangle {
                 FlatButton {
                     text: "Shadertoy…";
                     clicked => { Shadertoy.open = true; }
+                }
+                FlatButton {
+                    text: "HTML shader…";
+                    clicked => { root.import-html(); }
                 }
                 FlatButton {
                     text: "MilkDrop…";
@@ -1497,6 +1502,7 @@ export component MainWindow inherits Window {
     callback input-clicked(int);
     callback input-double-clicked(int);
     callback refresh-inputs();
+    callback import-html();
     callback file-clicked(int);
     callback file-double-clicked(int);
     callback browser-up();
@@ -2036,6 +2042,7 @@ export component MainWindow inherits Window {
                     input-clicked(i) => { root.input-clicked(i); keys.focus(); }
                     input-double-clicked(i) => { root.input-double-clicked(i); keys.focus(); }
                     refresh-inputs => { root.refresh-inputs(); keys.focus(); }
+                    import-html => { root.import-html(); keys.focus(); }
                     file-clicked(i) => { root.file-clicked(i); keys.focus(); }
                     file-double-clicked(i) => { root.file-double-clicked(i); keys.focus(); }
                     open-effects-folder => { root.open-effects-folder(); }

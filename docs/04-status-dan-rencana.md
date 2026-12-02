@@ -181,6 +181,18 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
 - Diuji lewat hook video 30 s + warp trim: `beats=20 start=10s source=10s`;
   `--clipeditor` PASSED. Installer Windows (112.935.881 byte, SHA-256 `66ee19ef0036d24a1def84ebf62cdc7d05e3b4a6f378706e53d4117e70223fa5`).
 
+### Rilis pre.34 (2 Desember 2026, Windows x64)
+
+- **Importer shader HTML lokal**: **Sources → HTML shader…** membaca `index.html` berisi
+  shader Shadertoy/WebGL2 (`const SRC = "..."`), mengekstrak slider range, dan menulis
+  generator ISF native ke `Documents\openVJ\Effects`. Shader langsung dimasukkan ke slot
+  terpilih dan dijalankan; slider (`speed`, `steps`, `bands` pada Liquid Rainbow) muncul di
+  clip editor.
+- Batasan: bukan browser tertanam (Three.js/HTML arbitrer belum didukung); select yang
+  dipakai di `#if` tetap memakai `#define`.
+- Diuji di binary instalasi dengan Liquid Rainbow: `loaded=true`, tiga input, render aktif,
+  tanpa error kompilasi. Installer Windows (112.952.287 byte, SHA-256 `04279212cb7c803ecfd57fe8a3599e13dc83a1318acff48594519b91e3539a8d`).
+
 ---
 
 ## 2. Yang sudah selesai

@@ -6,6 +6,7 @@ mod discover;
 mod finder_drop;
 mod history;
 mod hotkey;
+mod html_shader;
 mod library;
 mod link;
 mod mapping;
@@ -244,6 +245,20 @@ fn main() -> Result<()> {
     {
         app.borrow_mut().set_resolution(w, h);
     }
+    // Debug aid: import a local HTML shader at startup. `OPENVJ_HTML_TEST=path/to/index.html`.
+    if let Ok(spec) = std::env::var("OPENVJ_HTML_TEST") {
+        match crate::html_shader::install(std::path::Path::new(&spec)) {
+            Ok(shader) => {
+                openvj_core::effect_folders::rescan_now();
+                let loaded = app.borrow_mut().assign_isf_generator_at(0, 0, &shader.id);
+                eprintln!(
+                    "openVJ: HTML test {} ({} inputs) loaded={loaded}",
+                    shader.name, shader.inputs
+                );
+            }
+            Err(e) => eprintln!("openVJ: HTML test failed: {e}"),
+        }
+    }
     // Syntetika Engine: follow Nota's transport when OPENVJ_NOTA points at its bridge.
     if let Ok(addr) = std::env::var("OPENVJ_NOTA") {
         app.borrow_mut().set_nota_bridge(nota_bridge::NotaBridge::connect(&addr));
@@ -370,6 +385,50 @@ fn main() -> Result<()> {
     on!(on_param_mod_amount, |a, s: i32, o: i32, i: i32, v: f32| a.param_mod_amount(s, o, i as usize, v));
     on!(on_param_mod_tempo, |a, s: i32, o: i32, i: i32, r: i32| a.param_mod_tempo(s, o, i as usize, r));
     on!(on_open_effects_folder, |a| a.open_effects_folder());
+
+    // Local HTML shader: extract the embedded Shadertoy GLSL + sliders, write a native ISF
+    // generator, and put it in the selected slot (or the first empty one).
+    {
+        let app = app.clone();
+        ui.on_import_html(move || {
+            let Some(path) = rfd::FileDialog::new()
+                .add_filter("HTML shader", &["html", "htm"])
+                .set_title("Import local HTML shader")
+                .pick_file()
+            else {
+                return;
+            };
+            match crate::html_shader::install(&path) {
+                Ok(shader) => {
+                    openvj_core::effect_folders::rescan_now();
+                    let loaded = app
+                        .try_borrow_mut()
+                        .map(|mut a| a.assign_isf_generator(&shader.id))
+                        .unwrap_or(false);
+                    let msg = if loaded {
+                        format!("Imported {} ({} controls) and loaded it", shader.name, shader.inputs)
+                    } else {
+                        format!("Imported {} ({} controls) into Sources", shader.name, shader.inputs)
+                    };
+                    if let Ok(mut a) = app.try_borrow_mut() {
+                        a.status_message(&msg);
+                    }
+                    eprintln!(
+                        "openVJ: HTML shader {} -> {} ({} inputs)",
+                        shader.name,
+                        shader.path.display(),
+                        shader.inputs
+                    );
+                }
+                Err(e) => {
+                    eprintln!("openVJ: HTML shader import failed: {e}");
+                    if let Ok(mut a) = app.try_borrow_mut() {
+                        a.status_message(&format!("HTML shader: {e}"));
+                    }
+                }
+            }
+        });
+    }
 
     // Drag and drop from the browser and library (ui/drag.slint).
     {

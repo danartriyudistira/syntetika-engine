@@ -15,8 +15,13 @@ use std::time::{Duration, SystemTime};
 use crate::effect::{EffectError, EffectLibrary, EffectType, is_builtin, set_library};
 use crate::isf::EffectDef;
 
+use std::sync::OnceLock;
+
 /// Checks that an effect's GLSL compiles (openvj-render provides one using naga).
 pub type Check = fn(&EffectDef) -> Result<(), String>;
+
+/// The compile check installed by [`watch`], so [`rescan_now`] can scan on demand.
+static CHECK: OnceLock<Check> = OnceLock::new();
 
 /// The openVJ effects folder: `~/Documents/openVJ/Effects`.
 pub fn user_dir() -> Option<PathBuf> {
@@ -226,6 +231,7 @@ fn load(path: &Path, stamp: Stamp, check: Check) -> Loaded {
 /// and replaces the [effect library](crate::library()) whenever an effect file was added, changed
 /// or removed. Creates the openVJ effects folder if it's missing.
 pub fn watch(dirs: Vec<PathBuf>, check: Check) {
+    let _ = CHECK.set(check);
     if let Some(user) = user_dir()
         && dirs.contains(&user)
     {
@@ -249,6 +255,14 @@ fn install(scanner: &mut Scanner) {
     if let Some(r) = scanner.scan() {
         set_library(r.into_library());
     }
+}
+
+/// Scans the effect folders now, instead of waiting for the watcher's next pass. Used after
+/// importing an HTML shader so the new generator can be assigned in the same action.
+pub fn rescan_now() {
+    let Some(check) = CHECK.get() else { return };
+    let mut scanner = Scanner::new(default_dirs(), *check);
+    install(&mut scanner);
 }
 
 #[cfg(test)]
