@@ -97,7 +97,7 @@ Root: HKA; Subkey: "Software\Classes\SyntetikaEngine.Project\shell\open\command"
 Root: HKA; Subkey: "Software\Classes\.syntetika\OpenWithProgids"; ValueType: string; ValueName: "SyntetikaEngine.Project"; ValueData: ""; Flags: uninsdeletevalue; Tasks: associate
 
 Root: HKA; Subkey: "Software\Classes\Directory\shell\SyntetikaEngine"; ValueType: string; ValueName: ""; ValueData: "Open with {#AppName}"; Flags: uninsdeletekey; Tasks: folderopen
-Root: HKA; Subkey: "Software\Classes\Directory\shell\SyntetikaEngine"; ValueType: string; ValueName: "AppliesTo"; ValueData: "System.FileName:~=""*.nota"""; Tasks: folderopen
+Root: HKA; Subkey: "Software\Classes\Directory\shell\SyntetikaEngine"; ValueType: string; ValueName: "AppliesTo"; ValueData: "System.ItemNameDisplay:~="".nota"""; Tasks: folderopen
 Root: HKA; Subkey: "Software\Classes\Directory\shell\SyntetikaEngine"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#AppExe},0"; Tasks: folderopen
 Root: HKA; Subkey: "Software\Classes\Directory\shell\SyntetikaEngine\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: folderopen
 
