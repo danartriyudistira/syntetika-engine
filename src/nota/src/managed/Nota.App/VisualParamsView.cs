@@ -53,6 +53,7 @@ public sealed class VisualParamsView : UserControl
     private readonly Control _speedRow;
     private Action _speedSync = () => { };
     private double _speed = 1.0;
+    private bool _beatSynced;
 
     private static VisualBridge? Bridge => VisualBridge.Current;
 
@@ -251,7 +252,7 @@ public sealed class VisualParamsView : UserControl
         _speedRow.IsVisible = clip;
         _replaceBtn.IsEnabled = ready && clip;
         _removeBtn.IsEnabled = ready && clip && _hasVisual;
-        _speedRow.IsEnabled = ready && clip && _hasVisual;
+        _speedRow.IsEnabled = ready && clip && _hasVisual && !_beatSynced;
     }
 
     private void Handle(string line)
@@ -338,10 +339,14 @@ public sealed class VisualParamsView : UserControl
         bool hasPlayback = has
             && v.TryGetProperty("playback", out playback)
             && playback.ValueKind == JsonValueKind.Object;
+        _beatSynced = hasPlayback
+            && playback.TryGetProperty("sync_beats", out var syncBeats)
+            && syncBeats.ValueKind == JsonValueKind.Number;
         _speed = hasPlayback && playback.TryGetProperty("speed", out var sp)
             ? Math.Clamp(sp.GetDouble(), 0.1, 4.0)
             : 1.0;
         _speedSync();
+        SyncActionState();
 
         // ---- three areas side by side: transport | source & layer | effects
         var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 10 };
@@ -640,27 +645,41 @@ public sealed class VisualParamsView : UserControl
         string mode = pb.TryGetProperty("play_mode", out var pm) ? pm.GetString() ?? "Loop" : "Loop";
         string trigger = pb.TryGetProperty("trigger", out var tr) ? tr.GetString() ?? "Normal" : "Normal";
 
+        // Audio-slot lengths are often fractional (a 30 s video at 105 BPM is 52.5 beats).
+        // Keep the exact value in the list so the panel never shows a preset it is not using
+        // and toggling sync off/on cannot snap a 52.5-beat loop to 1 beat.
+        var beatValues = new List<double> { 1, 2, 4, 8, 16, 32, 64, 128 };
+        bool hasExact = false;
+        foreach (double v in beatValues) if (Math.Abs(v - beats) < 1e-6) hasExact = true;
+        if (sync && !hasExact) beatValues.Insert(0, beats);
+        var beatLabels = new string[beatValues.Count];
+        int beatIndex = 0;
+        for (int i = 0; i < beatValues.Count; i++)
+        {
+            beatLabels[i] = beatValues[i].ToString("0.###");
+            if (Math.Abs(beatValues[i] - beats) < 1e-6) beatIndex = i;
+        }
+
         var syncRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var cb = new CheckBox { Content = Loc.T("visual.beat_sync"), IsChecked = sync };
         var beatsCombo = new ComboBox
         {
-            ItemsSource = new[] { "1", "2", "4", "8", "16", "32", "64", "128" },
-            SelectedIndex = Math.Max(0, Array.IndexOf(new[] { 1, 2, 4, 8, 16, 32, 64, 128 }, (int)beats)),
+            ItemsSource = beatLabels,
+            SelectedIndex = beatIndex,
             IsEnabled = sync,
-            Width = 72,
+            Width = 80,
         };
         cb.IsCheckedChanged += (_, _) =>
         {
             bool on = cb.IsChecked == true;
             beatsCombo.IsEnabled = on;
-            double b = (int)(beatsCombo.SelectedIndex + 1) switch { 1 => 1, 2 => 2, 3 => 4, 4 => 8, 5 => 16, 6 => 32, 7 => 64, _ => 128 };
+            double b = beatValues[Math.Clamp(beatsCombo.SelectedIndex, 0, beatValues.Count - 1)];
             Bridge?.VizPlayback(_layer, _col, null, on ? b : null, null, null, setSync: true);
         };
         beatsCombo.SelectionChanged += (_, _) =>
         {
             if (cb.IsChecked != true) return;
-            double[] vals = { 1, 2, 4, 8, 16, 32, 64, 128 };
-            double b = vals[Math.Clamp(beatsCombo.SelectedIndex, 0, vals.Length - 1)];
+            double b = beatValues[Math.Clamp(beatsCombo.SelectedIndex, 0, beatValues.Count - 1)];
             Bridge?.VizPlayback(_layer, _col, null, b, null, null, setSync: true);
         };
         syncRow.Children.Add(cb);

@@ -134,7 +134,7 @@ public sealed class VisualBridge : IDisposable
     /// <summary>The deck the saved map was read for, so switching decks re-reads it.</summary>
     private int _savedDeck = -1;
     /// <summary>Last audio slot length/loop/tempo/trim sent per (track, scene), so only edits travel.</summary>
-    private readonly Dictionary<(int TrackId, int Scene), (double Beats, double Bpm, bool Loop, double Start)> _slotTiming = new();
+    private readonly Dictionary<(int TrackId, int Scene), (double Beats, double Bpm, bool Loop, double Start, double SourceSecs)> _slotTiming = new();
     /// <summary>A new engine connected: forget what was sent so every slot syncs again.</summary>
     private volatile bool _slotTimingDirty;
     /// <summary>A new engine connected while audio may be playing: launch its visuals again.</summary>
@@ -582,21 +582,64 @@ public sealed class VisualBridge : IDisposable
                     if (beats <= 0) continue;
                     bool loop = !_engine.TryGetSessionClipProps(ti.Id, scene, out var props) || props.Loop != 0;
                     // A trimmed audio clip starts inside its source: the video must start there too.
+                    // Warped clips start at their warp-window beat, not at source offset 0, and the
+                    // media span is the source seconds the window covers — using the timeline beats'
+                    // seconds here would loop a varispeed-slowed video instead of slowing it.
                     double start = 0;
+                    double sourceSecs = 0;
                     if (_engine.TryGetSessionAudioSlot(ti.Id, scene, out var audioSlot)
                         && _engine.TryGetSampleInfo(audioSlot.SampleId, out var sampleInfo)
                         && sampleInfo.SampleRate > 0)
-                        start = Math.Max(0, audioSlot.SourceOffsetFrames / sampleInfo.SampleRate);
+                    {
+                        double sr = sampleInfo.SampleRate;
+                        int clipIndex = Nota.Application.SessionClip.Index(scene);
+                        if (_engine.TryGetAudioClipInfo(ti.Id, clipIndex, out var ac))
+                        {
+                            if (ac.WarpEnabled != 0 && ac.WarpBeats > 0)
+                            {
+                                var (ms, mb) = Nota.Application.WarpMarkers.Read(_engine, ti.Id, clipIndex);
+                                if (ms.Length >= 2)
+                                {
+                                    double p0 = Math.Max(0, ac.WarpPlayStart);
+                                    double p1 = ac.WarpPlayEnd > 0 ? ac.WarpPlayEnd : ac.WarpBeats;
+                                    if (p1 < p0) (p0, p1) = (p1, p0);
+                                    double s0 = Math.Max(0, Nota.Application.WarpMarkers.SourceAt(ms, mb, p0));
+                                    double s1 = Math.Max(s0, Nota.Application.WarpMarkers.SourceAt(ms, mb, p1));
+                                    sourceSecs = (s1 - s0) / sr;
+                                    start = (ac.Reversed != 0 ? s1 : s0) / sr;
+                                }
+                            }
+                            else
+                            {
+                                double off = Math.Max(0, ac.SourceOffsetFrames);
+                                double frames = ac.LengthFrames > 0
+                                    ? ac.LengthFrames
+                                    : Math.Max(0, sampleInfo.Frames - off);
+                                sourceSecs = frames / sr;
+                                start = (ac.Reversed != 0 ? off + frames : off) / sr;
+                            }
+                        }
+                        if (sourceSecs <= 0)
+                        {
+                            double off = Math.Max(0, audioSlot.SourceOffsetFrames);
+                            double frames = audioSlot.LengthFrames > 0
+                                ? audioSlot.LengthFrames
+                                : Math.Max(0, sampleInfo.Frames - off);
+                            sourceSecs = frames / sr;
+                            start = off / sr;
+                        }
+                    }
                     var key = (ti.Id, scene);
                     seen.Add(key);
                     if (_slotTiming.TryGetValue(key, out var prev)
                         && Math.Abs(prev.Beats - beats) < 1e-6
                         && Math.Abs(prev.Bpm - bpm) < 0.05
                         && Math.Abs(prev.Start - start) < 1e-4
+                        && Math.Abs(prev.SourceSecs - sourceSecs) < 1e-4
                         && prev.Loop == loop) continue;
-                    _slotTiming[key] = (beats, bpm, loop, start);
-                    Send($"{{\"t\":\"vizSlotTiming\",\"layer\":{layer},\"col\":{LocalCol(scene)},\"beats\":{Num(beats)},\"bpm\":{Num(bpm)},\"loop\":{(loop ? "true" : "false")},\"start\":{Num(start)}}}");
-                    AppLog($"[sync] slot {ti.Id}:{scene} layer={layer} beats={beats:0.###} bpm={bpm:0.##} loop={loop} start={start:0.###}s");
+                    _slotTiming[key] = (beats, bpm, loop, start, sourceSecs);
+                    Send($"{{\"t\":\"vizSlotTiming\",\"layer\":{layer},\"col\":{LocalCol(scene)},\"beats\":{Num(beats)},\"bpm\":{Num(bpm)},\"loop\":{(loop ? "true" : "false")},\"start\":{Num(start)},\"sourceSecs\":{Num(sourceSecs)}}}");
+                    AppLog($"[sync] slot {ti.Id}:{scene} layer={layer} beats={beats:0.###} bpm={bpm:0.##} loop={loop} start={start:0.###}s source={sourceSecs:0.###}s");
                 }
             }
             // Forget cleared slots, so a later clip in the same place is sent again.

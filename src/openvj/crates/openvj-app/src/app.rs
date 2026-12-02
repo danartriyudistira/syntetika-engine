@@ -1210,7 +1210,7 @@ impl App {
                     self.engine.set_calibration(on);
                     eprintln!("openVJ: NOTA calibration {}", if on { "on" } else { "off" });
                 }
-                NotaCommand::VizSlotTiming { layer, col, beats, bpm, looped, start } => {
+                NotaCommand::VizSlotTiming { layer, col, beats, bpm, looped, start, source_secs } => {
                     if beats > 0.0
                         && let Some(clip) = self.comp.clip_mut(layer, col)
                         && matches!(clip.source, ClipSource::Video { .. })
@@ -1218,8 +1218,12 @@ impl App {
                         // The audio loop is the timing source: a shorter loop trims the video
                         // (normal speed), and a trimmed start picks the same point in the video.
                         let loop_secs = (beats as f64) * 60.0 / bpm.max(1.0) as f64;
+                        // sourceSecs is the source media the window covers. For a varispeed or
+                        // warped audio clip that differs from the timeline seconds: using it makes
+                        // the video stretch/shrink with the audio instead of looping early.
+                        let video_secs = source_secs.filter(|s| *s > 0.0).map_or(loop_secs, |s| s as f64);
                         clip.sync_beats = Some(beats.clamp(0.25, 256.0));
-                        clip.sync_secs = Some((loop_secs as f32).clamp(0.01, 36_000.0));
+                        clip.sync_secs = Some((video_secs as f32).clamp(0.01, 36_000.0));
                         clip.sync_start = Some(start.max(0.0));
                         clip.play_mode = if looped { PlayMode::Loop } else { PlayMode::OnceClear };
                         self.grid_dirty = true;

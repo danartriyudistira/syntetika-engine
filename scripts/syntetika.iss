@@ -46,8 +46,11 @@ PrivilegesRequiredOverridesAllowed=dialog commandline
 ; Close a running Syntetika Engine before replacing files and restart applications the
 ; Restart Manager closed. Explorer loads the .nota shell handler, so an update can close it;
 ; leaving the shell down hides the taskbar and Alt+Tab and strands the user on a fullscreen
-; window. Restarting is mandatory, not cosmetic.
+; window. Restarting is mandatory, not cosmetic. DLLs are excluded from the close filter and
+; the shell handler is renamed aside in [Code], so a loaded handler never forces Explorer to
+; close (or aborts the update when Explorer cannot close).
 CloseApplications=yes
+CloseApplicationsFilter=*.exe,*.chm,*.ocx,*.scr,*.sys
 RestartApplications=yes
 ; Keep the previous install's folder when upgrading.
 UsePreviousAppDir=yes
@@ -88,6 +91,31 @@ begin
   Exec(ExpandConstant('{win}\explorer.exe'), '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
+// Explorer keeps the shell handler DLL mapped even after the menu closes. Rename it aside
+// before [Files] so an update never needs Explorer to close; the old file is removed on a
+// later update once Explorer has restarted. No-op on a fresh install.
+procedure DetachShellDll;
+var
+  FindRec: TFindRec;
+  Dir, Old: String;
+begin
+  Dir := AddBackslash(ExpandConstant('{app}'));
+  if FindFirst(Dir + 'SyntetikaShell.old*.dll', FindRec) then
+  try
+    repeat
+      DeleteFile(Dir + FindRec.Name);
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+  if FileExists(Dir + 'SyntetikaShell.dll') then
+  begin
+    Old := Dir + 'SyntetikaShell.old-' + GetDateTimeString('yyyymmddhhnnss', '-', '-') + '.dll';
+    if not RenameFile(Dir + 'SyntetikaShell.dll', Old) then
+      DeleteFile(Dir + 'SyntetikaShell.dll');
+  end;
+end;
+
 // 1.0.3 installed everything flat. Remove that legacy layout before the new files land,
 // but only when it is really the old layout (Nota.App.dll beside the app): a fresh install,
 // or a user-chosen folder with unrelated DLLs, must never be swept.
@@ -120,10 +148,19 @@ begin
   DeleteFile(Dir + 'licenses\README.md');
 end;
 
+procedure DeinitializeSetup;
+begin
+  // Also runs after an aborted/rolled-back install: never leave the taskbar down.
+  EnsureShellRestarted;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
-    DeleteLegacyLayout
+  begin
+    DetachShellDll;
+    DeleteLegacyLayout;
+  end
   else if CurStep = ssPostInstall then
   begin
     // The engine lives in engine\ now. A root copy left by an older install (or a file that

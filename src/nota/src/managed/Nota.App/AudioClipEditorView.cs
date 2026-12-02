@@ -551,9 +551,11 @@ public sealed class AudioClipEditorView : UserControl
     private void Resize(int deltaBeats)
     {
         double len = Math.Max(0.25, _lengthBeats + deltaBeats);
-        // Warped clips own a musical target length; unwarped clips trim the source.
+        // Warped clips own a musical target length; unwarped clips trim the source and, when
+        // the stepper asks for more than the source has, warp-stretch it exactly like dragging
+        // the clip's edge in the arrangement.
         if (_warpEnabled) WarpEdit(() => _engine.SetClipWarpLength(TrackId, ClipIndex, len));
-        else _engine.TrimClip(TrackId, ClipIndex, _startBeat, len);
+        else _engine.ResizeAudioClip(TrackId, ClipIndex, _startBeat, len);
         Reload();
         _onChanged();
     }

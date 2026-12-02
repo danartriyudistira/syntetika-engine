@@ -632,6 +632,28 @@ public partial class MainWindow : Window
                     }, TimeSpan.FromSeconds(4));
                 }, TimeSpan.FromSeconds(4));
             }, TimeSpan.FromSeconds(16));
+        // Syntetika self-test: warp the imported audio slot and trim its play window, then
+        // publish timing. The video must start at the same source point and use the source
+        // seconds (not the timeline seconds) for its media span.
+        if (Environment.GetEnvironmentVariable("NOTA_SLOT_WARP_TEST") is { Length: > 0 })
+            Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+            {
+                int audio = 0;
+                for (int i = 0; i < Engine.TrackCount; i++)
+                    if (Engine.TryGetTrackInfo(i, out var ti) && ti.Type == 0) { audio = ti.Id; break; }
+                if (audio <= 0) { Console.Error.WriteLine("[warp] no audio track"); return; }
+                if (!Engine.TryGetSessionAudioSlot(audio, 0, out var slot)
+                    || !Engine.TryGetSampleInfo(slot.SampleId, out var si) || si.SampleRate <= 0) return;
+                int ci = Nota.Application.SessionClip.Index(0);
+                double sr = si.SampleRate;
+                var src = new[] { 0.0, 10 * sr, 20 * sr, 30 * sr };
+                var beat = new[] { 0.0, 20.0, 40.0, 60.0 };
+                Engine.SetClipWarpMarkers(audio, ci, src, beat);
+                Engine.SetClipWarp(audio, ci, true, 3);
+                Engine.SetClipWarpTrim(audio, ci, 20, 40);
+                Console.Error.WriteLine("[warp] markers 0/10/20/30s, trim 20..40 beats");
+                VisualBridge.Current?.PublishSlotTiming(force: true);
+            }, TimeSpan.FromSeconds(16));
         // Copy/paste a filled slot: its openVJ visual must travel with it.
         if (Environment.GetEnvironmentVariable("NOTA_COPY_TEST") is { Length: > 0 })
             Avalonia.Threading.DispatcherTimer.RunOnce(() =>

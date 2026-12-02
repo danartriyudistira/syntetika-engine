@@ -168,6 +168,19 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
   bar berubah, dan snapshot Settings menampilkan field 1920 × 1080.
 - Installer Windows (112.927.786 byte, SHA-256 `68ec58f4f47bf7f0451edc99c9f50d0b26c2f2c78b8b12a9a7715236c748f8bb`); macOS tetap pre.24.
 
+### Rilis pre.33 (2 Desember 2026, Windows x64)
+
+- **Sync video–audio diperbaiki**: `vizSlotTiming` membawa `sourceSecs` dan `start` dihitung
+  dari window warp/reverse, bukan `SourceOffsetFrames` mentah. Audio yang di-warp/trim mulai
+  di titik yang sama di video; varispeed tidak lagi membuat video loop lebih awal.
+- **UI sync**: nilai beat pecahan (mis. 52.5) tidak lagi dibulatkan ke 1; Speed dinonaktifkan
+  saat Beat Sync. Stepper Length memakai `ResizeAudioClip` seperti drag edge.
+- **Installer**: DLL dikecualikan dari `CloseApplicationsFilter` dan shell handler di-rename
+  sebelum `[Files]`, jadi Explorer tidak perlu ditutup untuk update; `DeinitializeSetup`
+  memulihkan shell meski instalasi di-rollback. Update saat DLL terkunci tetap exit 0.
+- Diuji lewat hook video 30 s + warp trim: `beats=20 start=10s source=10s`;
+  `--clipeditor` PASSED. Installer Windows (112.935.881 byte, SHA-256 `66ee19ef0036d24a1def84ebf62cdc7d05e3b4a6f378706e53d4117e70223fa5`).
+
 ---
 
 ## 2. Yang sudah selesai

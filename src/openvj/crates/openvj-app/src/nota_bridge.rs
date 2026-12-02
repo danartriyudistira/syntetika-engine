@@ -21,7 +21,7 @@
 //!   {"t":"vizUndo"}
 //!   {"t":"vizRedo"}
 //!   {"t":"vizMediaAudio","layer":0,"col":3,"path":"/path/clip.mp4"}
-//!   {"t":"vizSlotTiming","layer":0,"col":0,"beats":8,"loop":true}
+//!   {"t":"vizSlotTiming","layer":0,"col":0,"beats":8,"loop":true,"start":10,"sourceSecs":10}
 //!   {"t":"vizSlotPhase","layer":0,"col":0,"phase":3.5}
 //!   {"t":"vizCopy","fromLayer":0,"fromCol":0,"toLayer":0,"toCol":1,"move":false}
 //!   {"t":"vizColumnInsert","index":2}
@@ -127,7 +127,7 @@ pub enum Command {
     /// Shows a white strobe on every beat so the picture can be lined up with Nota's click.
     VizCalibrate { on: bool },
     /// The audio clip's loop length/state changed: retime the visual in that slot.
-    VizSlotTiming { layer: usize, col: usize, beats: f32, bpm: f32, looped: bool, start: f32 },
+    VizSlotTiming { layer: usize, col: usize, beats: f32, bpm: f32, looped: bool, start: f32, source_secs: Option<f32> },
     /// The audio slot's local beat phase, so the video's start/loop seam follows it.
     VizSlotPhase { layer: usize, col: usize, phase: f32, sample_beat: Option<f64> },
     /// Copy or move a slot's visual with its Session clip (copy/paste, duplicate, drag).
@@ -505,7 +505,8 @@ fn handle(line: &str, tx: &Sender<Command>, clock: &Arc<Mutex<Option<ClockSample
             let bpm = v.get("bpm").and_then(|x| x.as_f64()).filter(|b| *b > 0.0).unwrap_or(120.0) as f32;
             let looped = v.get("loop").and_then(|x| x.as_bool()).unwrap_or(true);
             let start = v.get("start").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
-            let _ = tx.send(Command::VizSlotTiming { layer, col, beats, bpm, looped, start });
+            let source_secs = v.get("sourceSecs").and_then(|x| x.as_f64()).filter(|s| *s > 0.0).map(|s| s as f32);
+            let _ = tx.send(Command::VizSlotTiming { layer, col, beats, bpm, looped, start, source_secs });
         }
         Some("vizSlotPhase") => {
             let layer = v.get("layer").and_then(|x| x.as_u64()).unwrap_or(0) as usize;

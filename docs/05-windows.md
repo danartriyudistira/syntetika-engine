@@ -106,9 +106,11 @@ Installer memasang **untuk semua user secara default** ke
 `C:\Program Files\Syntetika Engine` (satu prompt UAC). Di halaman hak akses pengguna tetap
 bisa memilih **install for me only** (`/CURRENTUSER`) untuk mesin tanpa admin. Launcher
 `Syntetika Engine.exe` meneruskan argumen ke `Nota.App.exe`, jadi asosiasi `.syntetika` dan
-menu klik-kanan folder `.nota` tetap bekerja. Setelah Restart Manager menutup Explorer untuk
-mengganti `SyntetikaShell.dll`, installer menyalakannya kembali (dan memeriksa
-`Shell_TrayWnd` sebagai jaring pengaman), jadi update tidak pernah meninggalkan taskbar mati. Upgrade dari 1.0.3 (layout lama yang menaruh
+menu klik-kanan folder `.nota` tetap bekerja. Update tidak perlu menutup Explorer untuk
+mengganti `SyntetikaShell.dll`: DLL dikecualikan dari `CloseApplicationsFilter`, file lama
+di-rename ke `SyntetikaShell.old*.dll` sebelum `[Files]`, dan `EnsureShellRestarted`
+(termasuk di `DeinitializeSetup`) memulihkan taskbar bila shell sempat hilang. Upgrade dari
+1.0.3 (layout lama yang menaruh
 semua file di root) membersihkan file lama lewat pembersihan terpandu yang hanya berjalan
 saat layout lama benar-benar terdeteksi (`Nota.App.dll` di folder app), jadi folder tujuan
 yang dipilih pengguna tidak pernah ikut tersapu.
