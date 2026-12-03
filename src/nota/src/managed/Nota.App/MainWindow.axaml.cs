@@ -572,16 +572,21 @@ public partial class MainWindow : Window
             {
                 foreach (string item in assignTest.Split(';', StringSplitOptions.RemoveEmptyEntries))
                 {
-                    string[] p = item.Split(':', 4);
+                    string[] p = item.Split(':', 6);
                     if (p.Length < 4 || !int.TryParse(p[0], out int layer) || !int.TryParse(p[1], out int scene))
                         continue;
                     Console.Error.WriteLine($"[vis-assign] L{layer} C{scene} {p[2]}:{p[3]}");
                     VisualBridge.Current?.VizAssign(layer, scene, p[2], p[3]);
+                    if (p.Length >= 5 && p[4].Length > 0)
+                    {
+                        double? opacity = p.Length >= 6 && double.TryParse(p[5], out double o) ? o / 100.0 : null;
+                        VisualBridge.Current?.VizLayer("layer", layer, opacity, p[4], null);
+                    }
                     int l = layer, s = scene;
                     Avalonia.Threading.DispatcherTimer.RunOnce(
                         () => VisualBridge.Current?.Slot(l, s), TimeSpan.FromSeconds(1));
                 }
-            }, TimeSpan.FromSeconds(22));
+            }, TimeSpan.FromSeconds(90));
         if (Environment.GetEnvironmentVariable("NOTA_VIDEO_TEST") is { Length: > 0 } videoTest)
             Avalonia.Threading.DispatcherTimer.RunOnce(() =>
             {
