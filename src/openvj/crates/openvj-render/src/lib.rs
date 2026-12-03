@@ -17,11 +17,12 @@ mod thumbnails;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc;
 
 use bytemuck::{Pod, Zeroable};
+use openvj_core::isf::EffectDef;
 use openvj_core::isf::eval_size;
 use openvj_core::{Clip, ClipId, ClipSource, Composition, Effect, EffectType, ModInputs, OutputSetup, RouterInput};
 
@@ -211,7 +212,7 @@ enum Draw {
     Clear,
     Builtin(Pipeline),
     Isf {
-        fx: Rc<CompiledEffect>,
+        fx: Arc<CompiledEffect>,
         /// (binding, packed bytes) per uniform block.
         blocks: Vec<(u32, Vec<u8>)>,
         /// (binding, view) per texture.
@@ -309,6 +310,18 @@ struct FxState {
     last_time: Option<f64>,
 }
 
+struct CompileJob {
+    id: String,
+    version: u64,
+    def: EffectDef,
+}
+
+struct CompileDone {
+    id: String,
+    version: u64,
+    result: Result<Arc<CompiledEffect>, String>,
+}
+
 pub struct Engine {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -320,7 +333,6 @@ pub struct Engine {
     imported: HashMap<PathBuf, wgpu::TextureView>,
     /// Imported images that failed to load, reported once.
     missing_images: HashSet<PathBuf>,
-    shader: wgpu::ShaderModule,
     pipelines: HashMap<(Pipeline, wgpu::TextureFormat), wgpu::RenderPipeline>,
     uniform_buf: wgpu::Buffer,
     uniform_slots: u64,
@@ -331,8 +343,12 @@ pub struct Engine {
     overlay_targets: Option<[Target; 3]>,
     thumbs: HashMap<ClipId, Target>,
     media: HashMap<ClipId, MediaTexture>,
-    /// By effect id: the [`EffectType::version`] compiled and the result.
-    compiled: HashMap<String, (u64, Result<Rc<CompiledEffect>, String>)>,
+    /// By effect id: the [`EffectType::version`] compiled and the result. Compilation runs
+    /// on a worker thread so a heavy ISF shader cannot stall the video output.
+    compiled: HashMap<String, (u64, Result<Arc<CompiledEffect>, String>)>,
+    compile_tx: mpsc::Sender<CompileJob>,
+    compile_rx: mpsc::Receiver<CompileDone>,
+    compiling: HashSet<(String, u64)>,
     /// Whether the grid's live clip thumbnails render and read back each 1/15 s.
     live_thumbs: bool,
     /// Clips whose grid thumbnail has been painted in performance mode (once each).
@@ -437,6 +453,23 @@ impl Engine {
             label: Some("openvj shaders"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shaders.wgsl").into()),
         });
+        let (compile_tx, compile_jobs) = mpsc::channel::<CompileJob>();
+        let (compile_done, compile_rx) = mpsc::channel::<CompileDone>();
+        {
+            let device = device.clone();
+            let shader = shader.clone();
+            std::thread::Builder::new()
+                .name("openvj-shader".into())
+                .spawn(move || {
+                    while let Ok(job) = compile_jobs.recv() {
+                        let result = isf::compile(&device, &shader, HDR, &job.def).map(Arc::new);
+                        if compile_done.send(CompileDone { id: job.id, version: job.version, result }).is_err() {
+                            break;
+                        }
+                    }
+                })
+                .ok();
+        }
         let tex_entry = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -572,7 +605,6 @@ impl Engine {
             repeat_sampler,
             imported: HashMap::new(),
             missing_images: HashSet::new(),
-            shader,
             pipelines,
             uniform_buf,
             uniform_slots,
@@ -583,6 +615,9 @@ impl Engine {
             media: HashMap::new(),
             overlay_targets: None,
             compiled: HashMap::new(),
+            compile_tx,
+            compile_rx,
+            compiling: HashSet::new(),
             live_thumbs: true,
             thumb_painted: HashSet::new(),
             fx_state: HashMap::new(),
@@ -920,7 +955,7 @@ impl Engine {
     /// the composition's clips ahead of time moves that cost away from the launch beat.
     pub fn prewarm_effect(&mut self, fx: &Effect) {
         if let Some(ty) = fx.ty() {
-            let _ = self.compiled(&ty);
+            let _ = self.compiled(&ty); // queues the worker; never compiles here
         }
     }
 
@@ -929,15 +964,36 @@ impl Engine {
     }
 
     /// The pipeline for an effect type, compiled on first use and again when its file changed.
-    fn compiled(&mut self, ty: &EffectType) -> Option<Rc<CompiledEffect>> {
-        if self.compiled.get(ty.id()).is_none_or(|(v, _)| *v != ty.version) {
-            let result = isf::compile(&self.device, &self.shader, HDR, &ty.def).map(Rc::new);
-            if let Err(e) = &result {
-                eprintln!("effect {} failed to compile:\n{e}", ty.id());
-            }
-            self.compiled.insert(ty.id().to_owned(), (ty.version, result));
+    fn compiled(&mut self, ty: &EffectType) -> Option<Arc<CompiledEffect>> {
+        self.poll_compiles();
+        if let Some((version, result)) = self.compiled.get(ty.id())
+            && *version == ty.version
+        {
+            return result.as_ref().ok().cloned();
         }
-        self.compiled[ty.id()].1.as_ref().ok().cloned()
+        let key = (ty.id().to_owned(), ty.version);
+        if self.compiling.insert(key) {
+            let _ =
+                self.compile_tx.send(CompileJob { id: ty.id().to_owned(), version: ty.version, def: ty.def.clone() });
+        }
+        None
+    }
+
+    /// Installs pipelines finished by the shader worker. Called before a frame is built so a
+    /// clip appears as soon as its pipeline is ready, without blocking the render thread.
+    fn poll_compiles(&mut self) {
+        while let Ok(done) = self.compile_rx.try_recv() {
+            self.compiling.remove(&(done.id.clone(), done.version));
+            if let Err(e) = &done.result {
+                eprintln!("effect {} failed to compile:\n{e}", done.id);
+            }
+            // A compile that finished after a newer version of the same effect landed must
+            // not put the older pipeline back into the cache.
+            if self.compiled.get(&done.id).is_some_and(|(current, _)| *current > done.version) {
+                continue;
+            }
+            self.compiled.insert(done.id, (done.version, done.result));
+        }
     }
 
     fn clip_pass(&self, clip: &Clip, time: f64, inputs: &ModInputs, target: &Target) -> Pass {
@@ -1407,6 +1463,7 @@ impl Engine {
     }
 
     pub fn render(&mut self, comp: &Composition, now: f64, inputs: &ModInputs, preview: Option<ClipId>) {
+        self.poll_compiles();
         // An auditioned library item takes the Preview from the selected clip.
         let auditioning = self.audition.is_some();
         let preview = if auditioning { None } else { preview };
