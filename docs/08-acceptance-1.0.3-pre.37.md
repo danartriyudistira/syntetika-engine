@@ -108,3 +108,29 @@ Diuji dengan Chrome headless pada viewport 1280×800, pairing empat digit, mode 
   tidak berulang pada play normal dan tidak disertai crash.
 - Layar mesin uji tidak tersedia untuk screenshot penuh, jadi verifikasi visual memakai
   log engine, status proses, dan screenshot headless Nota Remote.
+
+
+## Tindak lanjut — perbaikan audio dropout (3 Desember 2026)
+
+Dropout pertama pada project besar yang memakai banyak clip warped (LiveORASIS: 90 clip
+Session) ternyata bukan sekadar beban sistem. Project load menunda pembuatan cache warp;
+saat pertama kali Play, clip yang belum punya cache menjalankan **live stretcher di audio
+thread**. Sembilan puluh stretch realtime dalam blok pertama melewati deadline device dan
+memicu xrun.
+
+Perbaikan:
+
+- Live stretcher hanya dipakai bila sudah ada cache yang **stale** (mis. setelah perubahan
+  BPM). Clip yang belum punya cache tetap diam sampai background build memasang cache-nya,
+  sesuai perilaku yang sudah didokumentasikan.
+- Background warp builder berjalan dengan **utility QoS** dan memproses potongan 4096 frame
+  dengan jeda 1 ms, sehingga tidak menahan core/audio bandwidth saat playback.
+
+Hasil setelah perbaikan:
+
+- LiveORASIS: Play pertama dari keadaan diam = **0 xrun** (sebelumnya selalu +1).
+- `--tempo` dan `--tempo-live`: **PASSED** (perubahan BPM tetap memakai live stretch).
+- `--perf` dijalankan sendiri: **PASSED**. Full smoke hanya bisa gagal di gate performa
+  saat mesin sedang sibuk dengan Chrome/Spotlight; gate itu sensitif beban.
+- MIDI hardware nyata: **JT-4000 MICRO** terdeteksi sebagai input dan note masuk ke engine.
+- Syphon dikonfirmasi berjalan oleh pengujian pengguna di mesin ini.

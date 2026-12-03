@@ -15,13 +15,19 @@
 #include "media/WarpStream.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <cmath>
 #include <limits>
 #include <map>
 #include <set>
+#include <thread>
 #include <type_traits>
 #include <unordered_set>
+
+#if defined(__APPLE__)
+#include <pthread/qos.h>
+#endif
 
 namespace nota {
 
@@ -185,6 +191,17 @@ double Engine::getClipLoopLength(int32_t trackId, int32_t clipIndex) const {
 namespace {
 constexpr int32_t kWarpBuildChunk = 16384; // matches WarpStream::kMaxBlock (its out scratch cap)
 
+// The warp builder re-stretches whole clips and can run for minutes after a large project
+// opens. Keep it out of the audio callback's way: at default QoS a busy builder can occupy a
+// performance core and make the device miss a deadline (an audible dropout). Utility QoS lets
+// macOS schedule it below the realtime audio thread and preempt it for a late block.
+void markBackgroundWorker() {
+#if defined(__APPLE__)
+    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+    pthread_setname_np("nota-warp-build");
+#endif
+}
+
 // Played-window length in device frames for a warp clip (0 = not a buildable warp clip).
 int64_t warpCacheFrames(const AudioClip& c, double spb, double devSR) {
     if (!c.warpEnabled || !c.sample || devSR <= 0.0 || spb <= 0.0 || c.sample->sourceSampleRate <= 0.0 ||
@@ -255,12 +272,18 @@ bool renderWarpWindow(const WarpInputs& in, const SampleBuffer& sample, float* o
     ClipWarpStream st;
     st.configure(sample.channels, in.mode, in.pitch, sample.sourceSampleRate, in.devSR, reverseSource);
     const double warpOffset = in.playStart * in.spb;
-    for (int64_t off = 0; off < frames; off += kWarpBuildChunk) {
+    // Background builds run beside live audio: smaller slices and a short yield between them
+    // keep the builder from holding a core (and memory bandwidth) for a whole 16k window.
+    const int32_t chunk = done ? 4096 : kWarpBuildChunk;
+    for (int64_t off = 0; off < frames; off += chunk) {
         if (cancel && cancel->load(std::memory_order_relaxed)) return false;
-        const int32_t n = static_cast<int32_t>(std::min<int64_t>(kWarpBuildChunk, frames - off));
+        const int32_t n = static_cast<int32_t>(std::min<int64_t>(chunk, frames - off));
         st.render(out + off * 2, n, warpOffset + static_cast<double>(off), in.markers, in.warpBeats, sample, in.spb,
             in.devSR, 1.0f);
-        if (done) done->store(off + n, std::memory_order_relaxed);
+        if (done) {
+            done->store(off + n, std::memory_order_relaxed);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
     }
     return true;
 }
@@ -726,6 +749,7 @@ int64_t Engine::warpBuildPoll() {
     job->cache->inputs = warpInputsOf(*target, job->tempoMap ? devSR : spb, devSR);
     WarpJob* j = job.get();
     job->thread = std::thread([j] {
+        markBackgroundWorker();
         WarpCache& wc = *j->cache;
         wc.samples.assign(static_cast<size_t>(wc.frames) * 2, 0.0f);
         renderWarpWindow(j->renderInputs, *j->sample, wc.samples.data(), wc.frames, &j->cancel, &j->done, j->reverseSource);

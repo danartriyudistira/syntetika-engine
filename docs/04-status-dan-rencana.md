@@ -227,6 +227,17 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
 - Acceptance runtime (audio, MIDI virtual, compact, cleanup, touch Scenes, visual/sync):
   [08-acceptance-1.0.3-pre.37.md](08-acceptance-1.0.3-pre.37.md).
 
+### Perbaikan audio dropout (3 Desember 2026)
+
+- **Penyebab**: project load menunda cache warp; Play pertama menjalankan live stretcher
+  untuk setiap clip yang belum punya cache. Pada LiveORASIS (90 clip warped) ini adalah 90
+  stretch realtime dalam satu blok audio dan memicu device overload.
+- **Perbaikan**: live stretcher hanya untuk cache stale (tempo berubah); clip tanpa cache
+  diam sampai background build memasangnya. Builder memakai utility QoS + potongan 4096
+  frame dengan jeda 1 ms.
+- **Verifikasi**: LiveORASIS Play pertama 0 xrun; `--tempo`, `--tempo-live`, `--perf`
+  PASSED; MIDI hardware JT-4000 MICRO terdeteksi dan mengirim note; Syphon berjalan.
+
 ---
 
 ## 2. Yang sudah selesai

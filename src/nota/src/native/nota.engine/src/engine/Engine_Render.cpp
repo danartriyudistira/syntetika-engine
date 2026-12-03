@@ -2324,7 +2324,12 @@ void Engine::mixAudioClip(
     // every block. Mapped tempo (the master Tempo lane) keeps the tempoWarp cache below
     // because its map bends the clip, not just a constant ratio.
     if constexpr (!mapped) {
-        if (!cacheCurrent && clip.warpEnabled && clip.sample && clip.liveWarp && clip.liveWarp->ready() &&
+        // A cache that exists but was built for another tempo/rate is stale: the live
+        // stretcher keeps playback responsive after a BPM change. No cache at all means the
+        // project load deferred this clip's build — using the live stretcher for those made
+        // the first play of a large warped project run 90 realtime stretches in one block and
+        // miss the device deadline. Stay silent until the background build installs it.
+        if (!cacheCurrent && readyCache && clip.warpEnabled && clip.sample && clip.liveWarp && clip.liveWarp->ready() &&
             clip.warpMarkers.size() >= 2 && clip.warpPlayLen() > 0.0) {
             const int64_t startF = std::llround(startSamples);
             const int64_t endF = std::llround(startSamples + clip.warpPlayLen() * spb);
