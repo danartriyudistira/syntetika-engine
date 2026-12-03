@@ -277,6 +277,52 @@ public sealed partial class SessionView : UserControl
     private int BusId(Column c) => c.Kind == ColKind.Master ? _engine.MasterTrackId : c.TrackId;
     private Column? BusColumn(int trackId) => _cols.FirstOrDefault(c => c.Kind is ColKind.Return or ColKind.Master && BusId(c) == trackId);
 
+    /// <summary>The track column whose header is under <paramref name="p"/> (header-row space).</summary>
+    private Column? TrackColumnAt(Point p, Column exclude)
+    {
+        foreach (var c in _cols)
+        {
+            if (c == exclude || c.Kind != ColKind.Track || c.Header is null) continue;
+            var b = c.Header.Bounds;
+            bool hit = _across
+                ? p.Y >= b.Y && p.Y <= b.Bottom
+                : p.X >= b.X && p.X <= b.Right;
+            if (hit) return c;
+        }
+        return null;
+    }
+
+    /// <summary>Swaps two track columns' positions (same group). openVJ layers follow the
+    /// track order on its next layout poll, so a clip's visuals move with its track.</summary>
+    private void SwapTracks(Column a, Column? b)
+    {
+        if (b is null || a.TrackId == b.TrackId || a.GroupId != b.GroupId) return;
+        int ia = RegularTrackIndex(a.TrackId), ib = RegularTrackIndex(b.TrackId);
+        if (ia < 0 || ib < 0 || ia == ib) return;
+        _engine.BeginUndoGroup();
+        try
+        {
+            _engine.MoveTrack(a.TrackId, ib);
+            _engine.MoveTrack(b.TrackId, ia);
+        }
+        finally { _engine.EndUndoGroup(); }
+        Refresh();
+        Select(new Selection(SelKind.Slot, a.TrackId, _sel.Scene), renotify: true, layerFocus: true);
+    }
+
+    /// <summary>Index among the engine's non-return tracks (the space MoveTrack uses).</summary>
+    private int RegularTrackIndex(int trackId)
+    {
+        int idx = 0;
+        for (int i = 0; i < _engine.TrackCount; i++)
+        {
+            if (!_engine.TryGetTrackInfo(i, out var ti) || ti.IsReturn) continue;
+            if (ti.Id == trackId) return idx;
+            idx++;
+        }
+        return -1;
+    }
+
     public void Refresh()
     {
         _headerRow.Children.Clear();

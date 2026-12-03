@@ -252,6 +252,8 @@ public sealed partial class SessionView
         private readonly SessionView _o;
         private readonly Column _c;
         private readonly Border? _arr;
+        private bool _dragArmed, _dragging;
+        private Point _dragStart;
 
         public ColumnHeader(SessionView o, Column c)
         {
@@ -338,8 +340,57 @@ public sealed partial class SessionView
                 if (e.ClickCount == 2) { o.PromptRenameTrack(this, c.TrackId); return; }
                 // A track header selects its openVJ layer; a slot click goes back to the clip.
                 o.Select(new Selection(SelKind.Slot, c.TrackId, o._sel.Scene), renotify: true, layerFocus: true);
+                // Dragging a track column sideways onto another swaps the two. openVJ layers
+                // follow the track order on its next layout poll (uid-keyed).
+                if (c.Kind == ColKind.Track)
+                {
+                    _dragArmed = true;
+                    _dragStart = e.GetPosition(o._headerRow);
+                    e.Pointer.Capture(this);
+                }
             };
+            PointerMoved += (_, e) =>
+            {
+                if (!_dragArmed) return;
+                var p = e.GetPosition(o._headerRow);
+                // Only movement along the reorder axis counts: tracks run across when scenes
+                // go down, and down when scenes go across.
+                bool crossed = o._across
+                    ? Math.Abs(p.Y - _dragStart.Y) >= 6
+                    : Math.Abs(p.X - _dragStart.X) >= 6;
+                if (!_dragging && !crossed) return;
+                // A move after the button came up is not a drag; the release finishes it.
+                if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+                _dragging = true;
+                Cursor = new Cursor(StandardCursorType.SizeAll);
+                Opacity = 0.6;
+            };
+            PointerReleased += (_, e) =>
+            {
+                if (!_dragArmed) return;
+                bool dragged = _dragging;
+                var p = e.GetPosition(o._headerRow);
+                StopDrag(e.Pointer);
+                if (dragged) o.SwapTracks(_c, o.TrackColumnAt(p, _c));
+            };
+            // A lost capture (window deactivated, the header rebuilt) ends the gesture
+            // without a swap instead of leaving the header dimmed and armed.
+            PointerCaptureLost += (_, _) => ResetDrag();
             Sync();
+        }
+
+        private void ResetDrag()
+        {
+            _dragArmed = false;
+            _dragging = false;
+            Cursor = null;
+            Opacity = 1.0;
+        }
+
+        private void StopDrag(IPointer pointer)
+        {
+            ResetDrag();
+            try { pointer.Capture(null); } catch { /* already released */ }
         }
 
         public void Sync()
