@@ -224,6 +224,8 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
   membuka PetengRasa dengan 0 warning dan visual engine connect.
 - DMG: `Syntetika-Engine-1.0.3-arm64.dmg`, **117.500.872 byte**, SHA-256
   `8da1e7f034690b43557e0dc21ddbffa0ec045fbf9d6238b64e41cc2fa9aee121`.
+- Acceptance runtime (audio, MIDI virtual, compact, cleanup, touch Scenes, visual/sync):
+  [08-acceptance-1.0.3-pre.37.md](08-acceptance-1.0.3-pre.37.md).
 
 ---
 

@@ -8,14 +8,15 @@ hanya ikut ter-build diam-diam.
 
 | | |
 |---|---|
-| Rilis macOS terakhir | **1.0.1** (stable, Apple Silicon) |
-| Rilis Windows terakhir | **1.0.1** (stable) |
-| Sumber di `main` | sudah memuat perubahan 0.1.8–1.0.1 (engine + managed dipakai bersama) |
-| Binary macOS | **1.0.1** — MIDI out, I/O baru, timing + offset, hot-plug, export loop, visual on-demand, clip zoom + per-clip loop (editable length), 20 Syntetika drum kits |
+| Rilis macOS terakhir | **1.0.3-pre.37** (pre-release, Apple Silicon); stable **1.0.2** |
+| Rilis Windows terakhir | **1.0.3-pre.36** (pre-release); stable **1.0.2** |
+| Sumber di `main` | `6202da1` — jalur 1.0.3 lengkap (engine + managed dipakai bersama) |
+| Binary macOS | **1.0.3-pre.37** — Pack & Compact, Cleanup, MIDI output/testing, MIDI Learn, touch Scenes, Session track drag, HTML shader, resolusi visual, sinkronisasi video/audio |
 
-Artinya: item P0 di bawah sudah ikut di build **1.0.1** dan diverifikasi dengan destination
-CoreMIDI virtual (mesin build tidak punya synth/IAC fisik). Daftar ini tetap disimpan sebagai
-checklist untuk build macOS berikutnya.
+Laporan acceptance pre.37 ada di [08-acceptance-1.0.3-pre.37.md](08-acceptance-1.0.3-pre.37.md).
+Item P0 di bawah tetap disimpan sebagai checklist untuk build macOS berikutnya; suite MIDI
+sudah dijalankan ulang di pre.37 dengan port CoreMIDI virtual (mesin build tidak punya
+synth/IAC fisik).
 
 ## P0 — wajib ada dan diverifikasi di build macOS berikutnya
 
