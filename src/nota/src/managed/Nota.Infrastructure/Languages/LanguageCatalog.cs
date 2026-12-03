@@ -117,8 +117,8 @@ public sealed class LanguageCatalog
             .Select(l => new CatalogLanguage(l!.Code!, l.Name!, l.Version, l.Commit!, l.Path!, l.Size, l.Sha256!,
                 l.Coverage ?? new Dictionary<string, int>()))
             .OrderBy(l => l.Code, StringComparer.Ordinal).ToList();
-        var references = (raw.References ?? new Dictionary<string, string>())
-            .Where(r => r.Value is { Length: > 0 }).ToDictionary(r => r.Key, r => r.Value!);
+        var references = (raw.References ?? new Dictionary<string, string?>())
+            .Where(r => !string.IsNullOrEmpty(r.Value)).ToDictionary(r => r.Key, r => r.Value!);
         return new LanguageIndex(references, langs);
     }
 

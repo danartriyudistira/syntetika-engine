@@ -849,7 +849,7 @@ public sealed partial class MixerView : UserControl
     }
 
     // A small mono tag in a hairline frame (Older project, BAL), with a tooltip.
-    private static Border Tag(string text, double size, double tracking, double height, string tip)
+    private static new Border Tag(string text, double size, double tracking, double height, string tip)
     {
         var t = new TextBlock { Text = text, FontSize = size, LetterSpacing = tracking, Foreground = TextTertiary, VerticalAlignment = VerticalAlignment.Center };
         t.BindResource(TextBlock.FontFamilyProperty, "Font.Measure");

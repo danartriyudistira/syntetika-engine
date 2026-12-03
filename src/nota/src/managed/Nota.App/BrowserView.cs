@@ -324,7 +324,7 @@ public sealed partial class BrowserView : UserControl
         // ink 3, the match count on the right in ink 3; an orange edge while typing ---
         _search = new TextBox
         {
-            Watermark = Loc.T("browser.search"),
+            PlaceholderText = Loc.T("browser.search"),
             BorderThickness = new Thickness(0),
             Background = Brushes.Transparent,
             FontSize = NotaType.Body,
@@ -1539,7 +1539,7 @@ public sealed partial class BrowserView : UserControl
         var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
         TextBox Field(double v, string hint) => new()
         {
-            Classes = { "field" }, Width = 64, Watermark = hint, FontSize = 11,
+            Classes = { "field" }, Width = 64, PlaceholderText = hint, FontSize = 11,
             Text = v > 0 ? SampleInfo.FormatBpm(v) : "",
         };
         var min = Field(f.BpmMin, "min");

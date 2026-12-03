@@ -303,7 +303,7 @@ internal sealed class MosaicInstrumentCard : IInstrumentCard
             b.PointerCaptureLost += (_, _) => { if (!drag) return; drag = false; done?.Invoke(); };
             b.PointerWheelChanged += (wt, e) =>
             {
-                if (WheelInput.Step(e, wt) is not { } s) return;
+                if (WheelInput.Step(e, b) is not { } s) return;
                 e.Handled = true; if (s == 0) return;
                 step(s); tb.Text = text(); done?.Invoke(); Refresh();
             };
@@ -368,8 +368,8 @@ internal sealed class MosaicInstrumentCard : IInstrumentCard
             if (done) Commit();
             Refresh();
         };
-        map.KeyDown += k => engine.TrackNoteOn(track, k, 0.75f);
-        map.KeyUp += k => engine.TrackNoteOff(track, k);
+        map.NoteDown += k => engine.TrackNoteOn(track, k, 0.75f);
+        map.NoteUp += k => engine.TrackNoteOff(track, k);
 
         int Poly() => MosaicModel.Poly(G("polyphony"));
 
@@ -670,7 +670,7 @@ internal sealed class MosaicInstrumentCard : IInstrumentCard
         {
             Width = 120, Height = 34,
             Curve = x => 0.85 * Math.Pow(10, MosaicModel.RelLenDb(G("rellen")) * Math.Min(1, x * 2) / 20.0),
-            Get = () => G("rellen"), SetValue = v => { SetP("rellen", v); Refresh(); }, Begin = () => Begin("rellen"), End = () => End("rellen"),
+            Get = () => G("rellen"), ApplyValue = v => { SetP("rellen", v); Refresh(); }, Begin = () => Begin("rellen"), End = () => End("rellen"),
             Default = Def("rellen"), UpIsMore = false, Node = 0.5,
         };
         ToolTip.SetTip(lenCurve, MenuKit.Keys(Loc.T("device.mosaic.how_much_quieter_a_release")));
@@ -681,7 +681,7 @@ internal sealed class MosaicInstrumentCard : IInstrumentCard
         {
             Width = 64, Height = 34,
             Curve = x => MosaicModel.VelCurveAt(x, G("velcurve")),
-            Get = () => G("velcurve"), SetValue = v => { SetP("velcurve", v); Refresh(); }, Begin = () => Begin("velcurve"), End = () => End("velcurve"),
+            Get = () => G("velcurve"), ApplyValue = v => { SetP("velcurve", v); Refresh(); }, Begin = () => Begin("velcurve"), End = () => End("velcurve"),
             Default = Def("velcurve"), UpIsMore = false,
         };
         ToolTip.SetTip(velCurve, MenuKit.Keys(Loc.T("device.mosaic.velocity_level_drag_up_for")));

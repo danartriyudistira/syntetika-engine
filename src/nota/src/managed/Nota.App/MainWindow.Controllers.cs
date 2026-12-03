@@ -78,7 +78,8 @@ public partial class MainWindow
         var applier = App.Services.GetRequiredService<ControlApplier>();
 
         _controllerOverlay = NewControllerOverlay();
-        if (LearnOverlay.Parent is Panel host) host.Children.Insert(host.Children.IndexOf(LearnOverlay), _controllerOverlay);
+        if (_controllerOverlay is { } overlay && LearnOverlay.Parent is Panel host)
+            host.Children.Insert(host.Children.IndexOf(LearnOverlay), overlay);
 
         _controllerLabel = new TextBlock { VerticalAlignment = VerticalAlignment.Center, MaxWidth = 320, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
         _controllerBtn = new Button

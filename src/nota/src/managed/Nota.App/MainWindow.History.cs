@@ -159,7 +159,7 @@ public partial class MainWindow : IHistoryHost, Nota.Mcp.IProjectVersionsAccess
                 if (_vm is not null) _vm.StatusText = Loc.F("main.files.save_failed", ex.Message);
             }
         }
-        if (_history.Read(dir).HeadVersion is { } v) _vm.StatusText = Loc.F("main.history.switched_to", DescribeVersion(v));
+        if (_history.Read(dir).HeadVersion is { } v) _vm?.StatusText = Loc.F("main.history.switched_to", DescribeVersion(v));
         return true;
     }
 

@@ -378,7 +378,7 @@ public partial class App : Avalonia.Application
         TranslationTable? fromFile = null;
         if (isPath)
         {
-            fromFile = NotaLanguages.FromFile(wanted, out var fileError);
+            fromFile = NotaLanguages.FromFile(wanted!, out var fileError);
             if (fromFile is null) log.Error($"Interface language — {wanted}: {fileError}", null);
         }
         foreach (var err in NotaLanguages.LoadErrors) log.Error($"Interface language — {err}", null);

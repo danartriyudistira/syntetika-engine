@@ -386,7 +386,7 @@ internal sealed class ChordMidiBody : IMidiDeviceBody
                 if (!ev.GetCurrentPoint(keyTb).Properties.IsLeftButtonPressed) return;
                 StepKey(ev.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1); ev.Handled = true;
             };
-            keyTb.PointerWheelChanged += (wt, ev) => { if (WheelInput.Step(ev, wt) is not { } s) return; ev.Handled = true; if (s != 0) StepKey(s); };
+            keyTb.PointerWheelChanged += (wt, ev) => { if (WheelInput.Step(ev, keyTb) is not { } s) return; ev.Handled = true; if (s != 0) StepKey(s); };
             modeTb.PointerPressed += (_, ev) =>
             {
                 if (!ev.GetCurrentPoint(modeTb).Properties.IsLeftButtonPressed) return;

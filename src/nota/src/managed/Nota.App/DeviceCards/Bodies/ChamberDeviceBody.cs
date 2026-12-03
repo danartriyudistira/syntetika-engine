@@ -121,13 +121,6 @@ internal sealed class ChamberDeviceBody : IDeviceBody
         double RtMid() => Exp(P(AlgoDecay), 0.2, 20);
         double RtLow() => RtMid() * Exp(P(AlgoLowDecay), 0.25, 4);
         double RtHigh() => RtMid() * Exp(P(AlgoHighDecay), 0.25, 4);
-        double PreSec(int timeP, int syncP)
-        {
-            if (!On(syncP)) return 0.5 * P(timeP) * P(timeP);
-            double[] beats = { 1.0 / 16, 1.0 / 12, 1.0 / 8, 1.0 / 6, 1.0 / 4, 1.0 / 3, 3.0 / 8, 1.0 / 2, 2.0 / 3, 3.0 / 4, 1, 1.5, 2 };
-            double bpm = scN > 13 && scope[13] > 1 ? scope[13] : 120;
-            return beats[Sel(timeP, beats.Length)] * 60.0 / bpm;
-        }
         string LowCutF(double v) => v <= 0.001 ? "off" : Hz(Exp(v, 20, 2000));
         string HighCutF(double v) => v >= 0.999 ? "off" : Hz(Exp(v, 1000, 20000));
         static string GainF(double v) { double db = (v - 0.5) * 36; return Math.Abs(db) < 0.05 ? "0\u2009dB" : NotaNum.F($"{db:+0.0;−0.0}\u2009dB"); }

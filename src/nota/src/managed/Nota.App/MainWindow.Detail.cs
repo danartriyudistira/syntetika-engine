@@ -1520,7 +1520,7 @@ public partial class MainWindow
         DetailSplitter.IsVisible = _detailSplitterWasVisible;
     }
 
-    private static double Height(RowDefinition r) => r.Height.IsAbsolute ? r.Height.Value : r.ActualHeight;
+    private static new double Height(RowDefinition r) => r.Height.IsAbsolute ? r.Height.Value : r.ActualHeight;
 
     // The Detail panel's top edge while the Mixer is docked above it: only the Detail panel
     // changes height, taking room from the main view down to its minimum; the Mixer keeps its.

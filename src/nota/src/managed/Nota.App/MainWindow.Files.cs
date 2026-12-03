@@ -286,7 +286,7 @@ public partial class MainWindow
         UpdateWindowTitle();
         MarkProjectClean();
         HistoryChanged?.Invoke();   // a new project has no history yet
-        _vm.StatusText = Loc.T("main.files.new_project");
+        _vm?.StatusText = Loc.T("main.files.new_project");
     }
 
     // The file panels start where their files live (#309): projects in the Projects folder from
@@ -497,10 +497,10 @@ public partial class MainWindow
             string shown = System.IO.Path.GetFileName(ProjectDisplayPath ?? dir);
             App.Services.GetRequiredService<ILogSink>()
                 .Info($"Opened project '{shown}' · {warnings.Count} warning(s)");
-            _vm.StatusText = warnings.Count == 0
+            _vm?.StatusText = warnings.Count == 0
                 ? Loc.F("main.files.opened", shown)
                 : Loc.F("main.files.opened_item_s_downgraded", shown, warnings.Count, warnings[0]);
-            if (result.TempoClamped) _vm.StatusText = Loc.T("project.tempo_clamped");   // specs/099, once: saving drops it
+            if (result.TempoClamped) _vm?.StatusText = Loc.T("project.tempo_clamped");   // specs/099, once: saving drops it
             _ = BuildWarpCachesAsync();   // fill the deferred warp caches in the background
             _ = OfferMissingPluginsAsync(dir, result.MissingPlugins);
         }

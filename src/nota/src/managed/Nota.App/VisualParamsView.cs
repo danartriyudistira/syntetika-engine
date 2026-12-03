@@ -886,7 +886,7 @@ public sealed class VisualParamsView : UserControl
         _catalogShown.Clear();
         _catalogItems.Clear();
         _catalogList = new ListBox { Height = 320 };
-        var search = new TextBox { Watermark = Loc.T("visual.search"), Margin = new Thickness(0, 0, 0, 8) };
+        var search = new TextBox { PlaceholderText = Loc.T("visual.search"), Margin = new Thickness(0, 0, 0, 8) };
         _catalogSearch = search;
         search.TextChanged += (_, _) => ApplyCatalogFilter(search.Text ?? "");
         var kindRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 0, 8) };

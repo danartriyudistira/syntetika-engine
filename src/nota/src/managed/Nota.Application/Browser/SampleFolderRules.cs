@@ -80,7 +80,7 @@ public static class SampleFolderRules
             foreach (var e in list)
             {
                 if (e is null) continue;
-                var path = Normalize(e.Path);
+                var path = Normalize(e.Path ?? "");
                 if (path.Length == 0) { dropped.Add(e.Path ?? ""); continue; }
                 if (!Check(result.ConvertAll(r => r.Path), path).Ok) { dropped.Add(path); continue; }
                 result.Add(new SampleFolderEntry

@@ -216,12 +216,12 @@ internal sealed class EqDeviceBody : IDeviceBody
 
         void OpenNote(int b, Control anchor, bool atPointer)
         {
-            var labelBox = new TextBox { Text = LabelOf(b), MaxLength = 24, AcceptsReturn = true, FontSize = 11, Watermark = "Label" };
+            var labelBox = new TextBox { Text = LabelOf(b), MaxLength = 24, AcceptsReturn = true, FontSize = 11, PlaceholderText = "Label" };
             FlattenLabel(labelBox);
             var noteBox = new TextBox
             {
                 Text = NoteOf(b), MaxLength = 2000, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontSize = 11,
-                Height = 96, Watermark = Loc.T("device.eq.what_this_band_is_for"),
+                Height = 96, PlaceholderText = Loc.T("device.eq.what_this_band_is_for"),
             };
             var head = new TextBlock { Text = NotaNum.F($"BAND {b + 1} · {Eq8.TypeNames[TypeOf(b)]}"), FontSize = NotaType.KnobLabel, FontWeight = FontWeight.Medium, Foreground = TextTertiary };
             var hint = new TextBlock { Text = (OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+") + Loc.T("device.eq.enter_or_esc_to_close"), FontSize = 9, Foreground = TextTertiary };
@@ -323,7 +323,7 @@ internal sealed class EqDeviceBody : IDeviceBody
             {
                 // AcceptsReturn and FlattenLabel, so a pasted multi-line text arrives whole; Enter commits.
                 Text = LabelOf(b), MaxLength = 24, AcceptsReturn = true, FontSize = 9, MinHeight = 18, Height = 18,
-                Padding = new Thickness(4, 1), VerticalContentAlignment = VerticalAlignment.Center, Watermark = Loc.T("device.eq.name_this_band"),
+                Padding = new Thickness(4, 1), VerticalContentAlignment = VerticalAlignment.Center, PlaceholderText = Loc.T("device.eq.name_this_band"),
             };
             void Unfocus() { curve.Focusable = true; curve.Focus(); }   // hand the keys back to the card
             void CommitLabel() { if ((labelField.Text ?? "") != LabelOf(b)) SetText(b, labelField.Text ?? "", NoteOf(b)); }

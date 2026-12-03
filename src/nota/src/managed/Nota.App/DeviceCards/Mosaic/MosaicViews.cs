@@ -46,7 +46,7 @@ internal sealed class MosaicZoneMap : Control
     public event Action<int>? Selected;
     /// <summary>A drag moved / resized a zone: index, key lo / hi, vel lo / hi, done (pointer up).</summary>
     public event Action<int, int, int, int, int, bool>? Edited;
-    public event Action<int>? KeyDown, KeyUp;
+    public event Action<int>? NoteDown, NoteUp;
 
     private const double AxisW = 14, KeyH = 12, OctH = 9;
 
@@ -182,7 +182,7 @@ internal sealed class MosaicZoneMap : Control
         if (p.Y > m.Bottom)   // the keyboard plays
         {
             int k = KeyAt(p);
-            if (k >= 0) { _keyHeld = k; _keysDown.Add(k); KeyDown?.Invoke(k); InvalidateVisual(); e.Pointer.Capture(this); e.Handled = true; }
+            if (k >= 0) { _keyHeld = k; _keysDown.Add(k); NoteDown?.Invoke(k); InvalidateVisual(); e.Pointer.Capture(this); e.Handled = true; }
             return;
         }
         var (z, part) = HitTest(p);
@@ -208,7 +208,7 @@ internal sealed class MosaicZoneMap : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (_keyHeld >= 0) { KeyUp?.Invoke(_keyHeld); _keysDown.Remove(_keyHeld); _keyHeld = -1; InvalidateVisual(); }
+        if (_keyHeld >= 0) { NoteUp?.Invoke(_keyHeld); _keysDown.Remove(_keyHeld); _keyHeld = -1; InvalidateVisual(); }
         if (_drag != Drag.None && _dragZone >= 0)
         {
             if (_moved) Edited?.Invoke(_dragZone, _live.Klo, _live.Khi, _live.Vlo, _live.Vhi, true);
@@ -223,7 +223,7 @@ internal sealed class MosaicZoneMap : Control
     {
         // Capture taken away mid-drag (the window deactivates): release the held key, commit the
         // zone as it stands and drop the accent (no click-to-cycle without a real release).
-        if (_keyHeld >= 0) { KeyUp?.Invoke(_keyHeld); _keysDown.Remove(_keyHeld); _keyHeld = -1; InvalidateVisual(); }
+        if (_keyHeld >= 0) { NoteUp?.Invoke(_keyHeld); _keysDown.Remove(_keyHeld); _keyHeld = -1; InvalidateVisual(); }
         if (_drag != Drag.None)
         {
             if (_moved && _dragZone >= 0) Edited?.Invoke(_dragZone, _live.Klo, _live.Khi, _live.Vlo, _live.Vhi, true);
@@ -337,7 +337,7 @@ internal sealed class MosaicCurveView : Control
     public Func<double, double> Curve { get; set; } = x => x;
     /// <summary>Normalized value the curve stands for; a vertical drag changes it.</summary>
     public Func<float> Get { get; set; } = () => 0.5f;
-    public Action<float>? SetValue { get; set; }
+    public Action<float>? ApplyValue { get; set; }
     public Action? Begin { get; set; }
     public Action? End { get; set; }
     public float Default { get; set; } = 0.5f;
@@ -354,13 +354,13 @@ internal sealed class MosaicCurveView : Control
 
     /// <summary>The value as a typeable field (⌥-click, specs/035); <paramref name="text"/> is its read-out.</summary>
     public ValueField EntryField(string name, Func<double, string> text) => new(name, () => Get(), text,
-        v => SetValue?.Invoke((float)v), () => Begin?.Invoke(), () => End?.Invoke(), Default) { After = InvalidateVisual };
+        v => ApplyValue?.Invoke((float)v), () => Begin?.Invoke(), () => End?.Invoke(), Default) { After = InvalidateVisual };
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || SetValue is null) return;
-        if ((e.ClickCount == 2 || (e.KeyModifiers & KeyModifiers.Alt) != 0)) { Begin?.Invoke(); SetValue(Default); End?.Invoke(); InvalidateVisual(); e.Handled = true; return; }
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || ApplyValue is null) return;
+        if ((e.ClickCount == 2 || (e.KeyModifiers & KeyModifiers.Alt) != 0)) { Begin?.Invoke(); ApplyValue(Default); End?.Invoke(); InvalidateVisual(); e.Handled = true; return; }
         _drag = true; _y0 = e.GetPosition(this).Y; _v0 = Get();
         Begin?.Invoke();
         e.Pointer.Capture(this);
@@ -369,10 +369,10 @@ internal sealed class MosaicCurveView : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!_drag || SetValue is null) return;
+        if (!_drag || ApplyValue is null) return;
         double dy = (_y0 - e.GetPosition(this).Y) / Math.Max(20, Bounds.Height * 2);
         if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) dy *= 0.2;
-        SetValue((float)Math.Clamp(_v0 + (UpIsMore ? dy : -dy), 0, 1));
+        ApplyValue((float)Math.Clamp(_v0 + (UpIsMore ? dy : -dy), 0, 1));
         InvalidateVisual();
     }
     protected override void OnPointerReleased(PointerReleasedEventArgs e)

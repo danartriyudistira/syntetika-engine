@@ -213,7 +213,7 @@ public sealed class RackTools(IAudioEngine engine, IEngineDispatch dispatch, IAr
     // ---- chain MIDI effects (issue #329) -------------------------------------
 
     public sealed record ChainMidiFx(int Index, int Kind, string Name, bool Bypassed);
-    public sealed record MidiParam(int Index, string Name, float Min, float Max, float Value);
+    public sealed new record MidiParam(int Index, string Name, float Min, float Max, float Value);
 
     [McpServerTool(Name = "list_rack_chain_midi_fx"), Description("List the MIDI effects in front of a chain's instrument (index, kind, name, bypass). They run in order on the notes the chain's zone takes.")]
     public Task<ChainMidiFx[]> ListChainMidiFx(int trackId, int chain) => Read(() =>

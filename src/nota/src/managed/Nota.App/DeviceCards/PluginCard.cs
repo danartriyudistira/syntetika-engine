@@ -238,7 +238,7 @@ internal static class PluginCard
         };
         var count = new TextBlock { FontFamily = NotaFonts.ValuesFamily, FontSize = NotaType.KnobValue, Foreground = TextTertiary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
 
-        var search = new TextBox { Watermark = "Filter", Text = state.Filter, FontSize = 9, Classes = { "search" }, VerticalAlignment = VerticalAlignment.Center };
+        var search = new TextBox { PlaceholderText = "Filter", Text = state.Filter, FontSize = 9, Classes = { "search" }, VerticalAlignment = VerticalAlignment.Center };
         var searchWrap = new Border
         {
             Width = 116, Height = 18, Background = Sunken, BorderBrush = BorderDef, BorderThickness = new Thickness(1),
@@ -301,7 +301,7 @@ internal static class PluginCard
 
         // The page holds as many knobs as the section fits; wheel over it turns the page.
         var body = new Border { Background = Brushes.Transparent, Padding = new Thickness(0, 4, 0, 0), Child = host };
-        body.PointerWheelChanged += (wt, ev) => { if (WheelInput.Step(ev, wt) is not { } s) return; ev.Handled = true; if (s != 0) Step(-s); };
+        body.PointerWheelChanged += (wt, ev) => { if (WheelInput.Step(ev, body) is not { } s) return; ev.Handled = true; if (s != 0) Step(-s); };
         body.SizeChanged += (_, ev) =>
         {
             int cols = Math.Max(1, (int)(ev.NewSize.Width / CellW));

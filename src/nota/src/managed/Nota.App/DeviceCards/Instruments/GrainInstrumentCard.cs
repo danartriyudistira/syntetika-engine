@@ -310,7 +310,7 @@ internal sealed class GrainInstrumentCard : IInstrumentCard
                 Height = 17, MinWidth = 40, CornerRadius = NotaRadius.Cell, BorderThickness = new Thickness(1), BorderBrush = BorderDef,
                 Background = NotaPalette.BgSunken, Child = text,
             };
-            box.PointerWheelChanged += (wt, e) => { if (WheelInput.Step(e, wt) is not { } s) return; e.Handled = true; if (s != 0) SetRoot(rootNote + s); };
+            box.PointerWheelChanged += (wt, e) => { if (WheelInput.Step(e, box) is not { } s) return; e.Handled = true; if (s != 0) SetRoot(rootNote + s); };
             // Double-click: the note the file name names, else C4.
             box.DoubleTapped += (_, e) => { SetRoot(SamplerModel.DetectRoot(sampleName) is var d and >= 0 ? d : 60); e.Handled = true; };
             ToolTip.SetTip(box, Loc.T("device.grain.the_root_the_key_that"));
