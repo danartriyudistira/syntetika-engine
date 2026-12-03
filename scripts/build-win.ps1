@@ -111,6 +111,9 @@ if (-not $SkipManaged) {
     if (Test-Path $visual) {
         Copy-Item $visual (Join-Path $appOut 'syntetika-visual.exe') -Force
         Write-Host "==> bundled $(Split-Path -Leaf $visual) into the app folder"
+        # The Ghost Arcade shaders must sit next to the exe for the bundled ISF generators.
+        $shaders = Join-Path $openvj 'shaders'
+        if (Test-Path $shaders) { Copy-Item $shaders (Join-Path $appOut 'shaders') -Recurse -Force }
     }
     else {
         Write-Warning 'syntetika-visual.exe not found: run without -SkipVisual, or the app starts without visuals.'

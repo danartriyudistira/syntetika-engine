@@ -71,6 +71,16 @@ $visualDir = Join-Path $pubDir 'visual'
 New-Item -ItemType Directory -Force -Path $visualDir | Out-Null
 Copy-Item $visual $visualDir -Force
 
+# The Ghost Arcade shaders ship next to the visual engine. Without them the bundled
+# generators (3D CubeField, ROOM EmberDrift, ...) are missing on a clean Windows install.
+$shaders = Join-Path $openvj 'shaders'
+if (Test-Path $shaders) {
+    Copy-Item $shaders (Join-Path $visualDir 'shaders') -Recurse -Force
+}
+else {
+    Write-Warning "openVJ shaders not found at $shaders - bundled ISF generators will be missing."
+}
+
 # Visual C++ runtime, app-local: the engine DLL and the visual engine import it, and a clean
 # Windows has no VC++ redistributable.
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
