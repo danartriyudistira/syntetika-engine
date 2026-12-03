@@ -8,10 +8,10 @@ hanya ikut ter-build diam-diam.
 
 | | |
 |---|---|
-| Rilis macOS terakhir | **1.0.3-pre.37** (pre-release, Apple Silicon); stable **1.0.2** |
+| Rilis macOS terakhir | **1.0.3-pre.38** (pre-release, Apple Silicon); stable **1.0.2** |
 | Rilis Windows terakhir | **1.0.3-pre.36** (pre-release); stable **1.0.2** |
 | Sumber di `main` | `6202da1` — jalur 1.0.3 lengkap (engine + managed dipakai bersama) |
-| Binary macOS | **1.0.3-pre.37** — Pack & Compact, Cleanup, MIDI output/testing, MIDI Learn, touch Scenes, Session track drag, HTML shader, resolusi visual, sinkronisasi video/audio |
+| Binary macOS | **1.0.3-pre.38** — first-play dropout fix, Pack & Compact, Cleanup, MIDI output/testing, MIDI Learn, touch Scenes, Session track drag, HTML shader, resolusi visual, sinkronisasi video/audio |
 
 Laporan acceptance pre.37 ada di [08-acceptance-1.0.3-pre.37.md](08-acceptance-1.0.3-pre.37.md).
 Item P0 di bawah tetap disimpan sebagai checklist untuk build macOS berikutnya; suite MIDI
