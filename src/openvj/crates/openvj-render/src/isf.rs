@@ -711,8 +711,9 @@ mod tests {
     #[test]
     fn readme_example_compiles() {
         let readme = include_str!("../../../README.md");
-        let start = readme.find("```glsl\n").expect("README has a GLSL example") + 8;
-        let src = &readme[start..start + readme[start..].find("```").unwrap()];
+        let start = readme.find("```glsl").expect("README has a GLSL example") + "```glsl".len();
+        let body = &readme[start..];
+        let src = body[..body.find("```").unwrap()].trim_start_matches(['\r', '\n']);
         let def = EffectDef::parse(src, "readme").unwrap();
         parse(&def).unwrap_or_else(|e| panic!("{e}"));
     }

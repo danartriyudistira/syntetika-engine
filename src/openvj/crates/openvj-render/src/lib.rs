@@ -955,10 +955,12 @@ impl Engine {
                 u.kind = kind.shader_id();
                 Pass::builtin(Some(Pipeline::Generator), target, TRANSPARENT, u, None, None)
             }
-            // Files and live inputs both arrive as uploaded frames.
+            // Files and live inputs both arrive as uploaded frames. Fit, don't fill: a clip's
+            // Transform moves the whole picture, so a source with another aspect keeps all of
+            // its pixels (letterboxed) instead of being cropped before the Transform runs.
             _ => match self.media.get(&clip.id) {
                 Some(m) => {
-                    u.uv_scale = cover_scale(m.width, m.height, target.width, target.height);
+                    u.uv_scale = fit_scale(m.width, m.height, target.width, target.height);
                     u.mode = m.mode;
                     u.crop = m.crop;
                     Pass::builtin(Some(Pipeline::Media), target, TRANSPARENT, u, Some(m.view.clone()), m.chroma.clone())
@@ -1822,6 +1824,14 @@ fn cover_scale(sw: u32, sh: u32, tw: u32, th: u32) -> [f32; 2] {
     if src > dst { [dst / src, 1.0] } else { [1.0, src / dst] }
 }
 
+/// UV scale that fits a `sw`×`sh` source inside a `tw`×`th` target, keeping every pixel and
+/// showing the empty side bars as transparent. The opposite of [`cover_scale`].
+fn fit_scale(sw: u32, sh: u32, tw: u32, th: u32) -> [f32; 2] {
+    let src = sw as f32 / sh as f32;
+    let dst = tw as f32 / th as f32;
+    if src > dst { [1.0, src / dst] } else { [dst / src, 1.0] }
+}
+
 /// Lowest and highest frequency of the spectrum bins (openvj-audio's `SPECTRUM_LO_HZ` and
 /// `SPECTRUM_HI_HZ`).
 const SPECTRUM_LO_HZ: f32 = 20.0;
@@ -1898,6 +1908,13 @@ mod tests {
     fn cover_scale_crops_the_long_side() {
         assert_eq!(cover_scale(200, 100, 100, 100), [0.5, 1.0]);
         assert_eq!(cover_scale(100, 200, 100, 100), [1.0, 0.5]);
+    }
+
+    #[test]
+    fn fit_scale_keeps_the_whole_picture() {
+        assert_eq!(fit_scale(200, 100, 100, 100), [1.0, 2.0]);
+        assert_eq!(fit_scale(100, 200, 100, 100), [2.0, 1.0]);
+        assert_eq!(fit_scale(1920, 1080, 1280, 720), [1.0, 1.0]);
     }
 
     /// Mean colour of the pixels of `px` (w wide) in columns `x0..x1`.
