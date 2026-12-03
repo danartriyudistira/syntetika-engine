@@ -363,7 +363,7 @@ public sealed partial class SessionView
                 if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
                 _dragging = true;
                 Cursor = new Cursor(StandardCursorType.SizeAll);
-                Opacity = 0.6;
+                BorderBrush = NotaPalette.Accent;   // drag tint without an opacity state
             };
             PointerReleased += (_, e) =>
             {
@@ -384,7 +384,7 @@ public sealed partial class SessionView
             _dragArmed = false;
             _dragging = false;
             Cursor = null;
-            Opacity = 1.0;
+            BorderBrush = Brushes.Transparent;
         }
 
         private void StopDrag(IPointer pointer)
