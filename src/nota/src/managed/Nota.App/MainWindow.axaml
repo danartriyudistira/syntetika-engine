@@ -221,6 +221,14 @@
               <TextBlock Text="{app:T 'common.openvj'}" FontSize="10" FontWeight="Medium" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
+          <!-- Same action as View → Visual Output: shows or hides openVJ's output window. -->
+          <Button x:Name="VisualOutputBtn" Classes="pill" Margin="6,0,0,0" Height="22" Click="OnToggleVisualOutput"
+                  ToolTip.Tip="{app:T 'main.visual_output'}" AutomationProperties.Name="{app:T 'main.visual_output'}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <app:Glyph Kind="Screen" Size="13"/>
+              <TextBlock Text="{app:T 'main.visual'}" FontSize="10" FontWeight="Medium" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
         </StackPanel>
 
         <!-- Transport and timing: the transport keys in their well, then the position, the

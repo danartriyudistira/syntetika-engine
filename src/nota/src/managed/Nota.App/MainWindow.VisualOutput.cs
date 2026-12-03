@@ -90,6 +90,9 @@ public partial class MainWindow
     /// Nota. The old View → OpenVJ window (multi-window) stays untouched.</summary>
     private void OnSwitchToOpenVj(object? sender, RoutedEventArgs e) => SwitchToOpenVj();
 
+    /// <summary>The toolbar's Visual key: the same action as View → Visual Output.</summary>
+    private void OnToggleVisualOutput(object? sender, RoutedEventArgs e) => ToggleVisualOutput();
+
     private void SwitchToOpenVj()
     {
         if (_notaHiddenForVisual || _visualSwitchPending) return;
