@@ -1,6 +1,6 @@
 # Download Syntetika Engine
 
-The latest installers are on GitHub. **Syntetika Engine 1.0.2 is the latest release on Windows x64 and macOS Apple Silicon. 1.0.3 is a pre-release line: Windows x64 pre.36 and macOS arm64 pre.24. All 0.1.x versions are beta and unsupported.**
+The latest installers are on GitHub. **Syntetika Engine 1.0.2 is the latest release on Windows x64 and macOS Apple Silicon. 1.0.3 is a pre-release line: Windows x64 pre.36 and macOS arm64 pre.37. All 0.1.x versions are beta and unsupported.**
 
 **[Syntetika Engine releases](https://github.com/danartriyudistira/syntetika-engine/releases/latest)**
 
@@ -8,12 +8,12 @@ The latest installers are on GitHub. **Syntetika Engine 1.0.2 is the latest rele
 |---|---|
 | Latest macOS | **1.0.2** (`Syntetika-Engine-1.0.2-arm64.dmg`, 112 MB — macOS 12+, Apple Silicon) |
 | Latest Windows | **1.0.2** (`Syntetika-Engine-Setup-1.0.2-x64.exe`, 110 MB — Windows 10/11 x64) |
-| Pre-release macOS | **1.0.3-pre.24** (`Syntetika-Engine-1.0.3-arm64.dmg`, 112 MB — MIDI Session clips + touch mode + per-deck arrangements + Resync) |
+| Pre-release macOS | **1.0.3-pre.37** (`Syntetika-Engine-1.0.3-arm64.dmg`, 112 MB — Pack & Compact, Cleanup, MIDI fixes, touch Scenes, openVJ shader/resolution/sync) |
 | Pre-release Windows | **1.0.3-pre.36** (`Syntetika-Engine-Setup-1.0.3-x64.exe`, 108 MB — broader HTML shader loader, fixed output resolution, video/audio sync fixes) |
 
 macOS 1.0.2 SHA-256: `b2ba322b7065c73937253dbf5a3ad4fb8ef7daebf5da6f7a1a1a559c17667736`
 Windows 1.0.2 SHA-256: `5bd8e4ba441fad5ef059b94946cb7c16dcdc96c00ab0a6a8480b2defcbef3ddb`
-macOS 1.0.3 pre-release SHA-256: `8c769703a2af596521a09768b66dc7189842eb0bdb5f0d8b3a9653ed8b5af6f2`
+macOS 1.0.3 pre.37 SHA-256: `8da1e7f034690b43557e0dc21ddbffa0ec045fbf9d6238b64e41cc2fa9aee121`
 Windows 1.0.3 pre-release SHA-256: `61ce12e88171ae05656253b9a92887fff8a816964cbf9b54dfb7d3d906714a2c`
 
 These hashes are optional: only the installer/DMG needs to be downloaded. The `.sha256` files are not separate assets.

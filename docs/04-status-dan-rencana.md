@@ -214,6 +214,17 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
 - Unit test parser 3 PASSED; Liquid Rainbow tetap berjalan dengan 3 slider. Installer
   Windows (112.966.141 byte, SHA-256 `61ce12e88171ae05656253b9a92887fff8a816964cbf9b54dfb7d3d906714a2c`).
 
+### Rilis pre.37 (3 Desember 2026, macOS arm64)
+
+- **DMG macOS pertama sejak pre.24**, membawa jalur 1.0.3 lengkap: Pack & Compact, Settings
+  Cleanup, MIDI output/testing, MIDI Learn + koneksi hardware, touch Scenes dengan kontrol
+  ukuran, Session track drag, HTML shader import, resolusi visual, dan perbaikan video/audio.
+- Dibangun di mesin Mac: native engine, `syntetika-visual` (Rust/Metal), managed app, bundle,
+  dan DMG ad-hoc. Full smoke dan suite MIDI/compact/cleanup/controllers **PASSED**; aplikasi
+  membuka PetengRasa dengan 0 warning dan visual engine connect.
+- DMG: `Syntetika-Engine-1.0.3-arm64.dmg`, **117.500.872 byte**, SHA-256
+  `8da1e7f034690b43557e0dc21ddbffa0ec045fbf9d6238b64e41cc2fa9aee121`.
+
 ---
 
 ## 2. Yang sudah selesai

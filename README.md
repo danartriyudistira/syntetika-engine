@@ -12,8 +12,8 @@ Syntetika Engine is a live audio-visual workspace: Nota's Session view, with an 
 > next to Record, MIDI-mapped Session clips and scenes, full-screen **touch mode**, Pack &
 > Compact and Settings → Cleanup. Latest Windows pre-release:
 > [v1.0.3-pre.36](https://github.com/danartriyudistira/syntetika-engine/releases/tag/v1.0.3-pre.36);
-> macOS stays on [v1.0.3-pre.24](https://github.com/danartriyudistira/syntetika-engine/releases/tag/v1.0.3-pre.24)
-> until its build.
+> macOS pre-release:
+> [v1.0.3-pre.37](https://github.com/danartriyudistira/syntetika-engine/releases/tag/v1.0.3-pre.37).
 > All 0.1.x releases are beta / pre-release and are not supported for daily use.
 > What works, known limits and the roadmap: [docs/04-status-dan-rencana.md](docs/04-status-dan-rencana.md).
 > Next macOS build priorities: [docs/07-macos-prioritas.md](docs/07-macos-prioritas.md).
@@ -24,7 +24,7 @@ Syntetika Engine is a live audio-visual workspace: Nota's Session view, with an 
 |---|---|---|
 | **Windows x64** | **1.0.2** (stable) | [`Syntetika-Engine-Setup-1.0.2-x64.exe`](https://github.com/danartriyudistira/syntetika-engine/releases/latest) |
 | **macOS arm64** | **1.0.2** (stable) | [`Syntetika-Engine-1.0.2-arm64.dmg`](https://github.com/danartriyudistira/syntetika-engine/releases/latest) |
-| **macOS arm64** | **1.0.3-pre.24** (pre-release) | [`Syntetika-Engine-1.0.3-arm64.dmg`](https://github.com/danartriyudistira/syntetika-engine/releases/tag/v1.0.3-pre.24) |
+| **macOS arm64** | **1.0.3-pre.37** (pre-release) | [`Syntetika-Engine-1.0.3-arm64.dmg`](https://github.com/danartriyudistira/syntetika-engine/releases/tag/v1.0.3-pre.37) |
 | **Windows x64** | **1.0.3-pre.36** (pre-release) | [`Syntetika-Engine-Setup-1.0.3-x64.exe`](https://github.com/danartriyudistira/syntetika-engine/releases/tag/v1.0.3-pre.36) |
 
 Only the installer/DMG needs to be downloaded. SHA-256 hashes are **optional** and listed in
