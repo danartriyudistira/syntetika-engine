@@ -565,6 +565,23 @@ public partial class MainWindow : Window
             }, TimeSpan.FromSeconds(7));
         if (Environment.GetEnvironmentVariable("NOTA_BROWSER_TEST") is { Length: > 0 })
             Avalonia.Threading.DispatcherTimer.RunOnce(() => { if (_vm is not null) _ = _vm.Browser.RebuildSamplesAsync(); }, TimeSpan.FromSeconds(5));
+        // Syntetika self-test: assign visuals to layers/scenes for performance profiling.
+        // `NOTA_VIS_ASSIGN_TEST=0:0:isf:html-...;1:0:generator:plasma`.
+        if (Environment.GetEnvironmentVariable("NOTA_VIS_ASSIGN_TEST") is { Length: > 0 } assignTest)
+            Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+            {
+                foreach (string item in assignTest.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] p = item.Split(':', 4);
+                    if (p.Length < 4 || !int.TryParse(p[0], out int layer) || !int.TryParse(p[1], out int scene))
+                        continue;
+                    Console.Error.WriteLine($"[vis-assign] L{layer} C{scene} {p[2]}:{p[3]}");
+                    VisualBridge.Current?.VizAssign(layer, scene, p[2], p[3]);
+                    int l = layer, s = scene;
+                    Avalonia.Threading.DispatcherTimer.RunOnce(
+                        () => VisualBridge.Current?.Slot(l, s), TimeSpan.FromSeconds(1));
+                }
+            }, TimeSpan.FromSeconds(22));
         if (Environment.GetEnvironmentVariable("NOTA_VIDEO_TEST") is { Length: > 0 } videoTest)
             Avalonia.Threading.DispatcherTimer.RunOnce(() =>
             {
