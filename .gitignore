@@ -17,3 +17,8 @@ dist/
 
 # The demo project writes its visual layout sidecar when opened (the composition is shipped)
 demo/visuals/layout.json
+# Runtime sidecars the demo project writes when it is opened in the app
+demo/.history/
+demo/backups/
+demo/plugin-states/
+demo/midimap.json
