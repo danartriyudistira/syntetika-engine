@@ -43,8 +43,12 @@ public partial class MainWindow
             if (!File.Exists(file)) return;
             string path = File.ReadAllText(file).Trim();
             File.Delete(file);
-            if (path.Length == 0) return;
-            Dispatcher.UIThread.Post(() => OpenProjectPath(path));
+            // An empty request is a plain second launch: raise the running window.
+            Dispatcher.UIThread.Post(() =>
+            {
+                Activate();
+                if (path.Length > 0) OpenProjectPath(path);
+            });
         }
         catch { /* a half-written or held file is retried on the next event */ }
     }

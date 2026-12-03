@@ -32,16 +32,15 @@ class Program
         // which Avalonia's macOS loop does not keep; the lock file lives as long as the stream.
         if (!HoldInstanceLock())
         {
-            // Hand a project path to the running copy (it opens it), then raise its window.
-            if (StartupProject is { Length: > 0 } path)
+            // Hand the running copy a project path (or an empty request: just raise its
+            // window) and bring it forward instead of exiting as if nothing happened.
+            try
             {
-                try
-                {
-                    System.IO.File.WriteAllText(
-                        System.IO.Path.Combine(Nota.Infrastructure.NotaPaths.DataDir, "open-request.txt"), path);
-                }
-                catch { /* best effort */ }
+                System.IO.File.WriteAllText(
+                    System.IO.Path.Combine(Nota.Infrastructure.NotaPaths.DataDir, "open-request.txt"),
+                    StartupProject ?? "");
             }
+            catch { /* best effort */ }
             // Bring the running copy forward instead of failing silently (a shortcut launch
             // has no console).
             Console.Error.WriteLine($"{Branding.ProductName} is already running.");
