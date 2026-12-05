@@ -5,13 +5,13 @@
   "components": {
     "audio": {
       "repo": "https://github.com/danartriyudistira/syntetika-audio",
-      "ref": "b051e8f735c5fe544f38ee8c9b41ca3702d49216",
+      "ref": "5afbabb952427d221a4920794d9a06bbcc3ab344",
       "license": "AGPL-3.0-only",
       "source": "src/nota"
     },
     "visual": {
       "repo": "https://github.com/danartriyudistira/syntetika-visual",
-      "ref": "90aa5d2fa7890fc3f500f257089ecf3210ff0cea",
+      "ref": "faca778ec061d53a14faa080fbe4aa7ec115247a",
       "license": "GPL-3.0-or-later",
       "source": "src/openvj"
     }

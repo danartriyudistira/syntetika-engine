@@ -13,7 +13,14 @@ fn main() -> spout2::Result<()> {
         println!("NO SENDER");
         return Ok(());
     }
-    let mut receiver = spout2::dx::Receiver::new(Some("Syntetika Engine"))?;
+    let name = std::env::var("SYNTETIKA_SPOUT_NAME").unwrap_or_else(|_| {
+        if std::env::var_os("SYNTETIKA_PRODUCT").is_some() {
+            "Syntetika Engine".to_string()
+        } else {
+            "Syntetika Visual".to_string()
+        }
+    });
+    let mut receiver = spout2::dx::Receiver::new(Some(&name))?;
     let (mut w, mut h) = (256u32, 256u32);
     let mut pixels = vec![0u8; (w * h * 4) as usize];
     let started = Instant::now();

@@ -430,13 +430,9 @@ fn sha256_bytes(bytes: &[u8]) -> String {
 }
 
 fn cache_root() -> PathBuf {
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        return PathBuf::from(local).join("Syntetika Visual").join("media-cache");
-    }
-    if let Some(home) = std::env::var_os("HOME") {
-        return PathBuf::from(home).join(".cache").join("syntetika-visual").join("media");
-    }
-    std::env::temp_dir().join("syntetika-visual-media")
+    crate::identity::cache_dir()
+        .map(|dir| dir.join("media-cache"))
+        .unwrap_or_else(|| std::env::temp_dir().join("syntetika-visual-media"))
 }
 
 fn now_iso() -> String {

@@ -62,7 +62,8 @@ public static class Loc
     /// built. English passes a null table.</summary>
     public static void Install(TranslationTable? table, string languageCode)
     {
-        var running = languageCode == UiLanguage.Default ? null : table;
+        var renamed = table?.Renamed("Syntetika Engine", Branding.ProductName);
+        var running = languageCode == UiLanguage.Default ? null : renamed;
         _state = new State(languageCode, running, running?.UsableAgainst(English));
         _installed = true;
     }
@@ -145,7 +146,8 @@ public static class Loc
             else
             {
                 using var r = new StreamReader(s);
-                if (TranslationTable.Parse(r.ReadToEnd(), out error) is { } table) return table;
+                if (TranslationTable.Parse(r.ReadToEnd(), out error) is { } table)
+                    return table.Renamed("Syntetika Engine", Branding.ProductName);
             }
         }
         EnglishError = error;

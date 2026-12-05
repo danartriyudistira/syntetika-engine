@@ -2,26 +2,18 @@
 
 use std::path::PathBuf;
 
-/// openVJ's settings folder: `~/Library/Application Support/openVJ` on macOS,
-/// `%APPDATA%\Syntetika Engine\visual` on Windows (so a stock openVJ install and this fork
-/// do not share preferences), `$XDG_CONFIG_HOME/openvj` elsewhere.
+/// The settings folder: the product keeps openVJ's historical location; a standalone
+/// build uses its own "Syntetika Visual" folder.
 pub fn settings_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    if cfg!(target_os = "macos") {
-        Some(home?.join("Library/Application Support/openVJ"))
-    } else if cfg!(windows) {
-        let dir = PathBuf::from(std::env::var_os("APPDATA")?).join("Syntetika Engine").join("visual");
-        let old = PathBuf::from(std::env::var_os("APPDATA")?).join("openVJ");
-        migrate_from_openvj(&old, &dir);
-        Some(dir)
-    } else {
-        Some(
-            std::env::var_os("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .or_else(|| home.map(|h| h.join(".config")))?
-                .join("openvj"),
-        )
+    let dir = crate::identity::config_dir()?;
+    #[cfg(windows)]
+    {
+        if crate::identity::is_product() {
+            let old = PathBuf::from(std::env::var_os("APPDATA")?).join("openVJ");
+            migrate_from_openvj(&old, &dir);
+        }
     }
+    Some(dir)
 }
 
 /// Brings an openVJ installation's settings across once, so the fork starts with the same

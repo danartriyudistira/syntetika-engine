@@ -8,10 +8,9 @@ use crate::Clip;
 /// File extension of a saved playlist.
 pub const PLAYLIST_EXTENSION: &str = "ovjplaylist";
 
-/// The playlists folder: `~/Documents/openVJ/Playlists`, next to Presets and Effects.
+/// The playlists folder under the user content root: `~/Documents/openVJ/Playlists` by default.
 pub fn playlists_dir() -> Option<std::path::PathBuf> {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    Some(std::path::PathBuf::from(home).join("Documents").join("openVJ").join("Playlists"))
+    Some(crate::paths::user_root()?.join("Playlists"))
 }
 
 /// Beats in a bar (openVJ counts 4/4).

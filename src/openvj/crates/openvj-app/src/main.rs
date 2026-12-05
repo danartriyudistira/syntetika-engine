@@ -7,6 +7,7 @@ mod finder_drop;
 mod history;
 mod hotkey;
 mod html_shader;
+mod identity;
 mod library;
 mod link;
 mod mapping;
@@ -233,6 +234,11 @@ fn main() -> Result<()> {
         })
         .select()
         .context("could not start the UI on this GPU")?;
+
+    // Standalone builds keep user content under their own name; the product keeps openVJ's.
+    if let Some(dir) = identity::documents_dir() {
+        openvj_core::paths::set_user_root(dir);
+    }
 
     // ISF effects from ~/Documents/openVJ/Effects and the standard ISF folders, reloaded on change.
     openvj_core::effect_folders::watch(openvj_core::effect_folders::default_dirs(), openvj_render::check_effect);

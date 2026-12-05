@@ -621,10 +621,9 @@ pub fn milk_item(p: &MilkPreset) -> Item {
     }
 }
 
-/// The presets folder: `~/Documents/openVJ/Presets`, next to the Effects folder.
+/// The presets folder under the user content root: `~/Documents/openVJ/Presets` by default.
 pub fn presets_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    Some(PathBuf::from(home).join("Documents").join("openVJ").join("Presets"))
+    Some(crate::paths::user_root()?.join("Presets"))
 }
 
 /// A saved preset on disk: the Player's [`Preset`] (a source with its parameter values,

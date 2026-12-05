@@ -17,6 +17,7 @@ pub mod milkdrop;
 mod modulation;
 mod output;
 mod overlay;
+pub mod paths;
 mod playback;
 mod playlist;
 pub mod shadertoy;

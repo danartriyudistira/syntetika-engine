@@ -23,10 +23,9 @@ pub type Check = fn(&EffectDef) -> Result<(), String>;
 /// The compile check installed by [`watch`], so [`rescan_now`] can scan on demand.
 static CHECK: OnceLock<Check> = OnceLock::new();
 
-/// The openVJ effects folder: `~/Documents/openVJ/Effects`.
+/// The effects folder under the user content root: `~/Documents/openVJ/Effects` by default.
 pub fn user_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    Some(PathBuf::from(home).join("Documents").join("openVJ").join("Effects"))
+    Some(crate::paths::user_root()?.join("Effects"))
 }
 
 /// The shaders bundled with openVJ (the Ghost Arcade pack): `Contents/Resources/shaders` in

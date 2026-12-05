@@ -20,7 +20,7 @@ namespace Nota.App;
 
 internal static class MacAppMenu
 {
-    private const string AppName = Branding.ProductName;
+    private static readonly string AppName = Branding.ProductName;
     private const string ObjC = "/usr/lib/libobjc.dylib";
 
     [DllImport(ObjC)] private static extern IntPtr objc_getClass(string name);

@@ -25,22 +25,10 @@ const IN_FLIGHT: usize = 2;
 /// Smoothed frame time above which thumbnails pause, so a show never stutters for them.
 pub const THUMB_FRAME_BUDGET: Duration = Duration::from_millis(22);
 
-/// openVJ's cache folder: `~/Library/Caches/openVJ` on macOS,
-/// `%LOCALAPPDATA%\Syntetika Engine\Cache` on Windows, `$XDG_CACHE_HOME/openvj` elsewhere.
+/// The cache folder: the product keeps its historical location; a standalone build
+/// uses its own "Syntetika Visual" folder.
 pub fn cache_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    if cfg!(target_os = "macos") {
-        Some(home?.join("Library/Caches/openVJ"))
-    } else if cfg!(windows) {
-        Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Syntetika Engine").join("Cache"))
-    } else {
-        Some(
-            std::env::var_os("XDG_CACHE_HOME")
-                .map(PathBuf::from)
-                .or_else(|| home.map(|h| h.join(".cache")))?
-                .join("openvj"),
-        )
-    }
+    crate::identity::cache_dir()
 }
 
 /// The library as the app uses it.

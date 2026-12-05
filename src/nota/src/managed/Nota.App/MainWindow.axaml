@@ -11,8 +11,7 @@
         Width="1200" Height="800" MinWidth="1100" MinHeight="680"
         Background="{DynamicResource Brush.BgApp}"
         Icon="/Assets/logo.png"
-        WindowState="Maximized"
-        Title="Syntetika Engine">
+        WindowState="Maximized">
   <Window.Resources>
     <app:ToolbarSideToAlignmentConverter x:Key="ToolbarSideToAlignment"/>
   </Window.Resources>

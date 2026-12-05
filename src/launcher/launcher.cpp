@@ -63,6 +63,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         LocalFree(argv);
     }
 
+    // The product identity: Nota and the visual engine it starts keep the Syntetika Engine
+    // name, data folder and Spout sender. A standalone build leaves it unset.
+    SetEnvironmentVariableW(L"SYNTETIKA_PRODUCT", L"1");
+
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};

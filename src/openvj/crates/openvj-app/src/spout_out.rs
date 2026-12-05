@@ -12,8 +12,10 @@ use openvj_render::Engine;
 /// True when this build can send Spout (Windows with the `spout` feature).
 pub const AVAILABLE: bool = cfg!(all(feature = "spout", target_os = "windows"));
 
-/// The sender name other apps list.
-pub const SENDER_NAME: &str = "Syntetika Engine";
+/// The sender name other apps list: the product's name, or the standalone one.
+pub fn sender_name() -> &'static str {
+    crate::identity::app_name()
+}
 
 /// The composition's Spout sender. Does nothing where Spout isn't available.
 pub struct SpoutOutput {
@@ -86,7 +88,7 @@ impl SpoutOutput {
                 return;
             }
             if self.sender.is_none() {
-                match spout2::dx::Sender::new(SENDER_NAME) {
+                match spout2::dx::Sender::new(sender_name()) {
                     Ok(s) => self.sender = Some(s),
                     Err(e) => {
                         self.error = Some(format!("{e}"));

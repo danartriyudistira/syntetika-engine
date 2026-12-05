@@ -123,10 +123,9 @@ pub fn set_milk_library(mut lib: MilkLibrary) {
     *slot = Some(Arc::new(lib));
 }
 
-/// The openVJ MilkDrop folder: `~/Documents/openVJ/MilkDrop`.
+/// The MilkDrop folder under the user content root: `~/Documents/openVJ/MilkDrop` by default.
 pub fn user_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    Some(PathBuf::from(home).join("Documents").join("openVJ").join("MilkDrop"))
+    Some(crate::paths::user_root()?.join("MilkDrop"))
 }
 
 /// Every folder presets load from, in priority order (an earlier folder wins an id clash).

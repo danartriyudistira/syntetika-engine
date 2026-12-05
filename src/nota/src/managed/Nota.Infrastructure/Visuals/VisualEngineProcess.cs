@@ -13,6 +13,8 @@ using System.IO;
 using System.Text;
 using System.Threading;
 
+using Nota.Application;
+
 namespace Nota.Infrastructure.Visuals;
 
 public sealed class VisualEngineProcess : IDisposable
@@ -134,6 +136,8 @@ public sealed class VisualEngineProcess : IDisposable
                 WorkingDirectory = Path.GetDirectoryName(path)!,
             };
             psi.Environment["OPENVJ_NOTA"] = $"127.0.0.1:{_bridge.Port}";
+            // The visual engine shares the product identity (data folders, Spout name).
+            if (Branding.IsProduct) psi.Environment["SYNTETIKA_PRODUCT"] = "1";
             // The engine is a background visual backend: its editor window stays hidden until
             // View ▸ OpenVJ asks for it. The output window has its own View menu item.
             psi.Environment["SYNTETIKA_UI_HIDDEN"] = "1";

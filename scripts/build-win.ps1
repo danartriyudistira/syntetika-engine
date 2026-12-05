@@ -133,4 +133,5 @@ if (-not $SkipManaged) {
 
 Write-Host ''
 Write-Host 'Done. Start the app with:'
-Write-Host "  & '$appOut/Nota.App.exe'"
+Write-Host '  pwsh scripts/run-win.ps1        (sets SYNTETIKA_PRODUCT=1)'
+Write-Host "  or: `$env:SYNTETIKA_PRODUCT='1'; & '$appOut/Nota.App.exe'"

@@ -71,6 +71,21 @@ public sealed class TranslationTable
 
     public bool TryGet(string key, out Translation translation) => _strings.TryGetValue(key, out translation);
 
+    /// <summary>A copy with the product name replaced in every text. A standalone build uses
+    /// this so the embedded "Syntetika Engine" strings show its own name.</summary>
+    public TranslationTable Renamed(string from, string to)
+    {
+        if (from.Length == 0 || from == to) return this;
+        var strings = new Dictionary<string, Translation>(_strings.Count, StringComparer.Ordinal);
+        foreach (var (key, t) in _strings)
+        {
+            var one = t.One?.Replace(from, to, StringComparison.Ordinal);
+            var other = t.Other.Replace(from, to, StringComparison.Ordinal);
+            strings[key] = t with { One = one, Other = other };
+        }
+        return new TranslationTable(Code, Name, PluralRule, Notes, strings, Problems.ToList());
+    }
+
     /// <summary>Parse one language file. Returns null with a reason when the file as a whole
     /// cannot be used (not JSON, another format version, a bad code or plural rule, a duplicate
     /// key) — the language is then not offered and Nota carries on in English. A bad key or a
