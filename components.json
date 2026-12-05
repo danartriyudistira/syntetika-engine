@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "product": "syntetika-engine",
+  "splitBase": "split-base-2026-12-05",
+  "components": {
+    "audio": {
+      "repo": "https://github.com/danartriyudistira/syntetika-audio",
+      "ref": "b051e8f735c5fe544f38ee8c9b41ca3702d49216",
+      "license": "AGPL-3.0-only",
+      "source": "src/nota"
+    },
+    "visual": {
+      "repo": "https://github.com/danartriyudistira/syntetika-visual",
+      "ref": "27ff249ba5e665b0d2a879c3e42eed4b8bfd8a27",
+      "license": "GPL-3.0-or-later",
+      "source": "src/openvj"
+    }
+  },
+  "contracts": {
+    "bridge": {
+      "repo": "https://github.com/danartriyudistira/syntetika-bridge",
+      "runtimeVersion": 2,
+      "draftVersion": 3
+    },
+    "projectFormat": {
+      "repo": "https://github.com/danartriyudistira/syntetika-bridge",
+      "version": 2,
+      "status": "draft"
+    }
+  }
+}
