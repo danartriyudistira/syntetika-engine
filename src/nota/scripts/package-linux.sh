@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# Package Nota for Linux as a portable AppImage: build the native engine, publish
-# the self-contained app, assemble an AppDir (AppRun + .desktop + icon), then run
+# Package Syntetika Audio for Linux as a portable AppImage: build the native engine,
+# publish the self-contained app, assemble an AppDir (AppRun + .desktop + icon), then run
 # appimagetool. Mirrors scripts/package-win.ps1 (Inno Setup) and package-dmg.sh.
 #
 # Build host needs the same dev packages as build-linux.sh, plus `appimagetool`
@@ -11,7 +11,7 @@
 # so it works in containers without FUSE.
 #
 # Usage: scripts/package-linux.sh [x64|arm64]   (default: host arch)
-# Output: dist/Nota-<version>-<arch>.AppImage
+# Output: dist/Syntetika-Audio-<version>-<arch>.AppImage
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -48,14 +48,18 @@ if [ "${ARCH}" != "${HOST_ARCH}" ]; then
   exit 1
 fi
 
-VERSION="$(tr -d '[:space:]' < VERSION)"
+# The AppImage carries the product version (Branding.cs), not the upstream engine
+# version in VERSION.
+PRODUCT_VERSION="$(sed -n 's/.*public const string ProductVersion = "\([^"]*\)".*/\1/p' \
+  src/managed/Nota.Application/Branding.cs | head -1)"
+VERSION="${PRODUCT_VERSION:-$(tr -d '[:space:]' < VERSION)}"
 RID="linux-${ARCH}"
 # Dedicated build dir per arch (mirrors package-win.ps1's build-$Arch) so packaging
 # never reuses/clobbers a dev build/ cache configured for another OS.
 NATIVE="src/native/nota.engine/build-linux-${ARCH}"
 PUB="$(pwd)/dist/publish-${ARCH}"
-APPDIR="dist/Nota.AppDir"
-OUT="dist/Nota-${VERSION}-${AI_ARCH}.AppImage"
+APPDIR="dist/Syntetika-Audio.AppDir"
+OUT="dist/Syntetika-Audio-${VERSION}-${AI_ARCH}.AppImage"
 
 echo "==> Building native engine (${ARCH}, PulseAudio/ALSA + RtMidi/ALSA)…"
 # Guard against a build dir left configured for a different arch (e.g. reused across
@@ -102,21 +106,21 @@ cp -R "${PUB}/." "${APPDIR}/usr/bin/"
 chmod +x "${APPDIR}/usr/bin/Nota.App" "${APPDIR}/usr/bin/nota-scanworker" 2>/dev/null || true
 
 # Icon (top-level for the AppImage thumbnail + the freedesktop hicolor path).
-cp assets/icons/linux/nota-256.png "${APPDIR}/usr/share/icons/hicolor/256x256/apps/nota.png"
-cp assets/icons/linux/nota-256.png "${APPDIR}/nota.png"
+cp assets/icons/linux/nota-256.png "${APPDIR}/usr/share/icons/hicolor/256x256/apps/syntetika-audio.png"
+cp assets/icons/linux/nota-256.png "${APPDIR}/syntetika-audio.png"
 
 # Desktop entry (top-level copy is what appimagetool reads for metadata).
-cat > "${APPDIR}/nota.desktop" <<'DESK'
+cat > "${APPDIR}/syntetika-audio.desktop" <<'DESK'
 [Desktop Entry]
 Type=Application
-Name=Nota
-Comment=Nota digital audio workstation
+Name=Syntetika Audio
+Comment=Syntetika Audio workstation
 Exec=Nota.App
-Icon=nota
+Icon=syntetika-audio
 Categories=AudioVideo;Audio;
 Terminal=false
 DESK
-cp "${APPDIR}/nota.desktop" "${APPDIR}/usr/share/applications/nota.desktop"
+cp "${APPDIR}/syntetika-audio.desktop" "${APPDIR}/usr/share/applications/syntetika-audio.desktop"
 
 # AppRun launches the self-contained apphost.
 cat > "${APPDIR}/AppRun" <<'RUN'
@@ -169,7 +173,7 @@ build_manually() {
   # zstd, and gzip is the AppImage type2 default anyway.
   local comp="gzip"
   mksquashfs -help 2>&1 | grep -q zstd && comp="zstd" || true
-  local sq="dist/nota-${AI_ARCH}.squashfs"
+  local sq="dist/syntetika-audio-${AI_ARCH}.squashfs"
   rm -f "${sq}"
   # No -quiet: EL8's squashfs-tools 4.3 predates it.
   mksquashfs "${APPDIR}" "${sq}" -root-owned -noappend -comp "${comp}" >/dev/null

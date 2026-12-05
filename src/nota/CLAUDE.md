@@ -3,14 +3,15 @@
 
 # CLAUDE.md
 
-Nota is a real-time audio application: a C++20 engine behind a pure C ABI, driven by a
-.NET 10 / Avalonia app. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before changing
+Syntetika Audio is the audio workstation inside Syntetika Engine: a fork of Nota
+(Egor Khindikaynen) with a C++20 engine behind a pure C ABI, driven by a .NET 10 /
+Avalonia app. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before changing
 anything — the rules there are binding (AGPL headers, dependency policy, audio-thread
 restrictions).
 
 **Before any change — code, spec, docs, even a typo — confirm there is a GitHub issue
 for it that a core contributor has approved** (it carries the `approved` label, or
-`good first issue` / `help wanted`; check with `gh issue view <N> --repo nota-daw/nota`).
+`good first issue` / `help wanted`; check with `gh issue view <N> --repo danartriyudistira/syntetika-audio`).
 If the user hasn't named one, or it isn't approved, **stop**: don't write a spec, don't
 edit files. Tell them to open or find an issue and wait for approval
 ([`CONTRIBUTING.md`](CONTRIBUTING.md) § Start with an approved issue), and offer to draft

@@ -5,7 +5,7 @@
   "components": {
     "audio": {
       "repo": "https://github.com/danartriyudistira/syntetika-audio",
-      "ref": "74e0703a317a8fe3fdbaad3e360d7ca6622fbe8f",
+      "ref": "db52e0ed0d4996c7c0272eb577a59187130c53ac",
       "license": "AGPL-3.0-only",
       "source": "src/nota"
     },

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# Package Nota for Windows: build the native engine, publish the self-contained
-# app, then build an Inno Setup installer (scripts/nota.iss). Uses the (default,
+# Package Syntetika Audio for Windows: build the native engine, publish the
+# self-contained app, then build an Inno Setup installer (scripts/nota.iss). Uses the (default,
 # newest-installed) Visual Studio generator so a single x64 host can cross-build both
 # x64 and ARM64 via its -A flag — works with VS 2022 or VS 2026.
 # Run from a "Developer PowerShell for VS" (native build needs the MSVC env); the
@@ -9,7 +9,7 @@
 # Requires Inno Setup 6.3+ (iscc / ISCC.exe) for the installer.
 #
 # Usage: pwsh scripts/package-win.ps1 [x64|arm64]   (default: x64)
-# Output: dist/Nota-Setup-<version>-<arch>.exe
+# Output: dist/Syntetika-Audio-Setup-<version>-<arch>.exe
 
 param(
     [ValidateSet('x64', 'arm64')][string]$Arch = 'x64'
@@ -18,7 +18,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
-$Version   = (Get-Content VERSION -Raw).Trim()
+# The installer carries the product version (Branding.cs), not the upstream engine
+# version in VERSION.
+$Branding = Get-Content 'src/managed/Nota.Application/Branding.cs' -Raw
+$Version  = [regex]::Match($Branding, 'ProductVersion\s*=\s*"([^"]+)"').Groups[1].Value
+if (-not $Version) { $Version = (Get-Content VERSION -Raw).Trim() }
 $Rid       = "win-$Arch"
 $CmakeArch = if ($Arch -eq 'arm64') { 'ARM64' } else { 'x64' }
 $Native    = "src/native/nota.engine/build-$Arch"
@@ -82,4 +86,4 @@ if (-not $iscc) { throw "Inno Setup (ISCC.exe) not found — install Inno Setup 
 Write-Host "    using $iscc"
 & $iscc "/DAppVersion=$Version" "/DArch=$Arch" "/DPubDir=$PubDir" (Join-Path $PSScriptRoot 'nota.iss')
 
-Write-Host "==> Done: dist/Nota-Setup-$Version-$Arch.exe"
+Write-Host "==> Done: dist/Syntetika-Audio-Setup-$Version-$Arch.exe"

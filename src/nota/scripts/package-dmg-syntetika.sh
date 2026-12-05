@@ -17,7 +17,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP="${1:-dist/Syntetika Engine.app}"
+APP="${1:-dist/${SYNTETIKA_APP_NAME:-Syntetika Engine}.app}"
 if [ ! -d "${APP}" ]; then
   echo "error: no app bundle at ${APP}" >&2
   echo "       build it first with scripts/bundle-mac.sh" >&2
@@ -34,7 +34,7 @@ PRODUCT_VERSION="$(sed -n 's/.*public const string ProductVersion = "\([^"]*\)".
 VERSION="${NOTA_DMG_VERSION:-${PRODUCT_VERSION:-0.1.0}}"
 ARCH="$(lipo -archs "${APP}/Contents/MacOS/Nota.App" 2>/dev/null | tr ' ' '-')"
 [ -n "${ARCH}" ] || ARCH="$(uname -m)"
-DMG="${OUT_DIR}/Syntetika-Engine-${VERSION}-${ARCH}.dmg"
+DMG="${OUT_DIR}/${APP_NAME// /-}-${VERSION}-${ARCH}.dmg"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/syntetika-dmg.XXXXXX")"
 MNT="${WORK}/mnt"
@@ -51,18 +51,24 @@ ln -s /Applications "${WORK}/root/Applications"
 
 # The standard unsigned-build note: Finder on another Mac needs one manual approval.
 cat > "${WORK}/root/Read me.txt" <<NOTE
-Syntetika Engine ${VERSION} (Nota ${NOTA_VERSION})
+${APP_NAME} ${VERSION} (Nota ${NOTA_VERSION})
 
-Drag Syntetika Engine.app onto Applications.
+Drag ${APP_NAME}.app onto Applications.
 
 This build is not notarized. On another Mac, macOS may say the app is from an
 unidentified developer: right-click the app -> Open, or allow it under
 System Settings -> Privacy & Security -> Open Anyway.
 
-Nota is the host: Session clips carry the visuals and the bundled
-syntetika-visual process plays them. The first launch creates
-~/Library/Application Support/Syntetika Engine.
+The first launch creates its own Application Support folder.
 NOTE
+
+if [ "${APP_NAME}" = "Syntetika Engine" ]; then
+  cat >> "${WORK}/root/Read me.txt" <<NOTE
+
+Syntetika Engine bundles the visual engine: Session clips carry the visuals and the
+bundled syntetika-visual process plays them.
+NOTE
+fi
 
 echo "==> Building ${DMG}"
 mkdir -p "${OUT_DIR}"

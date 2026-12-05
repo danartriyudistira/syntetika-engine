@@ -5,18 +5,22 @@
 # it as a real app — needed for the microphone TCC permission prompt / M4-3).
 #
 # Usage: scripts/bundle-mac.sh
-# Output: /Applications/Nota.app  (ad-hoc signed, self-contained arm64)
+#        SYNTETIKA_APP_NAME="Syntetika Audio" SYNTETIKA_BUNDLE_ID=studio.syntetika.audio \
+#          scripts/bundle-mac.sh
+# Output: dist/<APP_NAME>.app  (ad-hoc signed, self-contained arm64)
 #         Override the destination with NOTA_APP_DIR=/some/dir
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 RID="osx-arm64"
-APP_NAME="Syntetika Engine"
+# Product identity. The defaults are the combined product; a standalone Syntetika
+# Audio bundle overrides both with SYNTETIKA_APP_NAME / SYNTETIKA_BUNDLE_ID.
+APP_NAME="${SYNTETIKA_APP_NAME:-Syntetika Engine}"
 # The assembly (and therefore the Mach-O executable inside the bundle) keeps its
 # Nota.App name; only the product/bundle identity is rebranded.
 APP_EXE="Nota.App"
-BUNDLE_ID="studio.syntetika.engine"
+BUNDLE_ID="${SYNTETIKA_BUNDLE_ID:-studio.syntetika.engine}"
 # App version: single source of truth is the repo-root VERSION file.
 # CFBundleVersion must monotonically increase per build;
 # derive it from the semver so QA can tell builds apart.
@@ -155,7 +159,7 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
   <key>CFBundlePackageType</key>     <string>APPL</string>
   <key>CFBundleShortVersionString</key> <string>${PRODUCT_VERSION}</string>
   <key>CFBundleVersion</key>         <string>${PRODUCT_BUILD}</string>
-  <key>CFBundleGetInfoString</key>   <string>Syntetika Engine ${PRODUCT_VERSION} · Nota ${VERSION}</string>
+  <key>CFBundleGetInfoString</key>   <string>${APP_NAME} ${PRODUCT_VERSION} · Nota ${VERSION}</string>
   <key>CFBundleDevelopmentRegion</key> <string>en</string>
   <!-- The languages of src/managed/Nota.App/Languages: macOS shows its own text (Hide, Quit, the
        open panels) in one of these when the app asks for it (MacSystemLanguage.cs). -->
@@ -165,7 +169,7 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
   <key>NSCameraUsageDescription</key>
   <string>Syntetika Visual plays cameras as live visuals.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>NotAopenVJ records audio from your selected input device.</string>
+  <string>${APP_NAME} records audio from your selected input device.</string>
   <!-- macOS needs the document type declared here; without it .syntetika files get a
        dynamic UTI ("dyn.…"), Finder shows the unknown-type question mark, and
        double-click/Open With cannot find the app. Windows registers the extension in
