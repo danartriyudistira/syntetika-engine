@@ -42,6 +42,10 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 # Unpacks the MilkDrop community pack (src/milk_pack.rs).
 zip = { version = "2", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
+hex = "0.4"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Syphon output publishes wgpu's Metal textures; same versions as syphon-core and wgpu-hal use.

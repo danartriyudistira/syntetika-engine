@@ -17,6 +17,7 @@ mod nota_bridge;
 mod nota_tap;
 mod player;
 mod prefs;
+mod project;
 mod shadertoy_import;
 mod share_out;
 #[cfg(all(target_os = "windows", feature = "spout"))]
@@ -163,20 +164,24 @@ fn with_app(
 }
 
 fn comp_dialog() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter("openVJ composition", &["json"]).set_title("openVJ composition")
+    rfd::FileDialog::new()
+        .add_filter("Syntetika Visual project", &[crate::project::EXTENSION])
+        .add_filter("openVJ composition", &["json"])
+        .set_title("Syntetika Visual project")
 }
 
 fn playlist_dialog() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter("openVJ playlist", &[openvj_core::PLAYLIST_EXTENSION])
 }
 
-/// Opens openVJ compositions and imports Resolume ones.
+/// Opens Syntetika projects, openVJ compositions and Resolume ones.
 fn open_dialog() -> rfd::FileDialog {
     rfd::FileDialog::new()
-        .add_filter("Compositions", &["json", "avc"])
+        .add_filter("Syntetika project", &[crate::project::EXTENSION])
+        .add_filter("All projects and compositions", &[crate::project::EXTENSION, "json", "avc"])
         .add_filter("openVJ composition", &["json"])
         .add_filter("Resolume composition", &["avc"])
-        .set_title("Open composition")
+        .set_title("Open project")
 }
 
 /// macOS: windows created while this is set get no system title bar. Their content fills the
@@ -706,7 +711,7 @@ fn main() -> Result<()> {
         let (app, w, o) = (app.clone(), w.clone(), o.clone());
         ui.on_save_comp(move || {
             let current = app.try_borrow().ok().and_then(|a| a.file());
-            let path = current.or_else(|| comp_dialog().set_file_name("composition.json").save_file());
+            let path = current.or_else(|| comp_dialog().set_file_name("project.syntetika").save_file());
             if let Some(path) = path {
                 with_app(&app, &w, &o, |a| a.save(&path));
             }

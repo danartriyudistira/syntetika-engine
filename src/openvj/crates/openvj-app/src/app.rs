@@ -325,6 +325,8 @@ pub struct App {
     finder_files: Vec<PathBuf>,
     last_column: Option<usize>,
     file: Option<PathBuf>,
+    /// The open `.syntetika` project, when the visual app is standalone.
+    project: Option<crate::project::ProjectState>,
     status: String,
     escape_at: Option<f64>,
     pub output_open: bool,
@@ -568,6 +570,7 @@ impl App {
             finder_files: Vec::new(),
             last_column: None,
             file: None,
+            project: None,
             status: String::new(),
             escape_at: None,
             output_open: false,
@@ -755,6 +758,7 @@ impl App {
 
     pub fn set_composition(&mut self, comp: Composition, file: Option<PathBuf>) {
         self.clear_history();
+        self.project = None;
         self.decoders.clear();
         self.live_retry.clear();
         self.thumbs.clear();
@@ -1948,6 +1952,10 @@ impl App {
             self.set_status("Project files are managed by Nota; use Nota's File menu");
             return;
         }
+        if crate::project::is_project(path) {
+            self.save_project(path);
+            return;
+        }
         let result = self
             .comp
             .to_json()
@@ -1962,6 +1970,36 @@ impl App {
         }
     }
 
+    /// Saves a `.syntetika` project, preserving the audio section of a performance file.
+    fn save_project(&mut self, path: &Path) {
+        let mut state = match self.project.take() {
+            Some(state) => state,
+            // Save As onto an existing project: keep the sections this app does not own.
+            None if crate::project::is_project(path) && path.exists() => {
+                match crate::project::inspect(path) {
+                    Ok(state) => state,
+                    Err(e) => {
+                        self.set_status(format!("Could not save over {}: {e}", path.display()));
+                        return;
+                    }
+                }
+            }
+            None => crate::project::new_state(),
+        };
+        match crate::project::save(path, &self.comp, &mut state) {
+            Ok(()) => {
+                let kind = state.kind.as_str();
+                self.project = Some(state);
+                self.file = Some(path.to_owned());
+                self.set_status(format!("Saved {} ({kind})", path.display()));
+            }
+            Err(e) => {
+                self.project = Some(state);
+                self.set_status(format!("Could not save {}: {e}", path.display()));
+            }
+        }
+    }
+
     pub fn file(&self) -> Option<PathBuf> {
         self.file.clone()
     }
@@ -1969,6 +2007,10 @@ impl App {
     pub fn open(&mut self, path: &Path) {
         if self.nota.is_some() {
             self.set_status("Project files are managed by Nota; use Nota's File menu");
+            return;
+        }
+        if crate::project::is_project(path) {
+            self.open_project(path);
             return;
         }
         if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("avc")) {
@@ -1979,6 +2021,19 @@ impl App {
             Ok(comp) => {
                 self.set_composition(comp, Some(path.to_owned()));
                 self.set_status(format!("Opened {}", path.display()));
+            }
+            Err(e) => self.set_status(format!("Could not open {}: {e}", path.display())),
+        }
+    }
+
+    /// Opens a `.syntetika` visual or performance project.
+    fn open_project(&mut self, path: &Path) {
+        match crate::project::load(path) {
+            Ok((comp, state)) => {
+                let kind = state.kind.as_str();
+                self.set_composition(comp, Some(path.to_owned()));
+                self.project = Some(state);
+                self.set_status(format!("Opened {} ({kind})", path.display()));
             }
             Err(e) => self.set_status(format!("Could not open {}: {e}", path.display())),
         }
