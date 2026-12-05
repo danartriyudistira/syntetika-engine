@@ -61,3 +61,5 @@ spout2-rs = { version = "0.1", default-features = false, features = ["dx"], opti
 
 [build-dependencies]
 slint-build = "1.18"
+# Embeds packaging/windows/syntetika-visual.ico as the Windows exe/taskbar icon.
+winresource = "0.1"

@@ -13,6 +13,7 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -94,6 +95,10 @@ public partial class MainWindow : Window
     {
         if (!_workingDirsCleaned) { _workingDirsCleaned = true; ProjectContainer.CleanupWorkingDirs(); }
         InitializeComponent();
+        // The combined product carries its own mark; the standalone audio app keeps the
+        // green logo set in XAML.
+        if (Branding.IsProduct)
+            Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://Nota.App/Assets/engine.png")));
         InitBottomPanels();    // BodyGrid rows for the docked Mixer + Detail panels (specs/054)
         InitMenuShortcuts();   // Ctrl instead of Win on Windows / Linux, and bound there
         InitRecentMenu();      // File → Open recent (#443)

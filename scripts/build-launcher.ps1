@@ -13,7 +13,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $root 'src/launcher/launcher.cpp'
-$icon = Join-Path $root 'src/nota/assets/icons/windows/syntetika.ico'
+$icon = Join-Path $root 'assets/icons/windows/syntetika-engine.ico'
 $branding = Get-Content (Join-Path $root 'src/nota/src/managed/Nota.Application/Branding.cs') -Raw
 $version = [regex]::Match($branding, 'ProductVersion\s*=\s*"([^"]+)"').Groups[1].Value
 if (-not $version) { throw 'ProductVersion not found in Branding.cs' }

@@ -9,7 +9,7 @@
     <!-- Windows .exe icon (Explorer / taskbar / alt-tab). The WinExe output embeds
          this .ico as the Win32 icon resource. macOS uses the .icns produced by
          scripts/bundle-mac.sh for the .app bundle, so we only set this on Windows. -->
-    <ApplicationIcon Condition="$([MSBuild]::IsOSPlatform('Windows')) or $(RuntimeIdentifier.StartsWith('win'))">..\..\..\assets\icons\windows\syntetika.ico</ApplicationIcon>
+    <ApplicationIcon Condition="$([MSBuild]::IsOSPlatform('Windows')) or $(RuntimeIdentifier.StartsWith('win'))">..\..\..\assets\icons\windows\syntetika-audio.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -36,6 +36,9 @@
        from the .icns produced by scripts/bundle-mac.sh out of the same source PNG. -->
   <ItemGroup>
     <AvaloniaResource Include="..\..\..\assets\icons\logo.png" Link="Assets/logo.png" />
+  <!-- The combined product's own mark, shown when Branding.IsProduct (the standalone app
+  keeps the green Syntetika Audio logo). -->
+  <AvaloniaResource Include="..\..\..\assets\icons\engine.png" Link="Assets/engine.png" />
     <!-- Windows/Linux window icon (.ico with multiple resolutions). macOS uses the
          .icns produced by scripts/bundle-mac.sh for the dock/Finder icon. -->
     <AvaloniaResource Include="..\..\..\assets\icons\windows\syntetika.ico" Link="Assets/syntetika.ico" />
