@@ -79,6 +79,10 @@ export struct CellData {
     has-thumb: bool,
     filled: bool,
     playing: bool,
+    /// Fading out after the layer switched to another clip.
+    fading: bool,
+    /// Waiting for the next launch-quantize boundary.
+    queued: bool,
     selected: bool,
     loading: bool,
     error: bool,
@@ -106,6 +110,8 @@ export struct LayerData {
 export struct ColumnData {
     name: string,
     active: bool,
+    /// A scene launch waiting for its next quantum.
+    queued: bool,
 }
 
 export struct DeckData {

@@ -219,6 +219,9 @@ export component PropertiesPanel inherits Rectangle {
     in property <[ParamData]> comp-params;
     in property <[string]> crossfade-curves;
     in property <int> crossfade-curve;
+    in property <int> comp-launch-snap;
+    in property <[string]> comp-snap-names;
+    callback comp-launch-snap-picked(int);
     in property <[ParamData]> audio-params;
     in property <[EffectData]> comp-effects;
     in property <[string]> audio-devices;
@@ -268,6 +271,7 @@ export component PropertiesPanel inherits Rectangle {
     in property <string> clip-source-url;
     in-out property <string> clip-name;
     in property <[ParamData]> clip-params;
+    in property <string> clip-midi-prefix;
     in property <[EffectData]> clip-effects;
     in property <[EffectData]> clip-transform;
     in property <[string]> play-modes;
@@ -280,6 +284,12 @@ export component PropertiesPanel inherits Rectangle {
     in property <[string]> trigger-styles;
     in property <int> clip-trigger;
     in property <bool> clip-synced;
+    in property <int> clip-direction;
+    in property <int> clip-launch-snap;
+    in property <[string]> clip-snap-names;
+    in property <[string]> direction-names;
+    in property <bool> clip-paused;
+    in property <bool> clip-playing;
 
     callback param-set(int, int, int, float);
     callback param-mod(int, int, int, int);
@@ -308,6 +318,9 @@ export component PropertiesPanel inherits Rectangle {
     callback clip-router-input-picked(int);
     callback clip-trigger-picked(int);
     callback clip-synced-picked(bool);
+    callback clip-direction-picked(int);
+    callback clip-launch-snap-picked(int);
+    callback clip-pause-toggled();
     callback layer-side-picked(int);
     callback layer-group-picked(int);
     callback group-renamed(string);
@@ -389,6 +402,15 @@ export component PropertiesPanel inherits Rectangle {
                             modes: root.crossfade-curves;
                             current: root.crossfade-curve;
                             picked(i) => { root.crossfade-curve-picked(i); }
+                        }
+                    }
+                    LabelledRow {
+                        label: "Launch snap";
+                        BlendPicker {
+                            height: 22px;
+                            modes: root.comp-snap-names;
+                            current: root.comp-launch-snap;
+                            picked(i) => { root.comp-launch-snap-picked(i); }
                         }
                     }
                 }
@@ -702,9 +724,32 @@ export component PropertiesPanel inherits Rectangle {
                         clicked => { root.clip-synced-picked(true); }
                     }
                 }
+                LabelledRow {
+                    label: "Launch snap";
+                    BlendPicker {
+                        height: 22px;
+                        modes: root.clip-snap-names;
+                        current: root.clip-launch-snap;
+                        picked(i) => { root.clip-launch-snap-picked(i); }
+                    }
+                }
+                LabelledRow {
+                    label: "Direction";
+                    for name[i] in root.direction-names: FlatButton {
+                        height: 22px;
+                        text: name;
+                        active: root.clip-direction == i;
+                        clicked => { root.clip-direction-picked(i); }
+                    }
+                }
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
+                    if root.clip-playing: FlatButton {
+                        text: root.clip-paused ? "Resume" : "Pause";
+                        active: root.clip-paused;
+                        clicked => { root.clip-pause-toggled(); }
+                    }
                     FlatButton {
                         text: "Restart";
                         clicked => { root.clip-restart(); }
@@ -730,6 +775,7 @@ export component PropertiesPanel inherits Rectangle {
                     }
                     for p in root.clip-params: ModParam {
                         data: p;
+                        midi-prefix: root.clip-midi-prefix;
                         set(i, v) => { root.param-set(Scope.clip, 0, i, v); }
                         mod-source(i, s) => { root.param-mod(Scope.clip, 0, i, s); }
                         mod-amount(i, a) => { root.param-mod-amount(Scope.clip, 0, i, a); }

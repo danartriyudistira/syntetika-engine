@@ -163,6 +163,12 @@ pub enum MidiTarget {
         layer: usize,
         column: usize,
     },
+    /// One row of a clip's parameter list (see `CLIP_*_PARAM` in composition.rs).
+    ClipParam {
+        layer: usize,
+        column: usize,
+        param: usize,
+    },
     ColumnLaunch {
         column: usize,
     },
@@ -207,6 +213,7 @@ impl MidiTarget {
             MidiTarget::Master
                 | MidiTarget::LayerOpacity { .. }
                 | MidiTarget::LayerBlendFader { .. }
+                | MidiTarget::ClipParam { .. }
                 | MidiTarget::EffectParam { .. }
                 | MidiTarget::EffectMix { .. }
                 | MidiTarget::Tempo
@@ -254,6 +261,9 @@ impl MidiTarget {
             MidiTarget::LayerSolo { layer: LayerRef::Index(l) } => format!("solo:{l}"),
             MidiTarget::LayerClear { layer: LayerRef::Index(l) } => format!("clear:{l}"),
             MidiTarget::ClipLaunch { layer, column } => format!("clip:{layer}:{column}"),
+            MidiTarget::ClipParam { layer, column, param } => {
+                format!("clipparam:{layer}:{column}:{param}")
+            }
             MidiTarget::ColumnLaunch { column } => format!("column:{column}"),
             MidiTarget::EffectParam { effect, param } => format!("fx:{}:{param}", chain(effect)?),
             MidiTarget::EffectMix { effect } => format!("fxmix:{}", chain(effect)?),
@@ -284,6 +294,7 @@ impl MidiTarget {
             ("solo", 2) => MidiTarget::LayerSolo { layer: layer()? },
             ("clear", 2) => MidiTarget::LayerClear { layer: layer()? },
             ("clip", 3) => MidiTarget::ClipLaunch { layer: num(1)?, column: num(2)? },
+            ("clipparam", 4) => MidiTarget::ClipParam { layer: num(1)?, column: num(2)?, param: num(3)? },
             ("column", 2) => MidiTarget::ColumnLaunch { column: num(1)? },
             ("fx", 4) => MidiTarget::EffectParam { effect: effect()?, param: num(3)? },
             ("fxmix", 3) => MidiTarget::EffectMix { effect: effect()? },
@@ -544,6 +555,20 @@ pub fn apply_midi(comp: &mut Composition, action: MidiAction, now: f64, selected
                 MidiInput::Release => comp.release(layer, column, now),
                 MidiInput::Set(velocity) => comp.trigger_velocity(layer, column, now, velocity),
                 _ => comp.trigger(layer, column, now),
+            }
+        }
+        MidiTarget::ClipParam { layer, column, param } => {
+            let Some(clip) = comp.clip_mut(layer, column) else { return Ignored };
+            let value = match input {
+                MidiInput::Set(v) => v,
+                MidiInput::Toggle { min, max } => {
+                    let current = clip.normalized_param(param).unwrap_or(0.0);
+                    if current < (min + max) / 2.0 { max } else { min }
+                }
+                MidiInput::Trigger | MidiInput::Release => return Ignored,
+            };
+            if !clip.set_normalized_param(param, value) {
+                return Ignored;
             }
         }
         MidiTarget::ColumnLaunch { column } => {
@@ -897,6 +922,23 @@ mod tests {
     }
 
     #[test]
+    fn clip_parameter_mappings_move_the_clip() {
+        let mut c = comp();
+        let target = MidiTarget::ClipParam { layer: 0, column: 0, param: crate::CLIP_OPACITY_PARAM };
+        c.midi.learn(cc(9), None, target);
+        for a in c.midi.handle(MidiMessage::ControlChange { channel: 0, controller: 9, value: 64 }) {
+            apply_midi(&mut c, a, 0.0, 0);
+        }
+        assert!((c.clip(0, 0).unwrap().opacity - 64.0 / 127.0).abs() < 0.01);
+        // A target on an empty slot is ignored, not a panic.
+        let empty = MidiTarget::ClipParam { layer: 0, column: 1, param: crate::CLIP_SPEED_PARAM };
+        assert_eq!(
+            apply_midi(&mut c, MidiAction { target: empty, input: MidiInput::Set(0.5) }, 0.0, 0),
+            MidiEffect::Ignored
+        );
+    }
+
+    #[test]
     fn ui_ids_round_trip() {
         let fx = |layer| EffectRef { layer, index: 2 };
         for t in [
@@ -908,6 +950,7 @@ mod tests {
             MidiTarget::LayerSolo { layer: LayerRef::Index(1) },
             MidiTarget::LayerClear { layer: LayerRef::Index(2) },
             MidiTarget::ClipLaunch { layer: 1, column: 4 },
+            MidiTarget::ClipParam { layer: 0, column: 0, param: crate::CLIP_OPACITY_PARAM },
             MidiTarget::ColumnLaunch { column: 5 },
             MidiTarget::EffectParam { effect: fx(None), param: 1 },
             MidiTarget::EffectParam { effect: fx(Some(LayerRef::Index(1))), param: 0 },

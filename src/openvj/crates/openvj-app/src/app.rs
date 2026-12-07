@@ -15,10 +15,10 @@ use openvj_audio::{Analyzer, AudioInput};
 use openvj_core::milkdrop::milk_library;
 use openvj_core::{
     AudioSignal, Autopilot, BAND_COUNT, BeatClock, BlendMode, Clip, ClipId, ClipSource, ClockMessage, Composition,
-    CrossfadeCurve, CrossfadeSide, DEFAULT_CLIP_SECS, Effect, EffectRef, LayerRef, MACRO_COUNT, MAX_REACTIVITY,
-    MOD_RATES, MidiBehaviour, MidiClock, MidiEffect, MidiMessage, MidiTarget, ModInputs, ModSource, Modulation, Param,
-    ParamRef, PlayMode, Playing, RouterInput, SYNC_BEATS, Span, TapTempo, TransitionStyle, TriggerStyle, apply_midi,
-    library, move_effect,
+    CrossfadeCurve, CrossfadeSide, DEFAULT_CLIP_SECS, Effect, EffectRef, LaunchQuantize, LayerRef, MACRO_COUNT,
+    MAX_REACTIVITY, MOD_RATES, MidiBehaviour, MidiClock, MidiEffect, MidiMessage, MidiTarget, ModInputs, ModSource,
+    Modulation, Param, ParamRef, PlayMode, PlaybackDirection, Playing, RouterInput, SYNC_BEATS, Span, TapTempo,
+    TransitionStyle, TriggerStyle, apply_midi, library, move_effect,
 };
 use openvj_media::dxv::{self, DxvDecoder, DxvFormat, DxvFrame};
 use openvj_media::hap::{self, HapDecoder, HapFormat, HapFrame};
@@ -26,7 +26,10 @@ use openvj_media::live::{self, CameraDevice, LiveSource, LiveStatus, LiveStream,
 use openvj_media::{LoadedMedia, VideoDecoder, VideoInfo};
 use openvj_render::{BcFrame, BcLayout, Engine, THUMB_SIZE, ThumbnailSource};
 use slint::winit_030::WinitWindowAccessor;
-use slint::{ComponentHandle, Image, Model, ModelRc, PhysicalPosition, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
+use slint::{
+    ComponentHandle, Image, Model, ModelRc, PhysicalPosition, PhysicalSize, Rgba8Pixel, SharedPixelBuffer,
+    SharedString, VecModel,
+};
 
 use crate::browser::{self, Entry};
 use crate::link::Link;
@@ -151,6 +154,12 @@ const SPEED_INDEX: usize = openvj_core::PARAM_COUNT;
 /// Clip scope rows after speed: beats per pass when beat-synced, and still/generator length.
 const BEATS_INDEX: usize = SPEED_INDEX + 1;
 const DURATION_INDEX: usize = SPEED_INDEX + 2;
+const OPACITY_INDEX: usize = SPEED_INDEX + 3;
+const IN_INDEX: usize = SPEED_INDEX + 4;
+const OUT_INDEX: usize = SPEED_INDEX + 5;
+const CUE_INDEX: usize = SPEED_INDEX + 6;
+/// Longest in/out/cue trim offered by the clip rows, in source seconds.
+const MAX_TRIM: f32 = 600.0;
 /// Index of the crossfader row in the composition scope (after master, gain and release).
 const CROSSFADER_INDEX: usize = 3;
 const MAX_DURATION: f32 = 60.0;
@@ -263,6 +272,22 @@ fn hap_bc_frame(f: &HapFrame) -> BcFrame<'_> {
     }
 }
 
+/// The Preview monitor's own playhead, separate from the composition output.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PreviewTransport {
+    /// Follow the clip as it plays (the default). False after a scrub or pause.
+    follow: bool,
+    playing: bool,
+    /// Local source seconds, used only when `follow` is false.
+    time: f64,
+}
+
+impl Default for PreviewTransport {
+    fn default() -> Self {
+        Self { follow: true, playing: true, time: 0.0 }
+    }
+}
+
 pub struct App {
     pub comp: Composition,
     engine: Engine,
@@ -319,11 +344,18 @@ pub struct App {
 
     /// Selected slot (layer, column). Drives the preview monitor and clip properties.
     selected: Option<(usize, usize)>,
+    /// Preview monitor transport. `follow` mirrors the clip as it plays; a scrub or
+    /// play/pause switches to a manual playhead that never touches the output.
+    preview: PreviewTransport,
+    /// Which clip the manual Preview's separate video decoder currently holds.
+    preview_media_clip: Option<ClipId>,
     selected_layer: usize,
     picked: Option<Picked>,
     /// Files being dragged in from the Finder (src/finder_drop.rs).
     finder_files: Vec<PathBuf>,
     last_column: Option<usize>,
+    /// A scene launch waiting for its quantum; it becomes `last_column` when it fires.
+    queued_column: Option<usize>,
     file: Option<PathBuf>,
     /// The open `.syntetika` project, when the visual app is standalone.
     project: Option<crate::project::ProjectState>,
@@ -565,10 +597,13 @@ impl App {
             clock_dirty: true,
             resolume_refs: None,
             selected: None,
+            preview: PreviewTransport::default(),
+            preview_media_clip: None,
             selected_layer: 0,
             picked: None,
             finder_files: Vec::new(),
             last_column: None,
+            queued_column: None,
             file: None,
             project: None,
             status: String::new(),
@@ -773,8 +808,10 @@ impl App {
         self.resolume_refs = None;
         self.midi_dirty = true;
         self.selected = None;
+        self.preview = PreviewTransport::default();
         self.selected_layer = 0;
         self.last_column = None;
+        self.queued_column = None;
         self.engine.resize(self.comp.width, self.comp.height);
         self.render_scale = 1.0;
         self.render_avg_ms = 0.0;
@@ -884,10 +921,8 @@ impl App {
     /// Aligns the playing video's phase with the audio slot's local beats. Corrects a launch
     /// that landed a frame late or a legato hand-off, which otherwise shifts start and seam.
     fn apply_slot_phase(&mut self, layer: usize, col: usize, phase: f32, sample_beat: Option<f64>, beat: f64) {
-        let Some((clip_id, video, period)) = self
-            .comp
-            .clip(layer, col)
-            .map(|c| (c.id, matches!(c.source, ClipSource::Video { .. }), c.beat_period()))
+        let Some((clip_id, video, period)) =
+            self.comp.clip(layer, col).map(|c| (c.id, matches!(c.source, ClipSource::Video { .. }), c.beat_period()))
         else {
             return;
         };
@@ -902,9 +937,7 @@ impl App {
         // Nota sampled `phase` at its own beat; extrapolate the audio position to this frame
         // so network/frame latency doesn't shift the video back on every poll. Compare modulo
         // the loop so a seam never looks like a whole-loop correction.
-        let elapsed = sample_beat
-            .filter(|b| b.is_finite())
-            .map_or(0.0, |b| (beat - b).clamp(-0.25, 0.25));
+        let elapsed = sample_beat.filter(|b| b.is_finite()).map_or(0.0, |b| (beat - b).clamp(-0.25, 0.25));
         let len = period;
         let target = (phase as f64 + elapsed).rem_euclid(len);
         let current = (beat - active.started_beat).rem_euclid(len);
@@ -1078,7 +1111,12 @@ impl App {
                         self.send_comp_state(0);
                     }
                     _ => {
-                        self.mark_visual_edit(&[(layer, col)], &[layer], format!("set:{layer}:{col}:{group}:{key}"), 0.8);
+                        self.mark_visual_edit(
+                            &[(layer, col)],
+                            &[layer],
+                            format!("set:{layer}:{col}:{group}:{key}"),
+                            0.8,
+                        );
                         crate::viz::set(&mut self.comp, layer, col, &group, &key, value);
                         self.send_viz_state(layer, col, 0);
                     }
@@ -1112,7 +1150,12 @@ impl App {
                             self.send_comp_state(0);
                         }
                         _ => {
-                            self.mark_visual_edit(&[(layer, col)], &[layer], format!("fx:{layer}:{col}:{op}:{id}"), coalesce);
+                            self.mark_visual_edit(
+                                &[(layer, col)],
+                                &[layer],
+                                format!("fx:{layer}:{col}:{op}:{id}"),
+                                coalesce,
+                            );
                             crate::viz::fx_op(&mut self.comp, layer, col, &op, a, b, &id, value);
                             self.send_viz_state(layer, col, 0);
                         }
@@ -1134,6 +1177,7 @@ impl App {
                     };
                     if created {
                         self.selected = Some((layer, col));
+                        self.preview = PreviewTransport::default();
                         self.selected_layer = layer;
                         self.grid_dirty = true;
                         self.props_dirty = true;
@@ -1163,9 +1207,7 @@ impl App {
                     self.after_deck_change();
                 }
                 NotaCommand::VizDeckRename { index, name } => self.deck_renamed_internal(index, &name),
-                NotaCommand::VizDecks { names, counts, current } => {
-                    self.reconcile_decks(&names, &counts, current)
-                }
+                NotaCommand::VizDecks { names, counts, current } => self.reconcile_decks(&names, &counts, current),
                 NotaCommand::VizLayer { scope, layer, opacity, transition, blend, bypass } => {
                     self.mark_visual_edit(&[], &[layer], format!("layer:{layer}"), 0.8);
                     if let Some(l) = self.comp.layers.get_mut(layer) {
@@ -1232,6 +1274,9 @@ impl App {
                         clip.sync_beats = Some(beats.clamp(0.25, 256.0));
                         clip.sync_secs = Some((video_secs as f32).clamp(0.01, 36_000.0));
                         clip.sync_start = Some(start.max(0.0));
+                        // Keep the editable in/out window in step with Nota's audio loop.
+                        clip.in_point = Some(start.max(0.0));
+                        clip.out_point = Some((start as f64 + video_secs) as f32);
                         clip.play_mode = if looped { PlayMode::Loop } else { PlayMode::OnceClear };
                         self.grid_dirty = true;
                         self.send_viz_state(layer, col, 0);
@@ -1270,6 +1315,7 @@ impl App {
                                 _ => {}
                             }
                             self.selected = Some((to_layer, to_col));
+                            self.preview = PreviewTransport::default();
                             self.selected_layer = to_layer;
                             eprintln!(
                                 "openVJ: NOTA {} visual {from_layer}:{from_col} -> {to_layer}:{to_col}",
@@ -1344,16 +1390,20 @@ impl App {
                         if deck.is_some_and(|d| d != self.comp.current_deck) {
                             eprintln!("openVJ: NOTA scene col={col} dropped (deck left)");
                         } else {
-                            self.comp.trigger_column(col, now);
-                            eprintln!("openVJ: NOTA scene col={col} at={at_beat:.3} applied={beat:.3} drift={drift_ms:.2}ms");
+                            self.comp.trigger_column_now(col, now);
+                            eprintln!(
+                                "openVJ: NOTA scene col={col} at={at_beat:.3} applied={beat:.3} drift={drift_ms:.2}ms"
+                            );
                         }
                     }
                     NotaCommand::Slot { layer, col, deck, .. } => {
                         if deck.is_some_and(|d| d != self.comp.current_deck) {
                             eprintln!("openVJ: NOTA clip {layer}:{col} dropped (deck left)");
                         } else if self.comp.clip(layer, col).is_some() {
-                            self.comp.trigger(layer, col, now);
-                            eprintln!("openVJ: NOTA clip {layer}:{col} at={at_beat:.3} applied={beat:.3} drift={drift_ms:.2}ms");
+                            self.comp.trigger_velocity_now(layer, col, now, 1.0);
+                            eprintln!(
+                                "openVJ: NOTA clip {layer}:{col} at={at_beat:.3} applied={beat:.3} drift={drift_ms:.2}ms"
+                            );
                         } else {
                             // The audio slot has no visual: the previous visual on this layer
                             // must end with it, not keep showing into the next clip.
@@ -1541,11 +1591,12 @@ impl App {
             return;
         }
         self.selected = Some((layer, col));
+        self.preview = PreviewTransport::default();
         self.selected_layer = layer;
         self.props_dirty = true;
         self.grid_dirty = true;
         if self.comp.clip(layer, col).is_some() {
-            self.tab_request = Some(2);   // Clip tab
+            self.tab_request = Some(2); // Clip tab
         }
         eprintln!("openVJ: NOTA select {layer}:{col}");
     }
@@ -1720,10 +1771,7 @@ impl App {
     /// A finished Session still: encode it next to the cache and tell NotA where it is.
     fn finish_slot_still(&mut self, thumb: openvj_render::Thumbnail) {
         let Some((layer, col, hash)) = self.slot_thumb_jobs.remove(&thumb.key) else { return };
-        eprintln!(
-            "openVJ: slot still done L{layer}C{col} rgba={:?}",
-            thumb.rgba.as_ref().map(|r| r.len())
-        );
+        eprintln!("openVJ: slot still done L{layer}C{col} rgba={:?}", thumb.rgba.as_ref().map(|r| r.len()));
         if self.slot_thumb_hash.get(&(layer, col)) != Some(&hash) {
             return; // the clip changed while this still rendered
         }
@@ -1733,10 +1781,13 @@ impl App {
                 self.slot_thumb_hash.insert((layer, col), hash.clone());
                 self.slot_thumb_sent.insert((layer, col), hash.clone());
                 if let Some(bridge) = &self.nota {
-                    bridge.send(&serde_json::json!({
-                        "t": "vizThumb", "layer": layer, "col": col, "hash": hash, "path": "",
-                        "w": thumb.width, "h": thumb.height,
-                    }).to_string());
+                    bridge.send(
+                        &serde_json::json!({
+                            "t": "vizThumb", "layer": layer, "col": col, "hash": hash, "path": "",
+                            "w": thumb.width, "h": thumb.height,
+                        })
+                        .to_string(),
+                    );
                 }
             }
         }
@@ -1761,10 +1812,13 @@ impl App {
         self.slot_thumb_hash.insert((layer, col), hash.to_owned());
         self.slot_thumb_sent.insert((layer, col), hash.to_owned());
         if let Some(bridge) = &self.nota {
-            bridge.send(&serde_json::json!({
-                "t": "vizThumb", "layer": layer, "col": col, "hash": hash,
-                "path": path.to_string_lossy(), "w": w, "h": h,
-            }).to_string());
+            bridge.send(
+                &serde_json::json!({
+                    "t": "vizThumb", "layer": layer, "col": col, "hash": hash,
+                    "path": path.to_string_lossy(), "w": w, "h": h,
+                })
+                .to_string(),
+            );
         }
     }
 
@@ -1775,15 +1829,14 @@ impl App {
         }
         let mut comp = match serde_json::to_value(&self.comp) {
             Ok(v) => v,
-            Err(e) => { eprintln!("openVJ: viz save failed: {e}"); return; }
+            Err(e) => {
+                eprintln!("openVJ: viz save failed: {e}");
+                return;
+            }
         };
         crate::viz::paths_relative(&mut comp, media_dirs);
         let uids = Self::saved_uid_map(uids, &self.layout_uids, self.comp.layers.len());
-        eprintln!(
-            "openVJ: viz save {} clips, {} layers",
-            self.comp.all_clips().count(),
-            self.comp.layers.len()
-        );
+        eprintln!("openVJ: viz save {} clips, {} layers", self.comp.all_clips().count(), self.comp.layers.len());
         let doc = serde_json::json!({
             "version": 1,
             "layout_uids": uids,
@@ -1791,7 +1844,10 @@ impl App {
         });
         let text = match serde_json::to_string_pretty(&doc) {
             Ok(t) => t,
-            Err(e) => { eprintln!("openVJ: viz save failed: {e}"); return; }
+            Err(e) => {
+                eprintln!("openVJ: viz save failed: {e}");
+                return;
+            }
         };
         let target = std::path::Path::new(path);
         if let Some(dir) = target.parent()
@@ -1812,8 +1868,7 @@ impl App {
                     self.clear_history();
                     eprintln!("openVJ: viz save cleared {had} visual history step(s)");
                 }
-                if gc
-                    && let Some(media_dir) = Path::new(path).parent().map(|d| d.join("media")).filter(|d| d.is_dir())
+                if gc && let Some(media_dir) = Path::new(path).parent().map(|d| d.join("media")).filter(|d| d.is_dir())
                 {
                     let removed = crate::viz::gc_media(&media_dir, &comp);
                     if removed > 0 {
@@ -1854,8 +1909,10 @@ impl App {
         self.comp = Composition::new(w, h, layers, 1);
         self.layout_uids.clear();
         self.selected = None;
+        self.preview = PreviewTransport::default();
         self.selected_layer = 0;
         self.last_column = None;
+        self.queued_column = None;
         self.nota_queue.clear();
         self.clear_history();
         self.collect_garbage();
@@ -1869,7 +1926,10 @@ impl App {
     fn viz_load(&mut self, path: &str, media_dir: &str) {
         let text = match std::fs::read_to_string(path) {
             Ok(t) => t,
-            Err(_) => { eprintln!("openVJ: no saved visuals at {path}"); return; }
+            Err(_) => {
+                eprintln!("openVJ: no saved visuals at {path}");
+                return;
+            }
         };
         let Ok(doc) = serde_json::from_str::<serde_json::Value>(&text) else {
             eprintln!("openVJ: viz file is not valid JSON");
@@ -1889,6 +1949,7 @@ impl App {
                     .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
                     .unwrap_or_default();
                 self.selected = None;
+                self.preview = PreviewTransport::default();
                 self.prewarm = Self::effect_queue(&self.comp);
                 self.grid_dirty = true;
                 self.props_dirty = true;
@@ -1975,15 +2036,13 @@ impl App {
         let mut state = match self.project.take() {
             Some(state) => state,
             // Save As onto an existing project: keep the sections this app does not own.
-            None if crate::project::is_project(path) && path.exists() => {
-                match crate::project::inspect(path) {
-                    Ok(state) => state,
-                    Err(e) => {
-                        self.set_status(format!("Could not save over {}: {e}", path.display()));
-                        return;
-                    }
+            None if crate::project::is_project(path) && path.exists() => match crate::project::inspect(path) {
+                Ok(state) => state,
+                Err(e) => {
+                    self.set_status(format!("Could not save over {}: {e}", path.display()));
+                    return;
                 }
-            }
+            },
             None => crate::project::new_state(),
         };
         match crate::project::save(path, &self.comp, &mut state) {
@@ -2148,12 +2207,11 @@ impl App {
         }
         self.collect_garbage();
         self.selected = Some((layer, col));
+        self.preview = PreviewTransport::default();
         self.selected_layer = layer;
         self.grid_dirty = true;
         self.props_dirty = true;
-        if announce
-            && let Some(path) = audio_path
-        {
+        if announce && let Some(path) = audio_path {
             self.nota_pair_audio(layer, col, &path);
         }
     }
@@ -2163,9 +2221,7 @@ impl App {
     fn nota_pair_audio(&self, layer: usize, col: usize, path: &Path) {
         let Some(bridge) = self.nota.as_ref().filter(|b| b.connected()) else { return };
         let Ok(quoted) = serde_json::to_string(&path.to_string_lossy()) else { return };
-        bridge.send(&format!(
-            "{{\"t\":\"vizMediaAudio\",\"layer\":{layer},\"col\":{col},\"path\":{quoted}}}"
-        ));
+        bridge.send(&format!("{{\"t\":\"vizMediaAudio\",\"layer\":{layer},\"col\":{col},\"path\":{quoted}}}"));
         eprintln!("openVJ: NOTA pair audio {layer}:{col} {}", path.display());
     }
 
@@ -2262,8 +2318,34 @@ impl App {
             .enumerate()
             .filter_map(|(i, l)| l.overlay.as_ref().filter(|o| o.visible()).map(|o| (o.clip.id, i)))
             .collect();
+        // A selected video is decoded even when it is not playing, so the Preview monitor
+        // shows it instead of a stale frame. Manual scrub time wins when the user took over.
+        // The manual preview has one reusable decoder, so a different clip must close it.
+        let manual_preview_clip = (!self.preview.follow).then(|| self.selected_clip_id()).flatten();
+        if manual_preview_clip != self.preview_media_clip {
+            self.decoders.remove(&openvj_render::PREVIEW_MEDIA);
+            self.preview_media_clip = manual_preview_clip;
+        }
+        let preview_job: Option<(ClipId, PathBuf, VideoInfo, f64)> = self
+            .selected
+            .and_then(|(l, c)| self.comp.clip(l, c))
+            .filter(|clip| matches!(clip.source, ClipSource::Video { .. }))
+            .and_then(|clip| {
+                let manual = !self.preview.follow;
+                if !manual && live.contains_key(&clip.id) {
+                    return None;
+                }
+                let ClipSource::Video { path } = &clip.source else { return None };
+                let Media::Ready { video: Some(info), .. } = self.media.get(&clip.id)? else { return None };
+                let time = if manual { self.preview.time } else { self.preview_live_time(now, beat).unwrap_or(0.0) };
+                let target = if manual { openvj_render::PREVIEW_MEDIA } else { clip.id };
+                Some((target, path.clone(), *info, time))
+            });
+        let preview_id = preview_job.as_ref().map(|j| j.0);
         self.decoders.retain(|id, (started, _)| {
-            overlays.contains_key(id) && *started < 0.0 || live.get(id).map(|l| l.0.started_at) == Some(*started)
+            preview_id == Some(*id)
+                || overlays.contains_key(id) && *started < 0.0
+                || live.get(id).map(|l| l.0.started_at) == Some(*started)
         });
         let jobs: Vec<(ClipId, f64, usize, Option<Playing>)> = live
             .into_iter()
@@ -2301,6 +2383,41 @@ impl App {
                 }
             }
             match &mut self.decoders.get_mut(&id).expect("decoder just ensured").1 {
+                Player::Ffmpeg(dec) => {
+                    let (w, h) = (dec.width, dec.height);
+                    if let Some(frame) = dec.frame_at(time) {
+                        self.engine.set_media_frame(id, w, h, frame);
+                    }
+                }
+                Player::Dxv(dec) => {
+                    if let Some(frame) = dec.frame_at(time) {
+                        self.engine.set_media_bc(id, &bc_frame(&frame));
+                    }
+                }
+                Player::Hap(dec) => {
+                    if let Some(frame) = dec.frame_at(time) {
+                        self.engine.set_media_bc(id, &hap_bc_frame(&frame));
+                    }
+                }
+            }
+        }
+
+        if let Some((id, path, info, time)) = preview_job {
+            if !self.decoders.contains_key(&id) {
+                match self.open_player(&path, info) {
+                    Ok(player) => {
+                        self.decoders.insert(id, (f64::NEG_INFINITY, player));
+                    }
+                    Err(e) => {
+                        let msg = format!("{e:#}");
+                        self.set_status(format!("Could not play video: {msg}"));
+                        self.media.insert(id, Media::Failed(msg));
+                        self.grid_dirty = true;
+                        return;
+                    }
+                }
+            }
+            match &mut self.decoders.get_mut(&id).expect("preview decoder just ensured").1 {
                 Player::Ffmpeg(dec) => {
                     let (w, h) = (dec.width, dec.height);
                     if let Some(frame) = dec.frame_at(time) {
@@ -2437,6 +2554,55 @@ impl App {
 
     // ---------------------------------------------------------------- frame loop
 
+    /// The Preview request for this frame. Manual mode advances its own playhead and never
+    /// feeds back into the composition.
+    fn preview_request(&mut self, dt: f64) -> openvj_render::PreviewRequest {
+        use openvj_render::PreviewRequest;
+        let Some((layer, col)) = self.selected else { return PreviewRequest::auto(None) };
+        let Some(clip) = self.comp.clip(layer, col) else { return PreviewRequest::auto(None) };
+        if self.preview.follow {
+            return PreviewRequest::auto(Some(clip.id));
+        }
+        let Some(len) = clip.length() else {
+            // Live inputs have no playhead to scrub; follow them instead.
+            return PreviewRequest::auto(Some(clip.id));
+        };
+        let start = clip.source_start(len);
+        let content = clip.source_content(len).max(0.01);
+        let reverse = clip.direction == PlaybackDirection::Reverse;
+        if self.preview.playing {
+            let step = dt.max(0.0) * clip.speed.max(0.01) as f64;
+            self.preview.time += if reverse { -step } else { step };
+        }
+        // Keep the manual playhead inside the source window, wrapping for loops and
+        // holding the end for play-once clips.
+        let mut rel = self.preview.time - start;
+        match clip.play_mode {
+            PlayMode::Loop | PlayMode::Bounce | PlayMode::Random => {
+                rel = rel.rem_euclid(content);
+                self.preview.time = start + rel;
+            }
+            PlayMode::OnceClear | PlayMode::OnceHold => {
+                if rel >= content {
+                    rel = content;
+                    self.preview.time = start + rel;
+                    self.preview.playing = false;
+                } else if rel < 0.0 {
+                    rel = 0.0;
+                    self.preview.time = start;
+                    self.preview.playing = false;
+                }
+            }
+        }
+        if matches!(clip.source, ClipSource::Video { .. }) {
+            // A separate texture, so scrubbing a video that is also on screen cannot change
+            // the output's frame.
+            PreviewRequest::manual_media(clip.id, self.preview.time, openvj_render::PREVIEW_MEDIA)
+        } else {
+            PreviewRequest::manual(clip.id, self.preview.time)
+        }
+    }
+
     pub fn frame(&mut self, ui: &MainWindow, out: &OutputWindow) -> bool {
         let now = self.now();
         let dt = (now - self.last_frame).clamp(0.0, 0.25) as f32;
@@ -2451,9 +2617,20 @@ impl App {
         }
         self.viz_poll(now);
         let live = self.comp.live_clip_ids();
+        let queued_layers = self.comp.layers.iter().filter(|l| l.is_queued()).count();
         self.comp.tick(now, beat);
-        if self.comp.live_clip_ids() != live {
-            self.grid_dirty = true; // A play-once clip ended.
+        if self.comp.live_clip_ids() != live
+            || self.comp.layers.iter().filter(|l| l.is_queued()).count() != queued_layers
+        {
+            self.grid_dirty = true; // A play-once clip ended or a queued launch fired.
+        }
+        if let Some(col) = self.queued_column
+            && !self.comp.layers.iter().any(|l| l.is_queued())
+        {
+            // The scene's quantum arrived: it is now the active column.
+            self.last_column = Some(col);
+            self.queued_column = None;
+            self.grid_dirty = true;
         }
         self.poll_loads();
         let dbeats = self.last_beat.map_or(0.0, |b| (beat - b).max(0.0));
@@ -2477,14 +2654,17 @@ impl App {
         // The preview monitor only exists in the editor: do not render it when the editor is
         // hidden (the output-only path).
         let preview =
-            if ui_visible { self.selected.and_then(|(l, c)| self.comp.clip(l, c)).map(|c| c.id) } else { None };
+            if ui_visible { self.preview_request(dt as f64) } else { openvj_render::PreviewRequest::auto(None) };
         // Keep the Syphon server discoverable while hidden; a receiving client then forces
         // rendering again instead of leaving it with a frozen frame.
         self.share_out.before_render(&mut self.engine);
         // A pending Session grid still is a reason to render even when every visual surface is
         // hidden. Library art does not force frames: the editor is closed, so it can wait.
-        let render_needed = ui_visible || output_visible || self.mapping_window_open
-            || self.share_out.is_receiving() || !self.slot_thumb_jobs.is_empty();
+        let render_needed = ui_visible
+            || output_visible
+            || self.mapping_window_open
+            || self.share_out.is_receiving()
+            || !self.slot_thumb_jobs.is_empty();
         if render_needed && dt as f64 > 1.5 / self.target_fps.get().max(15) as f64 {
             self.dropped_frames = self.dropped_frames.saturating_add(1);
         }
@@ -2496,7 +2676,7 @@ impl App {
         if render_needed {
             match player_shown {
                 Some(shown) => self.engine.render(shown, now, &self.inputs, None),
-                None => self.engine.render(&self.comp, now, &self.inputs, preview),
+                None => self.engine.render_preview(&self.comp, now, &self.inputs, preview),
             }
         }
         let render_ms = if render_needed {
@@ -2685,6 +2865,7 @@ impl App {
             ui.invoke_focus_keys();
         }
         self.sync_params(ui);
+        self.sync_preview(ui);
         if let Some(tab) = self.tab_request.take() {
             ui.set_props_tab(tab);
         }
@@ -2765,11 +2946,7 @@ impl App {
             self.render_avg_ms = 0.0;
             self.set_render_scale(1.0, now);
         }
-        self.set_status(if fixed {
-            "Fixed output resolution"
-        } else {
-            "Adaptive render scale"
-        });
+        self.set_status(if fixed { "Fixed output resolution" } else { "Adaptive render scale" });
     }
 
     /// One pathological generator or effect must not freeze the app: when frames stay far over
@@ -2837,11 +3014,7 @@ impl App {
                     target
                 };
                 let error = target - predicted;
-                let beat = if !sample.playing || error.abs() > 0.25 {
-                    target
-                } else {
-                    predicted + error * 0.08
-                };
+                let beat = if !sample.playing || error.abs() > 0.25 { target } else { predicted + error * 0.08 };
                 self.nota_slew_max = self.nota_slew_max.max((beat - predicted).abs());
                 self.nota_beat = Some(beat);
                 let shown = (sample.bpm * 10.0).round() / 10.0;
@@ -3099,6 +3272,22 @@ impl App {
                 let reset = DEFAULT_CLIP_SECS / MAX_DURATION;
                 rows.push(fixed_row(DURATION_INDEX, "Duration", d / MAX_DURATION, reset, format!("{d:.1} s")));
             }
+            rows.push(fixed_row(OPACITY_INDEX, "Opacity", clip.opacity, 1.0, pct(clip.opacity)));
+            if let Some(len) = clip.length() {
+                let start = clip.source_start(len);
+                let end = start + clip.source_content(len);
+                let cue = clip.cue_secs();
+                let span = trim_range(clip);
+                rows.push(fixed_row(
+                    IN_INDEX,
+                    "In",
+                    (start as f32 / span).clamp(0.0, 1.0),
+                    0.0,
+                    format!("{start:.2} s"),
+                ));
+                rows.push(fixed_row(OUT_INDEX, "Out", (end as f32 / span).clamp(0.0, 1.0), 1.0, format!("{end:.2} s")));
+                rows.push(fixed_row(CUE_INDEX, "Cue", (cue as f32 / span).clamp(0.0, 1.0), 0.0, format!("{cue:.2} s")));
+            }
         }
         for row in rows.iter_mut().filter(|r| r.modulatable) {
             row.restartable = true;
@@ -3161,12 +3350,17 @@ impl App {
             }
         }
 
+        let queued_columns: HashSet<usize> = self.comp.layers.iter().filter_map(|l| l.pending_column()).collect();
         let columns: Vec<ColumnData> = self
             .comp
             .columns
             .iter()
             .enumerate()
-            .map(|(i, c)| ColumnData { name: c.name.as_str().into(), active: self.last_column == Some(i) })
+            .map(|(i, c)| ColumnData {
+                name: c.name.as_str().into(),
+                active: self.last_column == Some(i),
+                queued: queued_columns.contains(&i),
+            })
             .collect();
         update_model(&self.columns_model, columns);
         let decks: Vec<DeckData> = self
@@ -3185,13 +3379,18 @@ impl App {
         for (row, li) in (0..n).rev().enumerate() {
             let layer = &self.comp.layers[li];
             let playing = layer.playing_column();
+            let queued = layer.pending_column();
+            let stop_queued = layer.pending.is_some_and(|p| p.clip_id.is_none());
+            let fading = layer.fade.and_then(|f| f.from).and_then(|p| layer.column_of(p.clip_id));
             let cells: Vec<CellData> = layer
                 .clips
                 .iter()
                 .enumerate()
                 .map(|(ci, clip)| {
                     let selected = self.selected == Some((li, ci));
-                    let Some(clip) = clip else { return CellData { selected, ..Default::default() } };
+                    let Some(clip) = clip else {
+                        return CellData { selected, ..Default::default() };
+                    };
                     let thumb = self.thumbs.get(&clip.id).cloned();
                     let media = self.media.get(&clip.id);
                     CellData {
@@ -3201,6 +3400,8 @@ impl App {
                         thumb: thumb.unwrap_or_default(),
                         filled: true,
                         playing: playing == Some(ci),
+                        fading: fading == Some(ci),
+                        queued: queued == Some(ci) || (stop_queued && playing == Some(ci)),
                         selected,
                         loading: matches!(media, Some(Media::Loading)),
                         error: matches!(media, Some(Media::Failed(_))),
@@ -3251,6 +3452,50 @@ impl App {
         file.unwrap_or_else(|| self.comp.name.clone())
     }
 
+    /// The Preview transport row: its time and position, every UI frame.
+    fn sync_preview(&self, ui: &MainWindow) {
+        let now = self.now();
+        let beat = self.comp.beat_at(now);
+        let clip = self.selected.and_then(|(l, c)| self.comp.clip(l, c));
+        let mut time =
+            if self.preview.follow { self.preview_live_time(now, beat).unwrap_or(0.0) } else { self.preview.time };
+        let (start, content, len) = clip.map_or((0.0, 0.0, None), |c| {
+            let len = c.length();
+            let start = len.map_or(0.0, |l| c.source_start(l));
+            let content = len.map_or(0.0, |l| c.source_content(l));
+            (start, content, len)
+        });
+        if content <= 0.0 {
+            time = 0.0;
+        } else {
+            // Follow mode reads the free-running clock, which runs on for generators. Show
+            // the position inside the clip's own window, like the renderer wraps it.
+            let mut rel = time - start;
+            rel = match clip.map(|c| c.play_mode) {
+                Some(PlayMode::Loop | PlayMode::Bounce | PlayMode::Random) => rel.rem_euclid(content),
+                _ => rel.clamp(0.0, content),
+            };
+            time = start + rel;
+        }
+        let at = if content > 0.0 { ((time - start) / content).clamp(0.0, 1.0) as f32 } else { 0.0 };
+        let selected_id = clip.map(|c| c.id);
+        let playing = self.selected.and_then(|(l, _)| {
+            let active = self.comp.layers.get(l)?.active?;
+            Some((active.clip_id, active.paused.is_some()))
+        });
+        ui.set_clip_playing(selected_id.is_some() && playing.is_some_and(|(id, _)| Some(id) == selected_id));
+        ui.set_clip_paused(
+            selected_id.is_some() && playing.is_some_and(|(id, paused)| Some(id) == selected_id && paused),
+        );
+        ui.set_preview_playing(if self.preview.follow { true } else { self.preview.playing });
+        ui.set_preview_follow(self.preview.follow);
+        ui.set_preview_has_length(len.is_some());
+        ui.set_preview_at(at);
+        ui.set_preview_time(
+            if len.is_some() { format!("{time:.1}s / {:.1}s", start + content) } else { "live".into() }.into(),
+        );
+    }
+
     fn sync_props(&mut self, ui: &MainWindow) {
         let clip = self.selected.and_then(|(l, c)| self.comp.clip(l, c));
         ui.set_clip_valid(clip.is_some());
@@ -3262,6 +3507,7 @@ impl App {
         if let Some(clip) = clip {
             let kind = clip.source.kind_label();
             let (l, c) = self.selected.unwrap();
+            ui.set_clip_midi_prefix(format!("p:clip:{l}:{c}:").into());
             let kind_name = match kind {
                 "gen" => "generator",
                 other => other,
@@ -3309,9 +3555,24 @@ impl App {
             ui.set_clip_router_input(current);
             ui.set_clip_trigger(clip.trigger.index() as i32);
             ui.set_clip_synced(clip.sync_beats.is_some());
+            ui.set_clip_direction(clip.direction.index() as i32);
+            ui.set_clip_launch_snap(clip.quantize.map_or(0, |q| q.index() as i32 + 1));
+            let active_clip = self.comp.layers.get(l).and_then(|ly| ly.active).map(|p| p.clip_id);
+            ui.set_clip_playing(active_clip == Some(clip.id));
+            ui.set_clip_paused(active_clip == Some(clip.id) && self.comp.is_paused(l));
         } else {
             ui.set_preview_label(SharedString::default());
+            ui.set_clip_midi_prefix(SharedString::default());
+            ui.set_clip_playing(false);
+            ui.set_clip_paused(false);
         }
+        let clip_names: Vec<SharedString> = std::iter::once("Auto".into())
+            .chain(LaunchQuantize::ALL.iter().map(|q| SharedString::from(q.name())))
+            .collect();
+        ui.set_clip_snap_names(ModelRc::new(VecModel::from(clip_names)));
+        let comp_names: Vec<SharedString> = LaunchQuantize::ALL.iter().map(|q| SharedString::from(q.name())).collect();
+        ui.set_comp_snap_names(ModelRc::new(VecModel::from(comp_names)));
+        ui.set_comp_launch_snap(self.comp.launch_quantize.index() as i32);
 
         let layer = self.comp.layers.get(self.selected_layer);
         ui.set_layer_valid(layer.is_some());
@@ -3459,9 +3720,29 @@ impl App {
             self.last_column = None;
         }
         self.selected = Some((layer, col));
+        self.preview = PreviewTransport::default();
         self.selected_layer = layer;
         self.grid_dirty = true;
         self.props_dirty = true;
+    }
+
+    /// The preview affordance on a slot (the eye, or right-click): show the clip in the
+    /// Preview monitor and Properties without launching it on its layer.
+    pub fn cell_previewed(&mut self, layer: usize, col: usize) {
+        self.stop_audition();
+        self.tab_request = Some(2);
+        self.selected = Some((layer, col));
+        self.preview = PreviewTransport::default();
+        self.selected_layer = layer;
+        self.grid_dirty = true;
+        self.props_dirty = true;
+    }
+
+    /// Alt+P: preview the selected clip again (and leave the library's audition).
+    pub fn preview_selected(&mut self) {
+        if let Some((layer, col)) = self.selected {
+            self.cell_previewed(layer, col);
+        }
     }
 
     /// The mouse went down on a slot: a Piano clip starts playing now, until it's let go.
@@ -3484,12 +3765,7 @@ impl App {
     }
 
     pub fn cell_right_clicked(&mut self, layer: usize, col: usize) {
-        self.stop_audition();
-        self.tab_request = Some(2);
-        self.selected = Some((layer, col));
-        self.selected_layer = layer;
-        self.grid_dirty = true;
-        self.props_dirty = true;
+        self.cell_previewed(layer, col);
     }
 
     pub fn column_clicked(&mut self, col: usize) {
@@ -3509,7 +3785,12 @@ impl App {
         }
         let now = self.now();
         self.comp.trigger_column(col, now);
-        self.last_column = Some(col);
+        if self.comp.launch_quantize == LaunchQuantize::Off {
+            self.last_column = Some(col);
+            self.queued_column = None;
+        } else {
+            self.queued_column = Some(col);
+        }
         self.grid_dirty = true;
     }
 
@@ -3517,6 +3798,7 @@ impl App {
         let now = self.now();
         self.comp.clear_all(now);
         self.last_column = None;
+        self.queued_column = None;
         self.grid_dirty = true;
     }
 
@@ -3592,6 +3874,7 @@ impl App {
         self.comp.remove_layer(self.selected_layer);
         self.selected_layer = self.selected_layer.min(self.comp.layers.len() - 1);
         self.selected = None;
+        self.preview = PreviewTransport::default();
         self.collect_garbage();
         self.grid_dirty = true;
         self.props_dirty = true;
@@ -3688,7 +3971,9 @@ impl App {
 
     fn after_deck_change(&mut self) {
         self.selected = None;
+        self.preview = PreviewTransport::default();
         self.last_column = None;
+        self.queued_column = None;
         self.slot_thumb_hash.clear();
         self.slot_thumb_sent.clear();
         self.slot_thumb_jobs.clear();
@@ -3711,7 +3996,8 @@ impl App {
     pub fn clip_restart(&mut self) {
         if let Some((l, c)) = self.selected {
             let now = self.now();
-            self.comp.trigger(l, c, now);
+            self.comp.restart(l, c, now);
+            self.preview = PreviewTransport::default();
             self.grid_dirty = true;
         }
     }
@@ -3755,6 +4041,107 @@ impl App {
             clip.sync_beats = synced.then_some(clip.sync_beats.unwrap_or(4.0));
             self.props_dirty = true;
         }
+    }
+
+    pub fn clip_direction(&mut self, i: usize) {
+        if let Some(clip) = self.selected.and_then(|(l, c)| self.comp.clip_mut(l, c)) {
+            clip.direction = PlaybackDirection::from_index(i);
+            self.grid_dirty = true;
+            self.props_dirty = true;
+        }
+    }
+
+    /// Launch snap for the selected clip: 0 = follow the composition, otherwise a
+    /// [`LaunchQuantize`] index.
+    pub fn clip_launch_snap(&mut self, choice: usize) {
+        if let Some(clip) = self.selected.and_then(|(l, c)| self.comp.clip_mut(l, c)) {
+            clip.quantize = (choice > 0).then(|| LaunchQuantize::from_index(choice - 1));
+            self.props_dirty = true;
+        }
+    }
+
+    pub fn comp_launch_snap(&mut self, i: usize) {
+        self.comp.launch_quantize = LaunchQuantize::from_index(i);
+        self.grid_dirty = true;
+        self.props_dirty = true;
+    }
+
+    /// Pause or resume the clip that is playing on the selected clip's layer.
+    pub fn clip_pause_toggle(&mut self) {
+        let Some((l, c)) = self.selected else { return };
+        let Some(clip) = self.comp.clip(l, c) else { return };
+        if self.comp.layers.get(l).and_then(|ly| ly.active).is_none_or(|p| p.clip_id != clip.id) {
+            return;
+        }
+        let now = self.now();
+        let paused = self.comp.is_paused(l);
+        if self.comp.set_paused(l, !paused, now) {
+            self.grid_dirty = true;
+            self.props_dirty = true;
+        }
+    }
+
+    // ---------------------------------------------------------------- preview transport
+
+    /// Pause or resume the Preview monitor. Manual after this point; the output is untouched.
+    pub fn preview_play_toggle(&mut self) {
+        if self.preview.follow {
+            // Take over from wherever the clip is now.
+            let now = self.now();
+            let beat = self.comp.beat_at(now);
+            if let Some(time) = self.preview_live_time(now, beat) {
+                self.preview.time = time;
+            }
+            self.preview.follow = false;
+        }
+        self.preview.playing = !self.preview.playing;
+        self.engine.force_preview_refresh();
+        self.props_dirty = true;
+    }
+
+    /// The Preview clip's local time right now: its layer's playback when it is on screen,
+    /// otherwise the same free-running clock the renderer uses.
+    fn preview_live_time(&self, now: f64, beat: f64) -> Option<f64> {
+        let (layer, col) = self.selected?;
+        let clip = self.comp.clip(layer, col)?;
+        if let Some(p) = self.comp.layers.get(layer)?.active.filter(|p| p.clip_id == clip.id) {
+            return Some(p.time(clip, now, beat).secs);
+        }
+        Some(clip.time_at(now, beat).secs)
+    }
+
+    /// Restart the Preview monitor from the clip's cue point.
+    pub fn preview_restart(&mut self) {
+        let Some(clip) = self.selected.and_then(|(l, c)| self.comp.clip(l, c)) else { return };
+        self.preview.follow = false;
+        self.preview.time = if clip.direction == PlaybackDirection::Reverse {
+            let len = clip.length().unwrap_or(0.0);
+            clip.source_start(len) + clip.source_content(len)
+        } else {
+            clip.cue_secs()
+        };
+        self.preview.playing = true;
+        self.engine.force_preview_refresh();
+        self.props_dirty = true;
+    }
+
+    /// Scrub the Preview monitor to a position, 0..1 through the source window.
+    pub fn preview_scrub(&mut self, at: f32) {
+        let Some(clip) = self.selected.and_then(|(l, c)| self.comp.clip(l, c)) else { return };
+        let Some(len) = clip.length() else { return };
+        let start = clip.source_start(len);
+        let content = clip.source_content(len).max(0.01);
+        self.preview.follow = false;
+        self.preview.time = start + content * at.clamp(0.0, 1.0) as f64;
+        self.engine.force_preview_refresh();
+        self.props_dirty = true;
+    }
+
+    /// Go back to following the selected clip as it plays.
+    pub fn preview_follow(&mut self) {
+        self.preview = PreviewTransport::default();
+        self.engine.force_preview_refresh();
+        self.props_dirty = true;
     }
 
     pub fn layer_side(&mut self, i: usize) {
@@ -3852,6 +4239,7 @@ impl App {
         if let Some((l, c)) = self.selected
             && self.comp.remove_clip(l, c).is_some()
         {
+            self.preview = PreviewTransport::default();
             self.collect_garbage();
             self.grid_dirty = true;
             self.props_dirty = true;
@@ -3942,7 +4330,9 @@ impl App {
 
     pub fn tap(&mut self) {
         // Hosted by Nota, Nota owns the tempo; a local tap must not move the visual clock off it.
-        if self.nota.is_some() { return; }
+        if self.nota.is_some() {
+            return;
+        }
         let now = self.now();
         if self.clock_on {
             return;
@@ -4279,6 +4669,14 @@ impl App {
             };
             return ok.then_some(t);
         };
+        if let Some(rest) = id.strip_prefix("p:clip:") {
+            let parts: Vec<&str> = rest.split(':').collect();
+            let [layer, column, param] = parts[..] else { return None };
+            let layer: usize = layer.parse().ok()?;
+            let column: usize = column.parse().ok()?;
+            let param: usize = param.parse().ok()?;
+            return self.comp.clip(layer, column).map(|_| MidiTarget::ClipParam { layer, column, param });
+        }
         let parts: Vec<&str> = rest.split(':').collect();
         let [scope, owner, index] = parts[..] else { return None };
         let (scope, owner): (i32, i32) = (scope.parse().ok()?, owner.parse().ok()?);
@@ -4506,6 +4904,23 @@ impl App {
                     clip.sync_beats = Some(SYNC_BEATS[i.min(SYNC_BEATS.len() - 1)]);
                 } else if index == DURATION_INDEX {
                     clip.duration = Some(((v * MAX_DURATION * 10.0).round() / 10.0).max(0.1));
+                } else if index == OPACITY_INDEX {
+                    clip.opacity = v.clamp(0.0, 1.0);
+                } else if index == IN_INDEX {
+                    let at = (v * trim_range(clip) * 100.0).round() / 100.0;
+                    clip.in_point = Some(at);
+                    if let Some(out) = clip.out_point
+                        && out <= at
+                    {
+                        clip.out_point = Some(at + 0.01);
+                    }
+                } else if index == OUT_INDEX {
+                    let at = (v * trim_range(clip) * 100.0).round() / 100.0;
+                    let len = clip.length().unwrap_or(at as f64) as f32;
+                    let start = clip.in_point.unwrap_or(0.0);
+                    clip.out_point = Some(at.clamp(start + 0.01, len.max(start + 0.01)));
+                } else if index == CUE_INDEX {
+                    clip.cue_point = Some((v * trim_range(clip) * 100.0).round() / 100.0);
                 } else if let Some(p) = clip.params.get_mut(index) {
                     *p = v;
                 }
@@ -4575,7 +4990,7 @@ impl App {
         if self.slot_thumb_jobs.is_empty() {
             return;
         }
-        self.engine.pause_thumbnails(false);   // a hidden still must not inherit a visible pause
+        self.engine.pause_thumbnails(false); // a hidden still must not inherit a visible pause
         let mut stills = Vec::new();
         self.library.thumbs.take(&mut self.engine, |thumb| {
             if thumb.key.starts_with(SLOT_THUMB_PREFIX) {
@@ -4608,8 +5023,7 @@ impl App {
         // Judge by the profile's frame budget and the real loop interval, not the render
         // call's CPU time alone: GPU load is what makes a show stutter, and at 30 fps a
         // 33 ms interval is healthy, not over budget.
-        let budget = (1.5 / self.target_fps.get().max(15) as f32)
-            .max(crate::library::THUMB_FRAME_BUDGET.as_secs_f32());
+        let budget = (1.5 / self.target_fps.get().max(15) as f32).max(crate::library::THUMB_FRAME_BUDGET.as_secs_f32());
         let over_budget = self.render_avg_ms > budget * 1000.0 || self.frame_time > budget;
         let mut slot_stills = Vec::new();
         self.library.thumbs.pump(&mut self.engine, over_budget, true, |thumb| {
@@ -5027,6 +5441,7 @@ impl App {
 
     fn select_slot(&mut self, layer: usize, col: usize) {
         self.selected = Some((layer, col));
+        self.preview = PreviewTransport::default();
         self.selected_layer = layer;
         self.grid_dirty = true;
         self.props_dirty = true;
@@ -5643,6 +6058,12 @@ fn random_seed() -> u32 {
 }
 
 /// A row without a modulator (speed, transition, analyser settings).
+/// The span the In/Out/Cue bars cover: the clip's own length when it is short enough to
+/// adjust usefully, otherwise the global trim maximum.
+fn trim_range(clip: &Clip) -> f32 {
+    clip.length().map_or(MAX_TRIM, |len| (len as f32).clamp(1.0, MAX_TRIM))
+}
+
 fn fixed_row(index: usize, name: &str, value: f32, reset: f32, display: String) -> ParamData {
     ParamData {
         index: index as i32,
@@ -5746,6 +6167,24 @@ fn describe_target(comp: &Composition, target: MidiTarget) -> String {
         MidiTarget::ClipLaunch { layer, column } => {
             let name = comp.clip(layer, column).map(|c| c.name.clone()).unwrap_or_default();
             format!("Launch {name} ({}, column {})", layer_name(layer), column + 1)
+        }
+        MidiTarget::ClipParam { layer, column, param } => {
+            let clip = comp.clip(layer, column);
+            let name = clip.map_or("clip".to_owned(), |c| c.name.clone());
+            let row = match param {
+                openvj_core::CLIP_SPEED_PARAM => "Speed".to_owned(),
+                openvj_core::CLIP_BEATS_PARAM => "Beats".to_owned(),
+                openvj_core::CLIP_DURATION_PARAM => "Duration".to_owned(),
+                openvj_core::CLIP_OPACITY_PARAM => "Opacity".to_owned(),
+                openvj_core::CLIP_IN_PARAM => "In".to_owned(),
+                openvj_core::CLIP_OUT_PARAM => "Out".to_owned(),
+                openvj_core::CLIP_CUE_PARAM => "Cue".to_owned(),
+                i if i >= openvj_core::CLIP_ISF_PARAM_BASE => {
+                    format!("Parameter {}", i - openvj_core::CLIP_ISF_PARAM_BASE + 1)
+                }
+                i => format!("Parameter {}", i + 1),
+            };
+            format!("{row} of {name} (column {})", column + 1)
         }
         MidiTarget::ColumnLaunch { column } => format!("Launch column {}", column + 1),
         MidiTarget::EffectParam { effect: e, param } => {
@@ -6986,11 +7425,8 @@ fn slot_clip_hash(clip: &Clip) -> String {
     // `apply_macros` writes live macro values into the authoring values every frame. Hash the
     // macro's base (`from`), not its audio-driven output, or a reactive show would re-render
     // every still on every presence poll and stutter the picture.
-    let bases: Vec<(ParamRef, f32)> = c
-        .macros
-        .iter()
-        .flat_map(|m| m.targets.iter().map(|t| (t.param.clone(), t.from)))
-        .collect();
+    let bases: Vec<(ParamRef, f32)> =
+        c.macros.iter().flat_map(|m| m.targets.iter().map(|t| (t.param.clone(), t.from))).collect();
     for (param, base) in bases {
         if let Some(p) = c.param_ref_mut(&param) {
             *p = base;
@@ -7040,7 +7476,7 @@ mod render_scale_tests {
 
 #[cfg(test)]
 mod uid_map_tests {
-    use super::{slot_clip_hash, App};
+    use super::{App, slot_clip_hash};
     use openvj_core::{ClipSource, Composition, GeneratorKind, MacroTarget, ModInputs, ParamRef};
 
     #[test]

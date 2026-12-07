@@ -57,6 +57,105 @@ impl PlayMode {
     }
 }
 
+/// Which way a clip plays through its source. Speed stays positive; the direction says
+/// whether the playhead moves forwards or backwards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaybackDirection {
+    #[default]
+    Forward,
+    Reverse,
+}
+
+impl PlaybackDirection {
+    pub const ALL: [PlaybackDirection; 2] = [PlaybackDirection::Forward, PlaybackDirection::Reverse];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            PlaybackDirection::Forward => "Forward",
+            PlaybackDirection::Reverse => "Reverse",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|d| *d == self).unwrap()
+    }
+
+    pub fn from_index(i: usize) -> Self {
+        Self::ALL.get(i).copied().unwrap_or_default()
+    }
+}
+
+/// How launches line up with the tempo clock. `Off` launches as soon as the operator clicks;
+/// the others wait for the next boundary and show the clip as queued until it fires.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LaunchQuantize {
+    #[default]
+    Off,
+    /// The next beat.
+    Beat1,
+    /// The next bar, counted as four beats (openVJ has no time signature).
+    Bar1,
+    Bars2,
+    Bars4,
+    Bars8,
+}
+
+impl LaunchQuantize {
+    pub const ALL: [LaunchQuantize; 6] = [
+        LaunchQuantize::Off,
+        LaunchQuantize::Beat1,
+        LaunchQuantize::Bar1,
+        LaunchQuantize::Bars2,
+        LaunchQuantize::Bars4,
+        LaunchQuantize::Bars8,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            LaunchQuantize::Off => "Instant",
+            LaunchQuantize::Beat1 => "1 beat",
+            LaunchQuantize::Bar1 => "1 bar",
+            LaunchQuantize::Bars2 => "2 bars",
+            LaunchQuantize::Bars4 => "4 bars",
+            LaunchQuantize::Bars8 => "8 bars",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|q| *q == self).unwrap()
+    }
+
+    pub fn from_index(i: usize) -> Self {
+        Self::ALL.get(i).copied().unwrap_or_default()
+    }
+
+    /// Length of one quantum in beats. 0 = launch immediately.
+    pub fn quantum_beats(self) -> f64 {
+        match self {
+            LaunchQuantize::Off => 0.0,
+            LaunchQuantize::Beat1 => 1.0,
+            LaunchQuantize::Bar1 => 4.0,
+            LaunchQuantize::Bars2 => 8.0,
+            LaunchQuantize::Bars4 => 16.0,
+            LaunchQuantize::Bars8 => 32.0,
+        }
+    }
+
+    /// The first quantum boundary strictly after `beat`, or `None` when instant.
+    pub fn next_boundary(self, beat: f64) -> Option<f64> {
+        let quantum = self.quantum_beats();
+        if quantum <= 0.0 {
+            return None;
+        }
+        let beat = if beat.is_finite() { beat.max(0.0) } else { 0.0 };
+        // A tiny epsilon lets a click landing on a boundary fire there instead of waiting a
+        // whole extra quantum.
+        Some(((beat - 1e-6) / quantum).ceil() * quantum)
+    }
+}
+
 /// What a clip launches when it finishes a pass, like Resolume's clip Autopilot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -178,20 +277,37 @@ pub struct ClipTime {
 /// * `wrap`: whether looping wraps around (generators run on instead, since their
 ///   animation has no end and wrapping would make it jump).
 /// * `seed`: varies the random jumps between clips.
-pub(crate) fn position(mode: PlayMode, cycles: f64, beats: f64, len: f64, wrap: bool, seed: u64) -> ClipTime {
+/// * `reverse`: the playhead runs from the end towards the start.
+pub(crate) fn position(
+    mode: PlayMode,
+    cycles: f64,
+    beats: f64,
+    len: f64,
+    wrap: bool,
+    seed: u64,
+    reverse: bool,
+) -> ClipTime {
     let cycles = cycles.max(0.0);
     let (pos, ended) = match mode {
-        PlayMode::Loop if wrap => (cycles.fract(), false),
-        PlayMode::Loop => (cycles, false),
+        PlayMode::Loop if wrap => {
+            let p = cycles.fract();
+            (if reverse { 1.0 - p } else { p }, false)
+        }
+        // Generators run on rather than wrapping: reverse simply runs their clock backwards.
+        PlayMode::Loop => (if reverse { -cycles } else { cycles }, false),
         PlayMode::Bounce => {
             let t = cycles.rem_euclid(2.0);
             (if t <= 1.0 { t } else { 2.0 - t }, false)
         }
         PlayMode::Random => {
             let jump = random_unit(seed, beats.max(0.0).floor() as u64);
-            ((jump + cycles).fract(), false)
+            let p = (jump + cycles).fract();
+            (if reverse { 1.0 - p } else { p }, false)
         }
-        PlayMode::OnceClear | PlayMode::OnceHold => (cycles.min(1.0), cycles >= 1.0),
+        PlayMode::OnceClear | PlayMode::OnceHold => {
+            let p = cycles.min(1.0);
+            (if reverse { 1.0 - p } else { p }, cycles >= 1.0)
+        }
     };
     // Stay just inside the clip at its end so the last frame, not the first, is shown.
     let secs = if wrap || mode != PlayMode::Loop { (pos * len).min(len - 1e-6).max(0.0) } else { pos * len };
@@ -213,7 +329,7 @@ mod tests {
     use super::*;
 
     fn at(mode: PlayMode, cycles: f64) -> ClipTime {
-        position(mode, cycles, cycles * 4.0, 10.0, true, 1)
+        position(mode, cycles, cycles * 4.0, 10.0, true, 1, false)
     }
 
     #[test]
@@ -224,7 +340,7 @@ mod tests {
 
     #[test]
     fn generators_run_on_in_loop_mode() {
-        let t = position(PlayMode::Loop, 2.5, 0.0, 10.0, false, 1);
+        let t = position(PlayMode::Loop, 2.5, 0.0, 10.0, false, 1, false);
         assert_eq!(t.secs, 25.0);
     }
 
@@ -246,12 +362,33 @@ mod tests {
 
     #[test]
     fn random_jumps_each_beat_and_plays_on_between() {
-        let a = position(PlayMode::Random, 0.10, 1.2, 10.0, true, 7).secs;
-        let b = position(PlayMode::Random, 0.11, 1.3, 10.0, true, 7).secs;
-        let c = position(PlayMode::Random, 0.12, 2.1, 10.0, true, 7).secs;
+        let a = position(PlayMode::Random, 0.10, 1.2, 10.0, true, 7, false).secs;
+        let b = position(PlayMode::Random, 0.11, 1.3, 10.0, true, 7, false).secs;
+        let c = position(PlayMode::Random, 0.12, 2.1, 10.0, true, 7, false).secs;
         assert!(((b - a).rem_euclid(10.0) - 0.1).abs() < 1e-6, "plays forward within a beat");
         assert!(((c - b).rem_euclid(10.0) - 0.1).abs() > 1e-3, "jumps on the next beat");
         assert!((0.0..10.0).contains(&c));
+    }
+
+    #[test]
+    fn launch_quantize_lands_on_the_next_boundary() {
+        assert_eq!(LaunchQuantize::Off.next_boundary(3.2), None);
+        assert_eq!(LaunchQuantize::Beat1.next_boundary(3.2), Some(4.0));
+        assert_eq!(LaunchQuantize::Bar1.next_boundary(3.2), Some(4.0));
+        assert_eq!(LaunchQuantize::Bar1.next_boundary(4.0), Some(4.0));
+        assert_eq!(LaunchQuantize::Bar1.next_boundary(4.01), Some(8.0));
+        assert_eq!(LaunchQuantize::Bars2.next_boundary(9.0), Some(16.0));
+    }
+
+    #[test]
+    fn reverse_runs_the_clip_backwards() {
+        let t = at(PlayMode::Loop, 0.25);
+        let fwd = position(PlayMode::Loop, 0.25, 1.0, 10.0, true, 1, false);
+        let rev = position(PlayMode::Loop, 0.25, 1.0, 10.0, true, 1, true);
+        assert!((t.secs - 2.5).abs() < 1e-9);
+        assert!((rev.secs - (10.0 - fwd.secs)).abs() < 1e-6);
+        let end = position(PlayMode::OnceHold, 0.25, 0.0, 10.0, true, 1, true);
+        assert!((end.secs - 7.5).abs() < 1e-9);
     }
 
     #[test]

@@ -4,6 +4,16 @@ All notable changes to openVJ are listed here. Versions follow [Semantic Version
 
 Each version's section is also its GitHub release notes: `scripts/release-notes.sh <version>` prints them, and the release workflow sets them, with the title "openVJ v<version>", when a release is published. Add a section here before tagging a version.
 
+## [Unreleased]
+
+### Clip system
+
+- Preview and play are separate: the P badge or right-click previews a clip without changing the output, and the Preview monitor has its own play/pause, cue and scrub.
+- Launch quantization: Instant, 1 beat, 1 bar, 2, 4 or 8 bars, set on the composition with a per-clip override. Queued launches show a Q badge and are last-click-wins.
+- Reverse playback, in/out/cue points, and per-clip opacity, all saved in the composition and `.syntetika` projects.
+- Clip parameters can be mapped to MIDI controllers per slot.
+- Windows Save/Open start in `Documents\Syntetika Projects`, and the overwrite confirmation is brought to the front instead of hiding behind other windows.
+
 ## [0.1.0] - 2026-11-09
 
 The first release of openVJ: an open-source, layer-based VJ mixer for macOS, modelled on Resolume.

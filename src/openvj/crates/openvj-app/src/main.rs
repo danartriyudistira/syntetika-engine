@@ -2,6 +2,17 @@
 
 mod app;
 mod browser;
+#[cfg(windows)]
+mod dialog_watch;
+#[cfg(not(windows))]
+mod dialog_watch {
+    pub struct Watcher;
+    impl Watcher {
+        pub fn start() -> Self {
+            Self
+        }
+    }
+}
 mod discover;
 mod finder_drop;
 mod history;
@@ -35,14 +46,14 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use openvj_core::Composition;
 use openvj_render::{Engine, wgpu};
-use slint::{ComponentHandle, LogicalSize, PhysicalPosition, PhysicalSize, Timer, TimerMode};
 use slint::winit_030::{
     EventResult, WinitWindowAccessor,
     winit::event::{ElementState, WindowEvent},
     winit::keyboard::{Key, NamedKey},
 };
+use slint::{ComponentHandle, LogicalSize, PhysicalPosition, PhysicalSize, Timer, TimerMode};
 
-use app::{recommended_performance_mode, App};
+use app::{App, recommended_performance_mode};
 
 slint::include_modules!();
 
@@ -62,9 +73,9 @@ fn output_geometry(out: &OutputWindow) -> Option<OutputGeometry> {
 /// Winit resets the window level while toggling native fullscreen; `always-on-top` must be
 /// put back explicitly or the output would fall behind other apps after Esc.
 fn keep_output_on_top(out: &OutputWindow) {
-    let _ = out.window().with_winit_window(|w| {
-        w.set_window_level(slint::winit_030::winit::window::WindowLevel::AlwaysOnTop)
-    });
+    let _ = out
+        .window()
+        .with_winit_window(|w| w.set_window_level(slint::winit_030::winit::window::WindowLevel::AlwaysOnTop));
 }
 
 /// Exiting macOS native fullscreen animates for a moment; setting the frame too early is
@@ -78,7 +89,7 @@ fn restore_output_geometry(
     Timer::single_shot(Duration::from_millis(800), move || {
         let Some(out) = out.upgrade() else { return };
         if out.window().is_fullscreen() {
-            restoring.set(false);   // the user went fullscreen again
+            restoring.set(false); // the user went fullscreen again
             return;
         }
         out.window().set_maximized(false);
@@ -168,7 +179,28 @@ fn comp_dialog() -> rfd::FileDialog {
     rfd::FileDialog::new()
         .add_filter("Syntetika Visual project", &[crate::project::EXTENSION])
         .add_filter("openVJ composition", &["json"])
+        .add_filter("All files", &["*"])
         .set_title("Syntetika Visual project")
+}
+
+/// The folder projects are kept in. Starting here avoids the Windows shell's Downloads
+/// folder, which can sit on "Working on it..." forever when a thumbnail handler hangs.
+fn project_dir(app: &Rc<RefCell<App>>) -> Option<PathBuf> {
+    if let Some(dir) = app.try_borrow().ok().and_then(|a| a.file()).and_then(|p| p.parent().map(PathBuf::from))
+        && !dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Downloads"))
+    {
+        return Some(dir);
+    }
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from)?;
+    for base in [home.join("Documents"), home.join("OneDrive").join("Documents")] {
+        let dir = base.join("Syntetika Projects");
+        if dir.is_dir() {
+            return Some(dir);
+        }
+    }
+    let dir = home.join("Documents").join("Syntetika Projects");
+    let _ = std::fs::create_dir_all(&dir);
+    Some(dir)
 }
 
 fn playlist_dialog() -> rfd::FileDialog {
@@ -178,6 +210,9 @@ fn playlist_dialog() -> rfd::FileDialog {
 /// Opens Syntetika projects, openVJ compositions and Resolume ones.
 fn open_dialog() -> rfd::FileDialog {
     rfd::FileDialog::new()
+        // Keep this first: some Windows file dialogs remember the previous filter and
+        // otherwise hide a perfectly valid .syntetika file until its name is typed.
+        .add_filter("All files", &["*"])
         .add_filter("Syntetika project", &[crate::project::EXTENSION])
         .add_filter("All projects and compositions", &[crate::project::EXTENSION, "json", "avc"])
         .add_filter("openVJ composition", &["json"])
@@ -262,10 +297,7 @@ fn main() -> Result<()> {
             Ok(shader) => {
                 openvj_core::effect_folders::rescan_now();
                 let loaded = app.borrow_mut().assign_isf_generator_at(0, 0, &shader.id);
-                eprintln!(
-                    "openVJ: HTML test {} ({} inputs) loaded={loaded}",
-                    shader.name, shader.inputs
-                );
+                eprintln!("openVJ: HTML test {} ({} inputs) loaded={loaded}", shader.name, shader.inputs);
             }
             Err(e) => eprintln!("openVJ: HTML test failed: {e}"),
         }
@@ -358,6 +390,12 @@ fn main() -> Result<()> {
     on!(on_cell_pressed, |a, l: i32, c: i32| a.cell_pressed(l as usize, c as usize));
     on!(on_cell_released, |a, l: i32, c: i32| a.cell_released(l as usize, c as usize));
     on!(on_cell_right_clicked, |a, l: i32, c: i32| a.cell_right_clicked(l as usize, c as usize));
+    on!(on_cell_previewed, |a, l: i32, c: i32| a.cell_previewed(l as usize, c as usize));
+    on!(on_preview_selected, |a| a.preview_selected());
+    on!(on_preview_play_toggled, |a| a.preview_play_toggle());
+    on!(on_preview_restart, |a| a.preview_restart());
+    on!(on_preview_scrub, |a, v: f32| a.preview_scrub(v));
+    on!(on_preview_follow_clicked, |a| a.preview_follow());
     on!(on_column_clicked, |a, c: i32| a.column_clicked(c as usize));
     on!(on_layer_selected, |a, l: i32| a.select_layer(l));
     on!(on_layer_opacity, |a, l: i32, v: f32| a.layer_opacity(l, v));
@@ -414,10 +452,7 @@ fn main() -> Result<()> {
                 Ok(shader) => {
                     openvj_core::effect_folders::rescan_now();
                     if let Ok(mut a) = app.try_borrow_mut() {
-                        a.status_message(&format!(
-                            "Compiling {} ({} controls)…",
-                            shader.name, shader.inputs
-                        ));
+                        a.status_message(&format!("Compiling {} ({} controls)…", shader.name, shader.inputs));
                     }
                     let app_compile = app.clone();
                     // Let the status paint before the first GPU compile; heavy shaders can
@@ -669,6 +704,10 @@ fn main() -> Result<()> {
     on!(on_clip_renamed, |a, t: slint::SharedString| a.clip_renamed(&t));
     on!(on_clip_remove, |a| a.clip_remove());
     on!(on_clip_restart, |a| a.clip_restart());
+    on!(on_clip_pause_toggled, |a| a.clip_pause_toggle());
+    on!(on_clip_direction_picked, |a, i: i32| a.clip_direction(i.max(0) as usize));
+    on!(on_clip_launch_snap_picked, |a, i: i32| a.clip_launch_snap(i.max(0) as usize));
+    on!(on_comp_launch_snap_picked, |a, i: i32| a.comp_launch_snap(i.max(0) as usize));
     on!(on_layer_renamed, |a, t: slint::SharedString| a.layer_renamed(&t));
     on!(on_clip_play_mode_picked, |a, i: i32| a.clip_play_mode(i.max(0) as usize));
     on!(on_clip_autopilot_picked, |a, i: i32| a.clip_autopilot(i.max(0) as usize));
@@ -707,18 +746,55 @@ fn main() -> Result<()> {
     }
     {
         let (app, w, o) = (app.clone(), w.clone(), o.clone());
+        // Own the native dialog to the editor window. Without this Windows can create the
+        // file dialog (and its replace confirmation) behind other apps, which looks frozen.
+        let parent = ui.window().window_handle();
         ui.on_open_comp(move || {
-            if let Some(path) = open_dialog().pick_file() {
+            let mut dialog = open_dialog().set_parent(&parent);
+            if let Some(dir) = project_dir(&app) {
+                dialog = dialog.set_directory(dir);
+            }
+            let _watch = dialog_watch::Watcher::start();
+            if let Some(path) = dialog.pick_file() {
                 with_app(&app, &w, &o, |a| a.open(&path));
             }
         });
     }
     {
         let (app, w, o) = (app.clone(), w.clone(), o.clone());
+        let parent = ui.window().window_handle();
         ui.on_save_comp(move || {
             let current = app.try_borrow().ok().and_then(|a| a.file());
-            let path = current.or_else(|| comp_dialog().set_file_name("project.syntetika").save_file());
+            let path = current.or_else(|| {
+                let mut dialog = comp_dialog().set_parent(&parent);
+                if let Some(dir) = project_dir(&app) {
+                    dialog = dialog.set_directory(dir);
+                }
+                let _watch = dialog_watch::Watcher::start();
+                dialog.set_file_name("project.syntetika").save_file()
+            });
             if let Some(path) = path {
+                with_app(&app, &w, &o, |a| a.save(&path));
+            }
+        });
+    }
+    {
+        let (app, w, o) = (app.clone(), w.clone(), o.clone());
+        let parent = ui.window().window_handle();
+        ui.on_save_comp_as(move || {
+            let current = app.try_borrow().ok().and_then(|a| a.file());
+            let dir = project_dir(&app);
+            let name = current
+                .as_ref()
+                .and_then(|p| p.file_name().and_then(|n| n.to_str()))
+                .unwrap_or("project.syntetika")
+                .to_owned();
+            let mut dialog = comp_dialog().set_parent(&parent);
+            if let Some(dir) = dir {
+                dialog = dialog.set_directory(dir);
+            }
+            let _watch = dialog_watch::Watcher::start();
+            if let Some(path) = dialog.set_file_name(name).save_file() {
                 with_app(&app, &w, &o, |a| a.save(&path));
             }
         });
@@ -1137,11 +1213,7 @@ fn main() -> Result<()> {
                 eprintln!("openVJ: output fullscreen off");
                 keep_output_on_top(&out);
                 output_restoring_cb.set(true);
-                restore_output_geometry(
-                    o.clone(),
-                    output_saved_geometry_cb.get(),
-                    Rc::clone(&output_restoring_cb),
-                );
+                restore_output_geometry(o.clone(), output_saved_geometry_cb.get(), Rc::clone(&output_restoring_cb));
             }
             output_fullscreen_was_cb.set(fullscreen);
             if fullscreen {
@@ -1228,8 +1300,7 @@ fn main() -> Result<()> {
 
     // Nota starts the engine as a background visual backend: its editor window stays hidden
     // until View ▸ OpenVJ asks for it. Running openVJ by hand still shows the editor.
-    let ui_hidden = std::env::var_os("SYNTETIKA_UI_HIDDEN").is_some()
-        && std::env::var_os("OPENVJ_SNAPSHOT").is_none();
+    let ui_hidden = std::env::var_os("SYNTETIKA_UI_HIDDEN").is_some() && std::env::var_os("OPENVJ_SNAPSHOT").is_none();
     if !ui_hidden {
         ui.show()?;
         app.borrow_mut().ui_shown(true);

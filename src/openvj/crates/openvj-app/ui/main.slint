@@ -1,7 +1,7 @@
 import { LineEdit, ScrollView, ListView } from "std-widgets.slint";
 import { Theme, CloseIcon } from "theme.slint";
 import { Scope, ModNames, AudioLevels, MidiLearn, ParamData, EffectData, CellData, LayerData, ColumnData, DeckData, BrowserItem } from "state.slint";
-import { Fader, ToggleButton, FlatButton, BlendPicker, PanelTitle, Monitor, BandMeters, MidiSpot } from "controls.slint";
+import { Fader, ToggleButton, FlatButton, BlendPicker, PanelTitle, Monitor, BandMeters, MidiSpot, ParamBar } from "controls.slint";
 import { PropertiesPanel } from "properties.slint";
 import { TabButton } from "controls.slint";
 import { SettingsOverlay, GearIcon } from "settings.slint";
@@ -30,16 +30,18 @@ component ClipCell inherits Rectangle {
     callback pressed();
     callback released();
     callback right-clicked();
+    callback previewed();
 
     width: Theme.cell-w;
     height: Theme.cell-h;
     border-radius: Theme.radius-small;
+    opacity: root.data.fading ? 0.55 : 1;
     // An effect only lands on a filled slot.
     property <bool> accepts: Drag.kind == "source" || (Drag.kind == "effect" && root.data.filled)
         || (Drag.kind == "clip" && Drag.item != root.slot-id);
     background: root.data.filled ? Theme.panel-2 : drop.has-drag ? Theme.accent-dim : ta.has-hover ? #ffffff08 : Theme.track;
-    border-width: drop.has-drag || root.data.selected || root.data.playing ? 2px : 1px;
-    border-color: drop.has-drag ? Theme.accent : root.data.playing ? Theme.playing : root.data.selected ? Theme.selected : (ta.has-hover ? Theme.border : Theme.separator);
+    border-width: drop.has-drag || root.data.selected || root.data.playing || root.data.queued ? 2px : 1px;
+    border-color: drop.has-drag ? Theme.accent : root.data.queued ? Theme.warn : root.data.playing ? Theme.playing : root.data.selected ? Theme.selected : (ta.has-hover ? Theme.border : Theme.separator);
 
     if root.data.filled: VerticalLayout {
         padding: root.data.playing || root.data.selected ? 2px : 1px;
@@ -100,13 +102,28 @@ component ClipCell inherits Rectangle {
                 border-radius: 4px;
                 background: Theme.playing;
             }
+            // Waiting for the next launch-quantize boundary.
+            if root.data.queued: Rectangle {
+                x: parent.width - 22px;
+                y: 4px;
+                width: 16px;
+                height: 13px;
+                border-radius: 3px;
+                background: Theme.warn.with-alpha(0.9);
+                Text {
+                    text: "Q";
+                    color: #1a1200;
+                    font-size: 8px;
+                    font-weight: 800;
+                }
+            }
         }
         Rectangle {
             height: 20px;
             background: root.data.playing ? Theme.playing.with-alpha(0.14) : Theme.panel-2;
             Text {
                 x: 6px;
-                width: parent.width - 12px;
+                width: parent.width - 52px;
                 text: root.data.name;
                 color: root.data.playing ? Theme.playing : Theme.text;
                 font-size: Theme.font-body;
@@ -177,6 +194,31 @@ component ClipCell inherits Rectangle {
         dropped(e) => {
             root.dropped(Drag.item, Drag.kind == "clip" && e.proposed-action == DragAction.copy);
             return e.proposed-action;
+        }
+    }
+    // Preview: shows the clip on the monitor without launching it. The main click still
+    // plays, so the two gestures never get in each other's way during a show.
+    // The whole title bar is the Preview target; the thumbnail above it is Play. The bar
+    // spans the full clip width, so it is much easier to hit during a show.
+    if root.data.filled && Drag.kind == "": Rectangle {
+        x: 0;
+        y: parent.height - 20px;
+        width: parent.width;
+        height: 20px;
+        background: preview-ta.has-hover ? Theme.accent.with-alpha(0.2) : transparent;
+        Text {
+            x: parent.width - 46px;
+            width: 42px;
+            text: "PREVIEW";
+            color: preview-ta.has-hover ? Theme.accent : (root.data.selected ? Theme.selected : Theme.text-faint);
+            font-size: 8px;
+            font-weight: 800;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        preview-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.previewed(); }
         }
     }
     MidiSpot {
@@ -467,6 +509,7 @@ component ClipGrid inherits Rectangle {
     callback cell-pressed(int, int);
     callback cell-released(int, int);
     callback cell-right-clicked(int, int);
+    callback cell-previewed(int, int);
     callback column-clicked(int);
     callback layer-selected(int);
     callback layer-opacity(int, float);
@@ -515,9 +558,9 @@ component ClipGrid inherits Rectangle {
                 for col[c] in root.columns: Rectangle {
                     width: Theme.cell-w;
                     border-radius: Theme.radius-small;
-                    background: col-ta.pressed ? Theme.pressed : col.active ? Theme.accent.with-alpha(0.14) : col-ta.has-hover ? #1d1d20 : Theme.panel;
+                    background: col-ta.pressed ? Theme.pressed : col.queued ? Theme.warn.with-alpha(0.14) : col.active ? Theme.accent.with-alpha(0.14) : col-ta.has-hover ? #1d1d20 : Theme.panel;
                     border-width: 1px;
-                    border-color: col.active ? Theme.accent : Theme.separator;
+                    border-color: col.queued ? Theme.warn : col.active ? Theme.accent : Theme.separator;
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 8px;
@@ -529,12 +572,12 @@ component ClipGrid inherits Rectangle {
                             viewbox-width: 7;
                             viewbox-height: 8;
                             commands: "M 0 0 L 7 4 L 0 8 Z";
-                            fill: col.active ? Theme.accent : Theme.text-dim;
+                            fill: col.queued ? Theme.warn : col.active ? Theme.accent : Theme.text-dim;
                         }
                         Text {
                             horizontal-stretch: 1;
                             text: col.name;
-                            color: col.active ? Theme.accent : Theme.text;
+                            color: col.queued ? Theme.warn : col.active ? Theme.accent : Theme.text;
                             font-size: Theme.font-small;
                             font-weight: 600;
                             letter-spacing: 0.4px;
@@ -592,6 +635,7 @@ component ClipGrid inherits Rectangle {
                     pressed => { root.cell-pressed(layer.index, c); }
                     released => { root.cell-released(layer.index, c); }
                     right-clicked => { root.cell-right-clicked(layer.index, c); }
+                    previewed => { root.cell-previewed(layer.index, c); }
                 }
             }
 
@@ -712,6 +756,7 @@ component Toolbar inherits Rectangle {
     callback new-comp();
     callback open-comp();
     callback save-comp();
+    callback save-comp-as();
     callback relink-media();
     callback open-settings();
     /// Room on the left for the macOS window buttons, which sit on this bar.
@@ -961,6 +1006,10 @@ component Toolbar inherits Rectangle {
             if !root.hosted: FlatButton {
                 text: "Save";
                 clicked => { root.save-comp(); }
+            }
+            if !root.hosted: FlatButton {
+                text: "Save As…";
+                clicked => { root.save-comp-as(); }
             }
             if !root.hosted && root.missing-media > 0: FlatButton {
                 text: "Find media (\{root.missing-media} missing)…";
@@ -1360,6 +1409,15 @@ export component MainWindow inherits Window {
     in property <image> output-image;
     in property <image> preview-image;
     in property <string> preview-label;
+    in property <string> preview-time;
+    in property <float> preview-at;
+    in property <bool> preview-playing;
+    in property <bool> preview-follow;
+    in property <bool> preview-has-length;
+    callback preview-play-toggled();
+    callback preview-restart();
+    callback preview-scrub(float);
+    callback preview-follow-clicked();
     in property <string> comp-name;
     in property <string> comp-info;
     in property <float> bpm;
@@ -1455,6 +1513,13 @@ export component MainWindow inherits Window {
     in property <[string]> trigger-styles;
     in property <int> clip-trigger;
     in property <bool> clip-synced;
+    in property <int> clip-direction;
+    in property <int> clip-launch-snap;
+    in property <[string]> clip-snap-names;
+    in property <int> comp-launch-snap;
+    in property <[string]> comp-snap-names;
+    in property <bool> clip-paused;
+    in property <bool> clip-playing;
     in property <bool> clip-valid;
     in property <string> clip-title;
     in property <string> clip-kind;
@@ -1463,6 +1528,8 @@ export component MainWindow inherits Window {
     in property <string> clip-source-url;
     in-out property <string> clip-name;
     in property <[ParamData]> clip-params;
+    /// "p:clip:<layer>:<column>:" for map mode.
+    in property <string> clip-midi-prefix;
 
     callback cell-clicked(int, int);
     callback cell-pressed(int, int);
@@ -1492,6 +1559,7 @@ export component MainWindow inherits Window {
     callback new-comp();
     callback open-comp();
     callback save-comp();
+    callback save-comp-as();
     callback relink-media();
     callback audio-toggle();
     callback audio-pick(int);
@@ -1524,6 +1592,12 @@ export component MainWindow inherits Window {
     callback clip-renamed(string);
     callback clip-remove();
     callback clip-restart();
+    callback clip-pause-toggled();
+    callback clip-direction-picked(int);
+    callback clip-launch-snap-picked(int);
+    callback comp-launch-snap-picked(int);
+    callback cell-previewed(int, int);
+    callback preview-selected();
     callback layer-renamed(string);
     callback clip-play-mode-picked(int);
     callback clip-autopilot-picked(int);
@@ -1685,6 +1759,10 @@ export component MainWindow inherits Window {
                 MidiLearn.toggle();
                 return accept;
             }
+            if (e.modifiers.alt && (e.text == "p" || e.text == "P")) {
+                root.preview-selected();
+                return accept;
+            }
             if (root.key(e.text)) {
                 return accept;
             }
@@ -1728,6 +1806,7 @@ export component MainWindow inherits Window {
                 new-comp => { root.new-comp(); }
                 open-comp => { root.open-comp(); }
                 save-comp => { root.save-comp(); }
+                save-comp-as => { root.save-comp-as(); }
                 relink-media => { root.relink-media(); }
                 open-settings => { root.settings-open = true; }
                 titlebar-inset: root.titlebar-inset;
@@ -1856,6 +1935,7 @@ export component MainWindow inherits Window {
                     cell-pressed(l, c) => { root.cell-pressed(l, c); }
                     cell-released(l, c) => { root.cell-released(l, c); }
                     cell-right-clicked(l, c) => { root.cell-right-clicked(l, c); keys.focus(); }
+                    cell-previewed(l, c) => { root.cell-previewed(l, c); keys.focus(); }
                     column-clicked(c) => { root.column-clicked(c); keys.focus(); }
                     layer-selected(l) => { root.layer-selected(l); keys.focus(); }
                     layer-opacity(l, v) => { root.layer-opacity(l, v); }
@@ -1900,6 +1980,43 @@ export component MainWindow inherits Window {
                             caption: root.preview-label;
                             source: root.preview-image;
                         }
+                        // The Preview's own transport: it never touches the Output mix.
+                        HorizontalLayout {
+                            spacing: 6px;
+                            height: 20px;
+                            FlatButton {
+                                width: 52px;
+                                text: root.preview-playing ? "Pause" : "Play";
+                                active: !root.preview-follow;
+                                clicked => { root.preview-play-toggled(); }
+                            }
+                            FlatButton {
+                                width: 46px;
+                                text: "Cue";
+                                clicked => { root.preview-restart(); }
+                            }
+                            if root.preview-has-length: ParamBar {
+                                horizontal-stretch: 1;
+                                value: root.preview-at;
+                                live: -1;
+                                display: root.preview-time;
+                                reset-value: 0;
+                                changed(v) => { root.preview-scrub(v); }
+                            }
+                            if !root.preview-has-length: Text {
+                                horizontal-stretch: 1;
+                                text: root.preview-time;
+                                color: Theme.text-faint;
+                                font-size: 10px;
+                                vertical-alignment: center;
+                            }
+                            FlatButton {
+                                width: 52px;
+                                text: root.preview-follow ? "Live" : "Follow";
+                                active: root.preview-follow;
+                                clicked => { root.preview-follow-clicked(); }
+                            }
+                        }
                         Monitor {
                             title: "OUTPUT";
                             title-color: Theme.accent;
@@ -1942,6 +2059,9 @@ export component MainWindow inherits Window {
                     comp-params: root.comp-params;
                     audio-params: root.audio-params;
                     comp-effects: root.comp-effects;
+                    comp-launch-snap: root.comp-launch-snap;
+                    comp-snap-names: root.comp-snap-names;
+                    comp-launch-snap-picked(i) => { root.comp-launch-snap-picked(i); }
                     audio-devices: root.audio-devices;
                     audio-device-index: root.audio-device-index;
                     audio-on: root.audio-on;
@@ -1985,6 +2105,12 @@ export component MainWindow inherits Window {
                     trigger-styles: root.trigger-styles;
                     clip-trigger: root.clip-trigger;
                     clip-synced: root.clip-synced;
+                    clip-direction: root.clip-direction;
+                    clip-launch-snap: root.clip-launch-snap;
+                    clip-snap-names: root.clip-snap-names;
+                    direction-names: ["Forward", "Reverse"];
+                    clip-paused: root.clip-paused;
+                    clip-playing: root.clip-playing;
                     clip-valid: root.clip-valid;
                     clip-title: root.clip-title;
                     clip-kind: root.clip-kind;
@@ -1993,6 +2119,7 @@ export component MainWindow inherits Window {
                     clip-source-url: root.clip-source-url;
                     clip-name <=> root.clip-name;
                     clip-params: root.clip-params;
+                    clip-midi-prefix: root.clip-midi-prefix;
                     param-set(s, o, i, v) => { root.param-set(s, o, i, v); }
                     param-mod(s, o, i, m) => { root.param-mod(s, o, i, m); }
                     param-mod-amount(s, o, i, a) => { root.param-mod-amount(s, o, i, a); }
@@ -2019,6 +2146,9 @@ export component MainWindow inherits Window {
                     clip-router-input-picked(i) => { root.clip-router-input-picked(i); }
                     clip-trigger-picked(i) => { root.clip-trigger-picked(i); }
                     clip-synced-picked(b) => { root.clip-synced-picked(b); }
+                    clip-direction-picked(i) => { root.clip-direction-picked(i); }
+                    clip-launch-snap-picked(i) => { root.clip-launch-snap-picked(i); }
+                    clip-pause-toggled => { root.clip-pause-toggled(); }
                     layer-side-picked(i) => { root.layer-side-picked(i); }
                     layer-group-picked(i) => { root.layer-group-picked(i); }
                     group-renamed(t) => { root.group-renamed(t); }
@@ -2079,7 +2209,7 @@ export component MainWindow inherits Window {
                     }
                     Text {
                         horizontal-stretch: 0;
-                        text: "1–9 columns · double-click a deck to rename it · right-click selects · map ▾ links a parameter to audio or tempo · Esc×2 clears all";
+                        text: "1–9 columns · click plays · PREVIEW / right-click / Alt+P previews · map ▾ links a parameter · Esc×2 clears all";
                         color: Theme.text-faint;
                         font-size: 10px;
                         vertical-alignment: center;

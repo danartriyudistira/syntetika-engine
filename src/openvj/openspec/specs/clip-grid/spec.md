@@ -8,13 +8,24 @@ The clip grid is openVJ's main performance surface, modelled on Resolume's: rows
 
 ### Requirement: Launch a clip
 Clicking a clip SHALL launch it on its layer, replacing whatever that layer was playing, and select it.
+When launch quantization is on, the clip SHALL show as queued until its boundary and launch then.
 
 #### Scenario: Click a clip
 - **WHEN** the VJ clicks a clip in a layer's row
-- **THEN** that clip starts playing on the layer and becomes the selected clip shown in Preview and the Clip tab
+- **THEN** that clip starts playing on the layer (or is queued for the next beat) and becomes the selected clip shown in Preview and the Clip tab
 
-### Requirement: Select without launching
-Right-clicking a clip or empty slot SHALL select it without launching it.
+#### Scenario: Queued launch
+- **GIVEN** launch snap is 1 bar and the clock is mid-bar
+- **WHEN** the VJ clicks a clip
+- **THEN** the cell shows a Q badge, the previous clip keeps playing, and the new clip starts on the next bar
+
+### Requirement: Preview without launching
+A dedicated Preview affordance (the P badge on a filled cell), right-clicking a clip, or the Clip tab's preview controls SHALL show the clip in the Preview monitor without launching it. Scrub, play/pause and cue on the Preview SHALL never change the Output mix.
+
+#### Scenario: Preview a clip
+- **WHEN** the VJ clicks the P badge on a clip that is not playing
+- **THEN** the Preview monitor shows that clip and the layer keeps playing what it had
+- **THEN** scrubbing the Preview moves only the monitor's playhead
 
 #### Scenario: Right-click a clip
 - **WHEN** the VJ right-clicks a clip that is not playing

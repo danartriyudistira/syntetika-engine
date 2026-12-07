@@ -27,6 +27,27 @@ A clip SHALL either play at its own speed (Timeline) or in beat sync, where one 
 - **WHEN** the tempo changes from 120 to 140 BPM
 - **THEN** one pass of the clip still lasts 16 beats
 
+### Requirement: Direction, trim and cue
+Each clip SHALL play forwards or in reverse, SHALL have optional in/out points and a cue point, and SHALL have its own opacity. These settings SHALL be saved in the composition and in `.syntetika` projects.
+
+#### Scenario: Reverse
+- **GIVEN** a clip set to Reverse
+- **WHEN** it launches
+- **THEN** its playhead runs from the end of the source window towards the start
+
+#### Scenario: Cue restart
+- **GIVEN** a clip with a cue point at 2 s
+- **WHEN** the VJ presses Restart
+- **THEN** playback starts at 2 s, immediately rather than at the next quantum
+
+### Requirement: Launch quantization
+A composition SHALL have a launch-snap setting (Instant, 1 beat, 1 bar, 2, 4 or 8 bars) and a clip MAY override it. A queued launch SHALL be shown in the grid, SHALL be replaced by a later launch on the same layer, and SHALL be cancelled by Clear, clip removal or a deck change. Piano triggers and Restart SHALL stay immediate.
+
+#### Scenario: Last click wins
+- **GIVEN** a 1-bar launch snap
+- **WHEN** the VJ clicks clip A, then clip B before the bar line
+- **THEN** only B launches, on the bar line
+
 ### Requirement: Durations for stills and generators
 Stills and generators SHALL have a duration so that play modes that need an end work for them.
 

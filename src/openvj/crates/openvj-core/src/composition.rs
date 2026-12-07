@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::playback::position;
 use crate::{
-    Autopilot, ClipTime, DEFAULT_CLIP_SECS, Effect, GeneratorKind, MidiMap, ModInputs, Modulation, PARAM_COUNT,
-    PlayMode, TriggerStyle,
+    Autopilot, ClipTime, DEFAULT_CLIP_SECS, Effect, GeneratorKind, LaunchQuantize, MidiMap, ModInputs, Modulation,
+    PARAM_COUNT, PlayMode, PlaybackDirection, SYNC_BEATS, TriggerStyle,
 };
 
 /// File extensions treated as still images.
@@ -16,6 +16,22 @@ pub const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bm
 pub const MILK_SENSITIVITY: usize = 0;
 
 pub const VIDEO_EXTENSIONS: &[&str] = &["mov", "mp4", "m4v", "mkv", "webm", "avi", "mxf", "mpg", "mpeg"];
+
+/// Rows of the clip parameter list, after the generator's own `PARAM_COUNT` channels.
+/// The UI and MIDI mappings both address clip parameters by these indices.
+pub const CLIP_SPEED_PARAM: usize = PARAM_COUNT;
+pub const CLIP_BEATS_PARAM: usize = PARAM_COUNT + 1;
+pub const CLIP_DURATION_PARAM: usize = PARAM_COUNT + 2;
+pub const CLIP_OPACITY_PARAM: usize = PARAM_COUNT + 3;
+pub const CLIP_IN_PARAM: usize = PARAM_COUNT + 4;
+pub const CLIP_OUT_PARAM: usize = PARAM_COUNT + 5;
+pub const CLIP_CUE_PARAM: usize = PARAM_COUNT + 6;
+/// ISF generator channels start here in the clip parameter list.
+pub const CLIP_ISF_PARAM_BASE: usize = 2000;
+/// Ranges the UI bars and MIDI faders map 0..1 onto.
+pub const CLIP_MAX_SPEED: f32 = 4.0;
+pub const CLIP_MAX_DURATION: f32 = 60.0;
+pub const CLIP_MAX_TRIM: f32 = 600.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ClipId(pub u64);
@@ -250,8 +266,26 @@ pub struct Clip {
     pub source: ClipSource,
     /// Generator parameters, normalised 0..1. Unused for media clips.
     pub params: [f32; PARAM_COUNT],
-    /// Playback speed multiplier (1.0 = normal).
+    /// Playback speed multiplier (1.0 = normal). Always positive; see `direction`.
     pub speed: f32,
+    /// Which way the playhead runs through the source.
+    #[serde(default)]
+    pub direction: PlaybackDirection,
+    /// Launch quantization for this clip. `None` follows the composition's setting.
+    #[serde(default)]
+    pub quantize: Option<LaunchQuantize>,
+    /// Opacity of the clip inside its layer, 0..1. The layer's own opacity still applies.
+    #[serde(default = "full_opacity")]
+    pub opacity: f32,
+    /// First source second played. `None` starts at 0 (or at the audio trim from Nota).
+    #[serde(default)]
+    pub in_point: Option<f32>,
+    /// Last source second played. `None` uses the whole source (or the audio trim from Nota).
+    #[serde(default)]
+    pub out_point: Option<f32>,
+    /// Where Restart and previews start, in source seconds. `None` is the in point.
+    #[serde(default)]
+    pub cue_point: Option<f32>,
     /// One modulator per generator parameter.
     #[serde(default)]
     pub mods: [Modulation; PARAM_COUNT],
@@ -297,6 +331,10 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
 }
 
+fn full_opacity() -> f32 {
+    1.0
+}
+
 /// A fresh META look for a layer.
 pub fn default_look() -> Effect {
     Effect::new(crate::effect::LOOK)
@@ -336,6 +374,12 @@ impl Clip {
             source,
             params,
             speed: 1.0,
+            direction: PlaybackDirection::Forward,
+            quantize: None,
+            opacity: 1.0,
+            in_point: None,
+            out_point: None,
+            cue_point: None,
             mods: Default::default(),
             play_mode: PlayMode::Loop,
             sync_beats: None,
@@ -372,16 +416,33 @@ impl Clip {
         Some(beats / beats_per_pass)
     }
 
+    /// First source second the clip plays: the explicit in point, or the audio trim Nota
+    /// sent for a Session loop.
+    pub fn source_start(&self, len: f64) -> f64 {
+        self.in_point.or(self.sync_start).filter(|s| *s >= 0.0).map_or(0.0, |s| (s as f64).min(len))
+    }
+
+    /// Length of the source window the clip plays, in seconds.
+    pub fn source_content(&self, len: f64) -> f64 {
+        let start = self.source_start(len);
+        let remaining = (len - start).max(0.0);
+        if let Some(out) = self.out_point.filter(|o| *o >= 0.0).map(|o| o as f64)
+            && out > start
+        {
+            return (out - start).min(remaining);
+        }
+        self.sync_secs.filter(|s| *s > 0.0).map_or(remaining, |s| (s as f64).min(remaining))
+    }
+
     /// Beats in one pass of the clip. `sync_secs` trims media longer than the audio loop; media
     /// shorter than the loop keeps its natural period and loops inside it.
     pub fn beat_period(&self) -> Option<f64> {
         let beats = self.sync_beats.filter(|b| *b > 0.0)? as f64;
         let Some(len) = self.length() else { return Some(beats) };
-        let start = self.sync_start.filter(|s| *s >= 0.0).map_or(0.0, |s| (s as f64).min(len));
-        let remaining = (len - start).max(0.01);
+        let content = self.source_content(len).max(0.01);
         Some(match self.sync_secs.filter(|s| *s > 0.0) {
-            Some(loop_secs) if (loop_secs as f64) < remaining => beats,
-            Some(loop_secs) => beats * remaining / loop_secs as f64,
+            Some(loop_secs) if (loop_secs as f64) < content => beats,
+            Some(loop_secs) => beats * content / loop_secs as f64,
             None => beats,
         })
     }
@@ -390,22 +451,137 @@ impl Clip {
     pub fn time_at(&self, secs: f64, beats: f64) -> ClipTime {
         let speed = self.speed as f64;
         let (Some(len), Some(cycles)) = (self.length(), self.passes(secs, beats)) else {
-            return ClipTime { secs: secs.max(0.0) * speed, ended: false };
+            let secs = secs.max(0.0) * speed;
+            return ClipTime {
+                secs: if self.direction == PlaybackDirection::Reverse { -secs } else { secs },
+                ended: false,
+            };
         };
-        // A shortened audio loop trims the media; a trimmed start picks where the pass begins.
-        let start = self.sync_start.filter(|s| *s >= 0.0).map_or(0.0, |s| (s as f64).min(len));
-        let remaining = (len - start).max(0.0);
-        let content = self
-            .sync_secs
-            .filter(|s| *s > 0.0)
-            .map_or(remaining, |s| (s as f64).min(remaining));
+        let start = self.source_start(len);
+        let content = self.source_content(len);
         if content <= 0.0 {
             return ClipTime { secs: start, ended: self.play_mode != PlayMode::Loop };
         }
         let wrap = !self.source.is_generator();
-        let mut time = position(self.play_mode, cycles, beats, content, wrap, self.id.0);
+        let reverse = self.direction == PlaybackDirection::Reverse;
+        let mut time = position(self.play_mode, cycles, beats, content, wrap, self.id.0, reverse);
         time.secs += start;
         time
+    }
+
+    /// The source second Restart and previews begin at.
+    pub fn cue_secs(&self) -> f64 {
+        let Some(len) = self.length() else { return 0.0 };
+        let start = self.source_start(len);
+        self.cue_point.map(|s| (s as f64).clamp(start, len)).unwrap_or(start)
+    }
+
+    /// Source seconds past the in point where a launch starts, when a cue is set.
+    pub fn cue_offset(&self) -> f64 {
+        self.cue_point.map_or(0.0, |cue| {
+            let Some(len) = self.length() else { return 0.0 };
+            (cue as f64 - self.source_start(len)).max(0.0)
+        })
+    }
+
+    /// The span the In/Out/Cue controls cover: the clip's own length, capped at the global
+    /// trim maximum so short clips get a useful range.
+    pub fn trim_range(&self) -> f32 {
+        self.length().map_or(CLIP_MAX_TRIM, |len| (len as f32).clamp(1.0, CLIP_MAX_TRIM))
+    }
+
+    /// The normalised 0..1 value of one clip parameter row, for MIDI toggles and display.
+    pub fn normalized_param(&self, index: usize) -> Option<f32> {
+        Some(match index {
+            i if i < PARAM_COUNT => self.params[i],
+            CLIP_SPEED_PARAM => self.speed / CLIP_MAX_SPEED,
+            CLIP_BEATS_PARAM => {
+                let current = self.sync_beats?;
+                let i = SYNC_BEATS.iter().position(|b| *b == current)?;
+                i as f32 / (SYNC_BEATS.len() - 1) as f32
+            }
+            CLIP_DURATION_PARAM => self.duration.unwrap_or(DEFAULT_CLIP_SECS) / CLIP_MAX_DURATION,
+            CLIP_OPACITY_PARAM => self.opacity,
+            CLIP_IN_PARAM => {
+                let len = self.length()?;
+                self.source_start(len) as f32 / self.trim_range()
+            }
+            CLIP_OUT_PARAM => {
+                let len = self.length()?;
+                (self.source_start(len) + self.source_content(len)) as f32 / self.trim_range()
+            }
+            CLIP_CUE_PARAM => self.cue_secs() as f32 / self.trim_range(),
+            i if i >= CLIP_ISF_PARAM_BASE => {
+                let ClipSource::Isf { generator } = &self.source else { return None };
+                let ty = generator.ty()?;
+                let channel = ty.channels.get(i - CLIP_ISF_PARAM_BASE)?;
+                generator.param(&channel.key).map_or(channel.default, |p| p.value)
+            }
+            _ => return None,
+        })
+    }
+
+    /// Sets one row of the clip parameter list from a normalised 0..1 value. The UI and
+    /// MIDI mappings both use this so they stay in step. Returns false for a row this clip
+    /// doesn't have.
+    pub fn set_normalized_param(&mut self, index: usize, value: f32) -> bool {
+        let v = value.clamp(0.0, 1.0);
+        match index {
+            i if i < PARAM_COUNT => {
+                self.params[i] = v;
+                true
+            }
+            CLIP_SPEED_PARAM => {
+                self.speed = ((v * CLIP_MAX_SPEED * 100.0).round() / 100.0).max(0.01);
+                true
+            }
+            CLIP_BEATS_PARAM => {
+                let i = (v * (SYNC_BEATS.len() - 1) as f32).round() as usize;
+                self.sync_beats = Some(SYNC_BEATS[i.min(SYNC_BEATS.len() - 1)]);
+                true
+            }
+            CLIP_DURATION_PARAM => {
+                self.duration = Some(((v * CLIP_MAX_DURATION * 10.0).round() / 10.0).max(0.1));
+                true
+            }
+            CLIP_OPACITY_PARAM => {
+                self.opacity = v;
+                true
+            }
+            CLIP_IN_PARAM => {
+                let at = (v * self.trim_range() * 100.0).round() / 100.0;
+                self.in_point = Some(at);
+                if self.out_point.is_some_and(|out| out <= at) {
+                    self.out_point = Some(at + 0.01);
+                }
+                true
+            }
+            CLIP_OUT_PARAM => {
+                let at = (v * self.trim_range() * 100.0).round() / 100.0;
+                let len = self.length().unwrap_or(at as f64) as f32;
+                let start = self.length().map_or(0.0, |l| self.source_start(l)) as f32;
+                self.out_point = Some(at.clamp(start + 0.01, len.max(start + 0.01)));
+                true
+            }
+            CLIP_CUE_PARAM => {
+                self.cue_point = Some((v * self.trim_range() * 100.0).round() / 100.0);
+                true
+            }
+            i if i >= CLIP_ISF_PARAM_BASE => {
+                let Some(ty) = (match &self.source {
+                    ClipSource::Isf { generator } => generator.ty(),
+                    _ => None,
+                }) else {
+                    return false;
+                };
+                let Some(channel) = ty.channels.get(i - CLIP_ISF_PARAM_BASE) else { return false };
+                let ClipSource::Isf { generator } = &mut self.source else { return false };
+                let Some(param) = generator.param_mut(&channel.key) else { return false };
+                param.value = v;
+                true
+            }
+            _ => false,
+        }
     }
 }
 
@@ -543,16 +719,35 @@ pub struct Playing {
     pub started_beat: f64,
     /// Opacity from the launch: a Piano clip's note velocity, otherwise 1.
     pub gain: f32,
+    /// Extra source seconds to skip past the clip's in point when it launches (its cue).
+    pub cue: f64,
+    /// Frozen elapsed time (seconds, beats) while paused. Runtime only.
+    pub paused: Option<(f64, f64)>,
 }
 
 impl Playing {
     pub fn new(clip_id: ClipId, started_at: f64, started_beat: f64) -> Self {
-        Self { clip_id, started_at, started_beat, gain: 1.0 }
+        Self { clip_id, started_at, started_beat, gain: 1.0, cue: 0.0, paused: None }
     }
 
     /// How far into `clip` this playback is at `now` / `beat`.
     pub fn time(&self, clip: &Clip, now: f64, beat: f64) -> ClipTime {
-        clip.time_at(now - self.started_at, beat - self.started_beat)
+        let (elapsed_secs, elapsed_beats) = self.paused.unwrap_or((now - self.started_at, beat - self.started_beat));
+        if self.cue <= 0.0 {
+            return clip.time_at(elapsed_secs, elapsed_beats);
+        }
+        if let Some(_beats) = clip.sync_beats {
+            // Beat-synced clips move at a fixed number of beats per pass; convert the cue
+            // from source seconds to the same beat scale.
+            let len = clip.length().unwrap_or(1.0).max(0.01);
+            let content = clip.source_content(len).max(0.01);
+            let period = clip.beat_period().unwrap_or(1.0).max(0.01);
+            let cue_beats = period * self.cue / content;
+            clip.time_at(elapsed_secs, elapsed_beats + cue_beats)
+        } else {
+            let speed = clip.speed.max(0.01) as f64;
+            clip.time_at(elapsed_secs + self.cue / speed, elapsed_beats)
+        }
     }
 }
 
@@ -563,6 +758,17 @@ pub struct Fade {
     pub from: Option<Playing>,
     pub started_at: f64,
     pub duration: f64,
+}
+
+/// A launch (some clip) or a stop (`None`) waiting for its beat.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PendingLaunch {
+    pub clip_id: Option<ClipId>,
+    /// The beat it must fire on.
+    pub at_beat: f64,
+    /// Piano velocity, kept so a queued piano launch keeps its level.
+    pub gain: f32,
+    pub trigger: TriggerStyle,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -596,6 +802,10 @@ pub struct Layer {
     pub crossfade: CrossfadeSide,
     /// One slot per composition column.
     pub clips: Vec<Option<Clip>>,
+    /// A launch or stop waiting for the next quantum. Runtime only: an edited file never
+    /// reopens with a clip queued.
+    #[serde(skip)]
+    pub pending: Option<PendingLaunch>,
     #[serde(skip)]
     pub active: Option<Playing>,
     #[serde(skip)]
@@ -639,6 +849,7 @@ impl Layer {
             group: None,
             crossfade: CrossfadeSide::None,
             clips: vec![None; columns],
+            pending: None,
             active: None,
             fade: None,
             held: Vec::new(),
@@ -667,8 +878,8 @@ impl Layer {
         self.active.and_then(|p| self.column_of(p.clip_id))
     }
 
-    fn launch(&mut self, clip_id: ClipId, now: f64, beat: f64) {
-        self.launch_playing(Playing::new(clip_id, now, beat), now);
+    fn launch(&mut self, clip_id: ClipId, now: f64, beat: f64, cue: f64) {
+        self.launch_playing(Playing { cue, ..Playing::new(clip_id, now, beat) }, now);
     }
 
     fn launch_playing(&mut self, next: Playing, now: f64) {
@@ -680,9 +891,12 @@ impl Layer {
             self.fade = None;
         }
         self.active = Some(next);
+        self.pending = None;
     }
 
+    /// Stops the layer now and drops anything waiting for a beat.
     pub fn clear(&mut self, now: f64) {
+        self.pending = None;
         if self.active.is_none() {
             return;
         }
@@ -694,13 +908,53 @@ impl Layer {
         self.active = None;
     }
 
-    /// Ends finished fades, clears the layer when a play-once-and-clear clip ends, and lets
-    /// go of held clips that are no longer on screen.
+    /// Column of the clip waiting for its launch beat, if it has a slot in this deck.
+    pub fn pending_column(&self) -> Option<usize> {
+        self.pending.and_then(|p| p.clip_id).and_then(|id| self.column_of(id))
+    }
+
+    /// True while a launch or stop is waiting for its beat on this layer.
+    pub fn is_queued(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// Fires the queued launch/stop once its beat has arrived.
+    fn process_pending(&mut self, now: f64, beat: f64) {
+        let Some(pending) = self.pending else { return };
+        if pending.at_beat > beat + 1e-9 {
+            return;
+        }
+        self.pending = None;
+        match pending.clip_id {
+            Some(id) => {
+                let cue = self.clip_by_id(id).map_or(0.0, Clip::cue_offset);
+                self.launch_playing(Playing { gain: pending.gain, cue, ..Playing::new(id, now, pending.at_beat) }, now);
+            }
+            None => {
+                // A queued stop must not be undone by `clear` resetting the pending field.
+                if self.active.is_some() {
+                    if self.transition_secs > 0.0 {
+                        self.fade =
+                            Some(Fade { from: self.active, started_at: now, duration: self.transition_secs as f64 });
+                    } else {
+                        self.fade = None;
+                    }
+                    self.active = None;
+                }
+            }
+        }
+    }
+
+    /// Ends finished fades, fires queued launches, clears the layer when a play-once-and-clear
+    /// clip ends, and lets go of held clips that are no longer on screen.
     fn tick(&mut self, now: f64, beat: f64) {
+        self.process_pending(now, beat);
         if self.fade.is_some_and(|f| now - f.started_at >= f.duration) {
             self.fade = None;
         }
-        if self.autopilot(now, beat) {
+        // A queued launch is the operator's next choice: let it fire instead of Autopilot.
+        // A paused clip doesn't advance, so it never reaches its Autopilot point.
+        if self.pending.is_none() && !self.active.is_some_and(|p| p.paused.is_some()) && self.autopilot(now, beat) {
             // Launched the next clip.
         } else if self.active.is_some_and(|p| {
             self.clip_by_id(p.clip_id).is_some_and(|c| c.play_mode == PlayMode::OnceClear && p.time(c, now, beat).ended)
@@ -735,8 +989,8 @@ impl Layer {
             Some(b) if b > 0.0 => p.started_beat + b as f64,
             _ => beat,
         };
-        let Some(next) = self.clips[col].as_ref().map(|c| c.id) else { return false };
-        self.launch_playing(Playing { started_beat, ..Playing::new(next, now, beat) }, now);
+        let Some((next, cue)) = self.clips[col].as_ref().map(|c| (c.id, c.cue_offset())) else { return false };
+        self.launch_playing(Playing { started_beat, cue, ..Playing::new(next, now, beat) }, now);
         true
     }
 
@@ -804,6 +1058,9 @@ pub struct Composition {
     #[serde(default)]
     pub master_mod: Modulation,
     pub bpm: f32,
+    /// Where clip launches line up with the beat. Clips can override it individually.
+    #[serde(default)]
+    pub launch_quantize: LaunchQuantize,
     pub columns: Vec<Column>,
     /// Index 0 is the bottom of the mix.
     pub layers: Vec<Layer>,
@@ -859,6 +1116,7 @@ impl Composition {
             master: 1.0,
             master_mod: Modulation::default(),
             bpm: 120.0,
+            launch_quantize: LaunchQuantize::Off,
             columns: Vec::new(),
             layers: Vec::new(),
             effects: Vec::new(),
@@ -1076,6 +1334,11 @@ impl Composition {
         if index == self.current_deck || index >= self.decks.len() {
             return;
         }
+        // Queued launches point at the deck being left; drop them instead of firing the
+        // same column on the new deck.
+        for layer in &mut self.layers {
+            layer.pending = None;
+        }
         // Hold on to whatever is on screen from the deck being closed.
         for layer in &mut self.layers {
             let live: Vec<ClipId> = layer.live_ids().collect();
@@ -1160,7 +1423,10 @@ impl Composition {
         self.current_deck = current.min(self.decks.len() - 1);
 
         // Load the open deck into the live grid (the same move switch_deck makes; held clips
-        // from decks that survived keep playing).
+        // from decks that survived keep playing). Any queued launch belonged to the old grid.
+        for layer in &mut self.layers {
+            layer.pending = None;
+        }
         self.columns = std::mem::take(&mut self.decks[self.current_deck].columns);
         let mut rows = std::mem::take(&mut self.decks[self.current_deck].clips);
         if self.columns.is_empty() {
@@ -1284,6 +1550,9 @@ impl Composition {
                 layer.active = None;
                 layer.fade = None;
             }
+            if layer.pending.and_then(|p| p.clip_id).is_some_and(|id| layer.column_of(id).is_none()) {
+                layer.pending = None;
+            }
         }
     }
 
@@ -1319,6 +1588,9 @@ impl Composition {
         if l.fade.is_some_and(|f| f.from.is_some_and(|p| p.clip_id == clip.id)) {
             l.fade = None;
         }
+        if l.pending.is_some_and(|p| p.clip_id == Some(clip.id)) {
+            l.pending = None;
+        }
         Some(clip)
     }
 
@@ -1342,6 +1614,14 @@ impl Composition {
         }
         self.layers[to.0].clips[to.1] = a;
         self.layers[from.0].clips[from.1] = b;
+        // A queued launch belongs to the layer it was triggered on; moving the clip to
+        // another layer would fire on the wrong row.
+        for li in [from.0, to.0] {
+            let layer = &mut self.layers[li];
+            if layer.pending.and_then(|p| p.clip_id).is_some_and(|id| layer.column_of(id).is_none()) {
+                layer.pending = None;
+            }
+        }
     }
 
     /// Copies a clip (its source, parameters, effects, playback) to another slot, replacing
@@ -1381,42 +1661,167 @@ impl Composition {
         self.trigger_velocity(layer, col, now, 1.0);
     }
 
+    /// The setting a clip launches with: its own override, or the composition's.
+    pub fn quantize_for(&self, layer: usize, col: usize) -> LaunchQuantize {
+        self.clip(layer, col).and_then(|c| c.quantize).unwrap_or(self.launch_quantize)
+    }
+
     /// Like [`trigger`](Self::trigger), from a note with this velocity (0..1), which sets a
     /// Piano clip's opacity.
     pub fn trigger_velocity(&mut self, layer: usize, col: usize, now: f64, velocity: f32) {
         let beat = self.beat_at(now);
-        let Some((id, style)) = self.clip(layer, col).map(|c| (c.id, c.trigger)) else { return };
+        let Some((id, style, cue, quantize)) = self
+            .clip(layer, col)
+            .map(|c| (c.id, c.trigger, c.cue_offset(), c.quantize.unwrap_or(self.launch_quantize)))
+        else {
+            return;
+        };
         let l = &mut self.layers[layer];
         let playing = l.active.is_some_and(|p| p.clip_id == id);
-        match style {
-            TriggerStyle::Toggle if playing => l.clear(now),
-            TriggerStyle::Piano => {
-                l.launch_playing(Playing { gain: velocity.clamp(0.0, 1.0), ..Playing::new(id, now, beat) }, now)
+        // Piano is momentary by nature: quantizing the note would break the gesture.
+        if style == TriggerStyle::Piano {
+            l.pending = None;
+            l.launch_playing(Playing { gain: velocity.clamp(0.0, 1.0), cue, ..Playing::new(id, now, beat) }, now);
+            return;
+        }
+        // Toggle: the same clip that is playing or queued switches the layer off.
+        if style == TriggerStyle::Toggle && (playing || l.pending.is_some_and(|p| p.clip_id == Some(id))) {
+            if quantize == LaunchQuantize::Off {
+                l.clear(now);
+            } else if l.pending.is_some_and(|p| p.clip_id == Some(id)) {
+                // Already waiting for this clip: a second press cancels the wait.
+                l.pending = None;
+            } else {
+                l.pending = quantize.next_boundary(beat).map(|at_beat| PendingLaunch {
+                    clip_id: None,
+                    at_beat,
+                    gain: 1.0,
+                    trigger: style,
+                });
+                if l.pending.is_none() {
+                    l.clear(now);
+                }
             }
-            _ => l.launch(id, now, beat),
+            return;
+        }
+        match quantize.next_boundary(beat) {
+            Some(at_beat) if at_beat > beat + 1e-6 => {
+                l.pending =
+                    Some(PendingLaunch { clip_id: Some(id), at_beat, gain: velocity.clamp(0.0, 1.0), trigger: style });
+            }
+            _ => {
+                l.pending = None;
+                l.launch(id, now, beat, cue);
+            }
         }
     }
 
     /// The note, key or mouse button that launched the clip in a slot was let go: a Piano
-    /// clip that is still playing clears its layer.
+    /// clip that is still playing clears its layer. A queued piano launch is cancelled.
     pub fn release(&mut self, layer: usize, col: usize, now: f64) {
         let Some((id, style)) = self.clip(layer, col).map(|c| (c.id, c.trigger)) else { return };
         let l = &mut self.layers[layer];
-        if style == TriggerStyle::Piano && l.active.is_some_and(|p| p.clip_id == id) {
+        if style != TriggerStyle::Piano {
+            return;
+        }
+        if l.pending.is_some_and(|p| p.clip_id == Some(id)) {
+            l.pending = None;
+        } else if l.active.is_some_and(|p| p.clip_id == id) {
             l.clear(now);
         }
     }
 
-    /// Launches every clip in a column. Layers with an empty slot in that column are cleared.
-    pub fn trigger_column(&mut self, col: usize, now: f64) {
+    /// Launches a clip immediately, ignoring launch quantization. Used by Restart and by
+    /// panic-style actions where waiting for the bar would be wrong.
+    pub fn trigger_now(&mut self, layer: usize, col: usize, now: f64) {
+        let beat = self.beat_at(now);
+        let Some((id, cue)) = self.clip(layer, col).map(|c| (c.id, c.cue_offset())) else { return };
+        self.layers[layer].launch(id, now, beat, cue);
+    }
+
+    /// Like [`trigger_velocity`](Self::trigger_velocity) but immediately, for a launch another
+    /// app (Nota) already scheduled on the shared clock. It still honours the clip's trigger
+    /// style, so a Toggle clip mapped from a controller behaves as it does locally.
+    pub fn trigger_velocity_now(&mut self, layer: usize, col: usize, now: f64, velocity: f32) {
+        let beat = self.beat_at(now);
+        let Some((id, style, cue)) = self.clip(layer, col).map(|c| (c.id, c.trigger, c.cue_offset())) else {
+            return;
+        };
+        let l = &mut self.layers[layer];
+        match style {
+            TriggerStyle::Toggle if l.active.is_some_and(|p| p.clip_id == id) => l.clear(now),
+            TriggerStyle::Piano => {
+                l.launch_playing(Playing { gain: velocity.clamp(0.0, 1.0), cue, ..Playing::new(id, now, beat) }, now)
+            }
+            _ => l.launch(id, now, beat, cue),
+        }
+    }
+
+    /// Launches every clip in a column immediately, for a scene Nota already scheduled.
+    pub fn trigger_column_now(&mut self, col: usize, now: f64) {
         if col >= self.columns.len() {
             return;
         }
         let beat = self.beat_at(now);
         for layer in &mut self.layers {
-            match layer.clips[col].as_ref().map(|c| c.id) {
-                Some(id) => layer.launch(id, now, beat),
+            match layer.clips[col].as_ref().map(|c| (c.id, c.cue_offset())) {
+                Some((id, cue)) => layer.launch(id, now, beat, cue),
                 None => layer.clear(now),
+            }
+        }
+    }
+
+    /// Restarts a clip from its cue point, immediately.
+    pub fn restart(&mut self, layer: usize, col: usize, now: f64) {
+        self.trigger_now(layer, col, now);
+    }
+
+    /// Freezes or resumes the clip playing on a layer. While paused the clip keeps its frame;
+    /// resuming shifts the launch time so it continues from the same point.
+    pub fn set_paused(&mut self, layer: usize, paused: bool, now: f64) -> bool {
+        let beat = self.beat_at(now);
+        let Some(l) = self.layers.get_mut(layer) else { return false };
+        let Some(active) = l.active.as_mut() else { return false };
+        if paused == active.paused.is_some() {
+            return true;
+        }
+        if paused {
+            active.paused = Some((now - active.started_at, beat - active.started_beat));
+        } else {
+            let (secs, beats) = active.paused.take().unwrap_or((0.0, 0.0));
+            active.started_at = now - secs;
+            active.started_beat = beat - beats;
+        }
+        true
+    }
+
+    pub fn is_paused(&self, layer: usize) -> bool {
+        self.layers.get(layer).and_then(|l| l.active).is_some_and(|p| p.paused.is_some())
+    }
+
+    /// Launches every clip in a column. Layers with an empty slot in that column are cleared.
+    /// A column uses the composition's quantization so every layer lands on the same beat.
+    pub fn trigger_column(&mut self, col: usize, now: f64) {
+        if col >= self.columns.len() {
+            return;
+        }
+        let beat = self.beat_at(now);
+        let at_beat = self.launch_quantize.next_boundary(beat).filter(|at| *at > beat + 1e-6);
+        for layer in &mut self.layers {
+            let data = layer.clips[col].as_ref().map(|c| (c.id, c.cue_offset(), c.trigger));
+            match (data, at_beat) {
+                (Some((id, _, trigger)), Some(at)) => {
+                    layer.pending = Some(PendingLaunch { clip_id: Some(id), at_beat: at, gain: 1.0, trigger });
+                }
+                (Some((id, cue, _)), None) => {
+                    layer.pending = None;
+                    layer.launch(id, now, beat, cue);
+                }
+                (None, Some(at)) => {
+                    layer.pending =
+                        Some(PendingLaunch { clip_id: None, at_beat: at, gain: 1.0, trigger: TriggerStyle::Normal });
+                }
+                (None, None) => layer.clear(now),
             }
         }
     }
@@ -1535,6 +1940,21 @@ impl Composition {
         }
         let max_id = comp.every_clip().chain(comp.overlay_clips()).map(|c| c.id.0).max().unwrap_or(0);
         comp.next_id = comp.next_id.max(max_id + 1);
+        // Files written by older builds have sensible defaults; clamp anything malformed.
+        for clip in comp.every_clip_mut() {
+            clip.opacity = clip.opacity.clamp(0.0, 1.0);
+            if !clip.speed.is_finite() || clip.speed <= 0.0 {
+                clip.speed = 1.0;
+            }
+            clip.in_point = clip.in_point.map(|s| s.max(0.0));
+            clip.out_point = clip.out_point.map(|s| s.max(0.0));
+            if let (Some(start), Some(out)) = (clip.in_point, clip.out_point)
+                && out <= start
+            {
+                clip.out_point = Some(start + 0.01);
+            }
+            clip.cue_point = clip.cue_point.map(|s| s.max(0.0));
+        }
         Ok(comp)
     }
 }
@@ -1933,8 +2353,8 @@ mod tests {
         c.set_clip(0, 0, video());
         let clip = c.clip_mut(0, 0).unwrap();
         clip.media_secs = Some(51.93);
-        clip.sync_beats = Some(8.0);   // audio loop: 8 beats at 120 BPM
-        clip.sync_secs = Some(4.0);    // = 4 seconds of audio
+        clip.sync_beats = Some(8.0); // audio loop: 8 beats at 120 BPM
+        clip.sync_secs = Some(4.0); // = 4 seconds of audio
         c.tick(10.0, 100.0);
         c.trigger(0, 0, 10.0);
         // Two beats in = 1 s of audio, so the video is 1 s in, not 13 s (the whole file
@@ -1952,9 +2372,9 @@ mod tests {
         c.set_clip(0, 0, video());
         let clip = c.clip_mut(0, 0).unwrap();
         clip.media_secs = Some(51.93);
-        clip.sync_beats = Some(20.0);  // audio loop: 10 s at 120 BPM
+        clip.sync_beats = Some(20.0); // audio loop: 10 s at 120 BPM
         clip.sync_secs = Some(10.0);
-        clip.sync_start = Some(10.0);  // the audio was trimmed to 10 s .. 20 s
+        clip.sync_start = Some(10.0); // the audio was trimmed to 10 s .. 20 s
         c.tick(10.0, 100.0);
         c.trigger(0, 0, 10.0);
         // Two beats in = 1 s of audio: the video is at 11 s, not at its beginning.
@@ -2231,5 +2651,71 @@ mod tests {
         let all = RouterInput::all(&c);
         assert_eq!(all, [RouterInput::Composition, RouterInput::Layer(1), RouterInput::Layer(0)]);
         assert_eq!(RouterInput::Layer(0).label(&c), c.layers[0].name);
+    }
+
+    #[test]
+    fn quantized_launch_waits_for_the_bar() {
+        let mut c = Composition::new(64, 64, 1, 1);
+        c.set_clip(0, 0, ClipSource::Generator { kind: GeneratorKind::ALL[0] }).unwrap();
+        c.launch_quantize = LaunchQuantize::Bar1;
+        c.tick(1.0, 1.0);
+        c.trigger(0, 0, 1.0);
+        assert!(c.layers[0].is_queued());
+        assert_eq!(c.layers[0].playing_column(), None);
+        c.tick(1.1, 3.9);
+        assert_eq!(c.layers[0].playing_column(), None);
+        c.tick(1.2, 4.0);
+        assert!(!c.layers[0].is_queued());
+        assert_eq!(c.layers[0].playing_column(), Some(0));
+        assert_eq!(c.layers[0].active.unwrap().started_beat, 4.0);
+    }
+
+    #[test]
+    fn the_last_queued_click_wins() {
+        let mut c = Composition::new(64, 64, 1, 2);
+        c.set_clip(0, 0, ClipSource::Generator { kind: GeneratorKind::ALL[0] }).unwrap();
+        c.set_clip(0, 1, ClipSource::Generator { kind: GeneratorKind::ALL[1] }).unwrap();
+        c.launch_quantize = LaunchQuantize::Bar1;
+        c.tick(0.5, 0.5);
+        c.trigger(0, 0, 0.5);
+        c.trigger(0, 1, 0.6);
+        assert_eq!(c.layers[0].pending.unwrap().clip_id, c.clip(0, 1).map(|x| x.id));
+        c.tick(1.0, 4.0);
+        assert_eq!(c.layers[0].playing_column(), Some(1));
+    }
+
+    #[test]
+    fn removing_a_queued_clip_cancels_the_launch() {
+        let mut c = Composition::new(64, 64, 1, 1);
+        c.set_clip(0, 0, ClipSource::Generator { kind: GeneratorKind::ALL[0] }).unwrap();
+        c.launch_quantize = LaunchQuantize::Bar1;
+        c.tick(0.0, 0.0);
+        c.trigger(0, 0, 0.1);
+        assert!(c.layers[0].is_queued());
+        c.remove_clip(0, 0);
+        assert!(!c.layers[0].is_queued());
+        c.tick(0.2, 4.0);
+        assert_eq!(c.layers[0].playing_column(), None);
+    }
+
+    #[test]
+    fn clip_transport_fields_survive_a_round_trip() {
+        let mut c = Composition::new(64, 64, 1, 1);
+        c.set_clip(0, 0, ClipSource::Generator { kind: GeneratorKind::ALL[0] }).unwrap();
+        c.launch_quantize = LaunchQuantize::Bars2;
+        let clip = c.clip_mut(0, 0).unwrap();
+        clip.direction = PlaybackDirection::Reverse;
+        clip.quantize = Some(LaunchQuantize::Beat1);
+        clip.opacity = 0.35;
+        clip.in_point = Some(1.5);
+        clip.out_point = Some(3.0);
+        clip.cue_point = Some(2.0);
+        let back = Composition::from_json(&c.to_json().unwrap()).unwrap();
+        let clip = back.clip(0, 0).unwrap();
+        assert_eq!(back.launch_quantize, LaunchQuantize::Bars2);
+        assert_eq!(clip.direction, PlaybackDirection::Reverse);
+        assert_eq!(clip.quantize, Some(LaunchQuantize::Beat1));
+        assert!((clip.opacity - 0.35).abs() < 1e-6);
+        assert_eq!((clip.in_point, clip.out_point, clip.cue_point), (Some(1.5), Some(3.0), Some(2.0)));
     }
 }

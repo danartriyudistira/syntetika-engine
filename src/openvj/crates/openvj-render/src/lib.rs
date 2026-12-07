@@ -440,6 +440,35 @@ fn beat_events(beat: f64) -> [f32; 4] {
 
 const TRANSPARENT: wgpu::Color = wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
 
+/// What the Preview monitor should show. `manual` renders the clip at `time` even when
+/// the clip is also playing, so scrubbing never touches the output.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PreviewRequest {
+    pub clip: Option<ClipId>,
+    pub time: Option<f64>,
+    pub manual: bool,
+    /// A separate media texture to sample when the clip is also playing on the output.
+    pub media: Option<ClipId>,
+}
+
+/// The media texture the app fills for a manual Preview of a video that is also playing,
+/// so scrubbing it cannot disturb the output's frame.
+pub const PREVIEW_MEDIA: ClipId = ClipId(u64::MAX - (1 << 39));
+
+impl PreviewRequest {
+    pub fn auto(clip: Option<ClipId>) -> Self {
+        Self { clip, time: None, manual: false, media: None }
+    }
+
+    pub fn manual(clip: ClipId, time: f64) -> Self {
+        Self { clip: Some(clip), time: Some(time), manual: true, media: None }
+    }
+
+    pub fn manual_media(clip: ClipId, time: f64, media: ClipId) -> Self {
+        Self { clip: Some(clip), time: Some(time), manual: true, media: Some(media) }
+    }
+}
+
 impl Engine {
     pub fn new(device: wgpu::Device, queue: wgpu::Queue, width: u32, height: u32) -> Self {
         // A shader that fails on this GPU must not take the visual engine down: log the
@@ -874,7 +903,7 @@ impl Engine {
     pub fn retain_clips(&mut self, alive: &HashSet<ClipId>) {
         self.thumb_painted.retain(|id| alive.contains(id));
         self.thumbs.retain(|id, _| alive.contains(id));
-        self.media.retain(|id, _| alive.contains(id));
+        self.media.retain(|id, _| *id == PREVIEW_MEDIA || alive.contains(id));
     }
 
     /// Why a MilkDrop clip's preset doesn't play (it failed to load), once it has been tried.
@@ -996,7 +1025,7 @@ impl Engine {
         }
     }
 
-    fn clip_pass(&self, clip: &Clip, time: f64, inputs: &ModInputs, target: &Target) -> Pass {
+    fn clip_pass(&self, clip: &Clip, time: f64, inputs: &ModInputs, target: &Target, media_id: ClipId) -> Pass {
         let mut u = Uniforms {
             res: [target.width as f32, target.height as f32],
             // Keep f32 precision for long sets.
@@ -1014,7 +1043,7 @@ impl Engine {
             // Files and live inputs both arrive as uploaded frames. Fit, don't fill: a clip's
             // Transform moves the whole picture, so a source with another aspect keeps all of
             // its pixels (letterboxed) instead of being cropped before the Transform runs.
-            _ => match self.media.get(&clip.id) {
+            _ => match self.media.get(&media_id) {
                 Some(m) => {
                     u.uv_scale = fit_scale(m.width, m.height, target.width, target.height);
                     u.mode = m.mode;
@@ -1038,6 +1067,7 @@ impl Engine {
         inputs: &ModInputs,
         target: &Target,
         slot: u64,
+        media_id: ClipId,
     ) {
         if let ClipSource::Router { input } = &clip.source {
             match self.routes.get(input) {
@@ -1054,7 +1084,7 @@ impl Engine {
             return;
         }
         let ClipSource::Isf { generator } = &clip.source else {
-            passes.push(self.clip_pass(clip, time, inputs, target));
+            passes.push(self.clip_pass(clip, time, inputs, target, media_id));
             return;
         };
         let key = generator.uid ^ (slot << 56);
@@ -1302,8 +1332,9 @@ impl Engine {
         inputs: &ModInputs,
         preview: Option<ClipId>,
         slot: u64,
+        media_id: ClipId,
     ) {
-        self.clip_passes(passes, &t.fx, clip, time, inputs, target, slot);
+        self.clip_passes(passes, &t.fx, clip, time, inputs, target, slot, media_id);
         if clip_has_fx(clip) {
             let mut src = target.clone();
             if !clip.transform.is_noop() {
@@ -1463,16 +1494,27 @@ impl Engine {
     }
 
     pub fn render(&mut self, comp: &Composition, now: f64, inputs: &ModInputs, preview: Option<ClipId>) {
+        self.render_preview(comp, now, inputs, PreviewRequest::auto(preview));
+    }
+
+    /// Re-renders the Preview monitor on its next frame, for a scrub or transport button.
+    pub fn force_preview_refresh(&mut self) {
+        self.preview_at = f64::NEG_INFINITY;
+    }
+
+    pub fn render_preview(&mut self, comp: &Composition, now: f64, inputs: &ModInputs, request: PreviewRequest) {
         self.poll_compiles();
         // An auditioned library item takes the Preview from the selected clip.
         let auditioning = self.audition.is_some();
-        let preview = if auditioning { None } else { preview };
+        let preview = if auditioning { None } else { request.clip };
+        let manual = request.manual && preview.is_some();
         let preview_changed = preview != self.preview_clip;
         // The preview held a picture (an audition or a selected clip) and its source is gone:
         // clear it even between refresh intervals, so a monitor doesn't keep a stale frame.
         let preview_cleared = !auditioning && preview.is_none() && self.preview_has_content;
         self.preview_clip = preview;
         self.preview_allowed = auditioning
+            || manual
             || preview_changed
             || preview_cleared
             || (preview.is_some() && (self.preview_interval == 0.0 || now - self.preview_at >= self.preview_interval));
@@ -1522,21 +1564,25 @@ impl Engine {
             // Clip modulation that restarts on launch counts from each clip's own launch.
             let inc_inputs = ModInputs { launch_beat: frame.launch_beats.0, ..*inputs };
             let out_inputs = ModInputs { launch_beat: frame.launch_beats.1, ..*inputs };
+            // A manual Preview is drawn on its own at the end of the frame; showing the live
+            // frame here would overwrite the scrub position.
+            let layer_preview = if manual { None } else { preview };
             let (src, opacity) = match (frame.incoming, frame.outgoing) {
                 (Some((clip, time)), None) => {
-                    self.draw_clip(&mut passes, &t, clip, time, &t.clip_a, now, &inc_inputs, preview, 0);
-                    (&t.clip_a, layer_opacity * frame.mix * frame.gains.0)
+                    self.draw_clip(&mut passes, &t, clip, time, &t.clip_a, now, &inc_inputs, layer_preview, 0, clip.id);
+                    (&t.clip_a, layer_opacity * frame.mix * frame.gains.0 * clip.opacity)
                 }
                 (None, Some((clip, time))) => {
-                    self.draw_clip(&mut passes, &t, clip, time, &t.clip_a, now, &out_inputs, preview, 0);
-                    (&t.clip_a, layer_opacity * (1.0 - frame.mix) * frame.gains.1)
+                    self.draw_clip(&mut passes, &t, clip, time, &t.clip_a, now, &out_inputs, layer_preview, 0, clip.id);
+                    (&t.clip_a, layer_opacity * (1.0 - frame.mix) * frame.gains.1 * clip.opacity)
                 }
                 (Some((inc, inc_t)), Some((out, out_t))) => {
-                    self.draw_clip(&mut passes, &t, out, out_t, &t.clip_a, now, &out_inputs, preview, 0);
-                    self.draw_clip(&mut passes, &t, inc, inc_t, &t.clip_b, now, &inc_inputs, preview, 0);
+                    self.draw_clip(&mut passes, &t, out, out_t, &t.clip_a, now, &out_inputs, layer_preview, 0, out.id);
+                    self.draw_clip(&mut passes, &t, inc, inc_t, &t.clip_b, now, &inc_inputs, layer_preview, 0, inc.id);
                     passes.push(Self::blend_pass(&t.layer_mix, &t.clip_a, &t.clip_b, MODE_MIX, frame.mix));
                     let gain = frame.gains.1 + (frame.gains.0 - frame.gains.1) * frame.mix;
-                    (&t.layer_mix, layer_opacity * gain)
+                    let clip_opacity = out.opacity * (1.0 - frame.mix) + inc.opacity * frame.mix;
+                    (&t.layer_mix, layer_opacity * gain * clip_opacity)
                 }
                 (None, None) => continue,
             };
@@ -1597,19 +1643,29 @@ impl Engine {
         if let Some((clip, started)) = self.audition.take() {
             let started = started.unwrap_or(now);
             let time = (now - started).max(0.0) * clip.speed as f64;
-            self.draw_clip(&mut passes, &t, &clip, time, &t.clip_a, now, inputs, None, 1);
+            self.draw_clip(&mut passes, &t, &clip, time, &t.clip_a, now, inputs, None, 1, clip.id);
             passes.push(Self::blend_pass(&t.preview, &t.clip_a, &t.clip_a, MODE_MIX, 0.0));
             self.audition = Some((clip, Some(started)));
             self.preview_has_content = true;
         } else if self.preview_allowed && !self.previewed {
             match preview.and_then(|id| comp.find_clip(id)).and_then(|(l, c)| comp.clip(l, c)) {
                 Some(clip) => {
-                    let time = clip_time(comp, clip, now, inputs.beat);
+                    // MilkDrop keeps feedback state per clip id. A manual scrub needs its own
+                    // id so it can't alter the frame the output is showing.
+                    let milk_clone = (manual && matches!(clip.source, ClipSource::Milkdrop { .. })).then(|| {
+                        let mut c = clip.clone();
+                        c.id = PREVIEW_MEDIA;
+                        c
+                    });
+                    let clip = milk_clone.as_ref().unwrap_or(clip);
+                    let time =
+                        request.time.filter(|_| manual).unwrap_or_else(|| clip_time(comp, clip, now, inputs.beat));
+                    let media = if manual { request.media.unwrap_or(clip.id) } else { clip.id };
                     if clip_has_fx(clip) {
-                        self.draw_clip(&mut passes, &t, clip, time, &t.clip_a, now, inputs, None, 1);
+                        self.draw_clip(&mut passes, &t, clip, time, &t.clip_a, now, inputs, None, 1, media);
                         passes.push(Self::blend_pass(&t.preview, &t.clip_a, &t.clip_a, MODE_MIX, 0.0));
                     } else {
-                        self.clip_passes(&mut passes, &t.fx, clip, time, inputs, &t.preview, 1);
+                        self.clip_passes(&mut passes, &t.fx, clip, time, inputs, &t.preview, 1, media);
                     }
                     self.preview_has_content = true;
                 }
@@ -1635,7 +1691,7 @@ impl Engine {
                 if let Some(clip) = comp.find_clip(id).and_then(|(l, c)| comp.clip(l, c)) {
                     let time = clip_time(comp, clip, now, inputs.beat);
                     if let Some(thumb) = self.thumbs.get(&id).cloned() {
-                        self.clip_passes(&mut passes, &t.fx, clip, time, inputs, &thumb, 2);
+                        self.clip_passes(&mut passes, &t.fx, clip, time, inputs, &thumb, 2, clip.id);
                     }
                 }
                 self.thumb_painted.insert(id);
@@ -1644,7 +1700,7 @@ impl Engine {
         for clip in comp.all_clips().filter(|_| refresh_thumbs) {
             if let Some(thumb) = self.thumbs.get(&clip.id).cloned() {
                 let time = clip_time(comp, clip, now, inputs.beat);
-                self.clip_passes(&mut passes, &t.fx, clip, time, inputs, &thumb, 2);
+                self.clip_passes(&mut passes, &t.fx, clip, time, inputs, &thumb, 2, clip.id);
             }
         }
         // Effects and generators that didn't run this frame lose their feedback buffers.
@@ -1656,6 +1712,7 @@ impl Engine {
         self.milk.retain(|id, _| {
             Some(*id) == job
                 || Some(*id) == audition
+                || (manual && *id == PREVIEW_MEDIA)
                 || comp
                     .find_clip(*id)
                     .and_then(|(l, c)| comp.clip(l, c))

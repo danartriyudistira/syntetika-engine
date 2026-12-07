@@ -203,7 +203,7 @@ impl Engine {
         let inputs = synthetic_inputs(time);
         let live_pcm = std::mem::replace(&mut self.pcm, synthetic_pcm(time, self.pcm_rate));
         let drawn = passes.len();
-        self.clip_passes(passes, &t.fx, &clip, time, &inputs, &target, 3);
+        self.clip_passes(passes, &t.fx, &clip, time, &inputs, &target, 3, clip.id);
         self.pcm = live_pcm;
         let showed = !matches!(passes.last(), Some(p) if passes.len() == drawn + 1 && matches!(p.draw, Draw::Clear));
         if !clip.effects.is_empty() {
@@ -371,5 +371,27 @@ mod tests {
         e.audition(None);
         e.render(&comp, 0.6, &ModInputs::default(), None);
         assert_eq!(lit_px(e.read_target(e.preview())), 0);
+    }
+
+    #[test]
+    fn a_manual_preview_does_not_change_the_output() {
+        let Some(mut e) = engine() else {
+            eprintln!("skipping: no GPU adapter");
+            return;
+        };
+        let mut comp = Composition::new(320, 180, 1, 2);
+        let playing = comp.set_clip(0, 0, ClipSource::Generator { kind: GeneratorKind::Plasma }).unwrap();
+        let preview = comp.set_clip(0, 1, ClipSource::Generator { kind: GeneratorKind::Rings }).unwrap();
+        comp.trigger(0, 0, 0.0);
+        e.render(&comp, 1.0, &ModInputs::default(), None);
+        let before = e.read_target(e.output());
+        e.render_preview(&comp, 1.0, &ModInputs::default(), crate::PreviewRequest::manual(preview, 0.75));
+        let after = e.read_target(e.output());
+        assert_eq!(before, after, "scrubbing the preview must leave the mix alone");
+        // The preview itself is lit, and the playing clip still shows on the output.
+        let lit = |px: Vec<u8>| px.chunks(4).filter(|p| p[0] as u32 + p[1] as u32 + p[2] as u32 > 30).count();
+        assert!(lit(e.read_target(e.preview())) > 1000);
+        assert!(lit(after) > 1000);
+        assert_ne!(playing, preview);
     }
 }
