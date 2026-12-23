@@ -446,7 +446,7 @@ bool Engine::setRhythmVoiceSample(int32_t trackId, int32_t voice, const std::str
     auto old = findTrackAuthoring(trackId);
     auto* rh = old && old->instrument ? dynamic_cast<RhythmMachine*>(old->instrument.get()) : nullptr;
     if (!rh) return false;
-    auto sample = decodeAudioFile(path);
+    auto sample = decodeCachedSample(path);
     if (!sample || sample->empty()) return false;
     auto fresh = std::static_pointer_cast<RhythmMachine>(rh->clone()); // copies params/patterns/samples
     fresh->adoptUid(*rh); // an edit, not a new instrument: voice keys keep pointing here (specs/050)
@@ -533,7 +533,7 @@ bool Engine::setTrackGrainSample(int32_t trackId, const std::string& path, int32
     auto old = findTrackAuthoring(trackId);
     auto* gr = old && old->instrument ? dynamic_cast<GrainSynth*>(old->instrument.get()) : nullptr;
     if (!gr) return false;
-    auto sample = decodeAudioFile(path);
+    auto sample = decodeCachedSample(path);
     if (!sample || sample->empty()) return false;
     const double sr = transport_.sampleRate() > 0 ? transport_.sampleRate() : 44100.0;
     auto fresh = std::make_shared<GrainSynth>();
@@ -556,7 +556,7 @@ bool Engine::setTrackGrainRoot(int32_t trackId, int32_t rootNote) {
 }
 
 int32_t Engine::addSamplerTrack(const std::string& path, int32_t rootNote, bool loop) {
-    auto sample = decodeAudioFile(path);
+    auto sample = decodeCachedSample(path);
     if (!sample || sample->empty()) return 0;
     auto g = std::make_shared<Graph>(*authoring_);
     const int32_t id = nextTrackId_++;
@@ -586,7 +586,7 @@ bool Engine::setTrackSamplerSample(int32_t trackId, const std::string& path, int
     auto old = findTrackAuthoring(trackId);
     auto* sm = old && old->instrument ? dynamic_cast<Sampler*>(old->instrument.get()) : nullptr;
     if (!sm) return false;
-    auto sample = decodeAudioFile(path);
+    auto sample = decodeCachedSample(path);
     if (!sample || sample->empty()) return false;
     // Publish a fresh Sampler (new sample + copied params) rather than mutating the live
     // one in place — the audio thread reads the instrument's shared_ptr, so replacing it

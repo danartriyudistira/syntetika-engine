@@ -117,7 +117,7 @@ void Engine::rackSetChainName(int32_t t, int32_t di, int32_t c, const std::strin
 
 int32_t Engine::rackAddSamplerChain(int32_t t, int32_t di, const std::string& path, int32_t rootNote, bool loop) {
     if (!rackCoreAt(t, di)) return -1;
-    auto buf = decodeAudioFile(path);
+    auto buf = decodeCachedSample(path);
     if (!buf || buf->empty()) return -1;
     auto sm = std::make_shared<Sampler>();
     sm->setSampleRate(transport_.sampleRate() > 0 ? transport_.sampleRate() : 44100.0);
@@ -128,7 +128,7 @@ bool Engine::rackSetChainSamplerSample(
     int32_t t, int32_t di, int32_t chain, const std::string& path, int32_t rootNote) {
     auto* r = rackCoreAt(t, di);
     if (!r || chain < 0 || chain >= r->chainCount()) return false;
-    auto buf = decodeAudioFile(path);
+    auto buf = decodeCachedSample(path);
     if (!buf || buf->empty()) return false;
     return rackForEdit(t, di)->setChainInstrumentSample(chain, buf, rootNote, false);
 }
@@ -1282,7 +1282,7 @@ bool Engine::rackChainGrainSetSample(int32_t t, int32_t di, int32_t c, const std
     auto* r = rackCoreAt(t, di);
     auto* gr = r ? dynamic_cast<GrainSynth*>(r->chainInstrument(c)) : nullptr;
     if (!gr) return false;
-    auto sample = decodeAudioFile(path);
+    auto sample = decodeCachedSample(path);
     if (!sample || sample->empty()) return false;
     auto fresh = std::make_shared<GrainSynth>();
     fresh->setSampleRate(transport_.sampleRate() > 0 ? transport_.sampleRate() : 44100.0);

@@ -338,15 +338,24 @@ public partial class MainWindow : Window
         var cpuAmber = (IBrush?)NotaPalette.Warning;
         var cpuRed = (IBrush?)NotaPalette.Danger;
         int cpuShown = -1;   // the CPU read-out's last percentage, so an unchanged one isn't re-laid-out
+        int idleTick = 0;    // throttles the live UI refresh while the transport is stopped
         vm.PlayheadUpdated += beats =>
         {
             _controllers?.Tick();    // connected controllers' roles (specs/051) — before Learn, which may take the message
             _learn?.Tick();          // apply incoming MIDI mappings / capture a learn message
             SyncSceneTempo();        // a launched scene set tempo / signature
             EnsurePlayheadFrames();
+            // A stopped project has nothing moving in the grid or meters. Redrawing 30+ scenes
+            // and every track strip at 30 Hz for that burned a core on macOS; keep the MIDI and
+            // scene clocks above at full rate, refresh the picture at 4 Hz until playback.
+            if (!vm.Engine.IsPlaying && !vm.Engine.IsRecording)
+            {
+                if (idleTick++ % 8 != 0) return;
+            }
+            else idleTick = 0;
             // Nothing of the window can be seen: keep servicing MIDI and scenes, skip the
             // meters, playheads and live knobs — they'd redraw ~30×/s for nobody (#55).
-            if (WindowState == WindowState.Minimized
+            if ((!IsVisible || WindowState == WindowState.Minimized)
                 && _detailWindow is not { IsVisible: true, WindowState: not WindowState.Minimized }) return;
             LearnOverlay.Refresh();  // keep highlights over rebuilt cards while armed
             Timeline.SetPlayhead(beats, preserveDisplay: _playheadFrameOwner is not null);

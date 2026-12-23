@@ -1829,6 +1829,7 @@ void Engine::reset() {
     currentDeck_.store(0, std::memory_order_relaxed);
     deckSpansExplicit_ = false;
     nextTrackId_ = 1;
+    sampleCache_.clear(); // every project starts from the files it actually loads
     clearUndoHistory();
 }
 

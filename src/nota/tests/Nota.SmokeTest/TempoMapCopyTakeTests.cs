@@ -74,7 +74,9 @@ internal static class TempoMapCopyTakeTests
             var after = Clips(e, track);
             double copyEnd = warped ? 8 : slowSource ? 12 : 6;
             var copy = after.Single(c => Near(c.Start, 4));
-            var remainder = after.Where(c => c.Sample == originalNeighbor.SampleId).ToArray();
+            // The neighbor shares the source file (and so its SampleId) with clips 0 and 4;
+            // identify it by where it starts, not by sample identity.
+            var remainder = after.Where(c => !Near(c.Start, 0) && !Near(c.Start, 4)).ToArray();
             // Expanded copies remove this neighbor; compressed copies leave it alone.
             bool neighborCorrect = copyEnd >= neighborStart + (slowSource ? 4 : 2)
                 ? remainder.Length == 0

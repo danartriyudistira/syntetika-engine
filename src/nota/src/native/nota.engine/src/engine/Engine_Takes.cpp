@@ -391,7 +391,7 @@ int32_t Engine::restoreTake(int32_t trackId, const std::string& path, int32_t nu
                             double sourceOffsetFrames, int64_t lengthFrames) {
     auto old = findTrackAuthoring(trackId);
     if (!old || old->type() != TrackType::Audio) return -1;
-    auto sample = decodeAudioFile(path);
+    auto sample = decodeCachedSample(path);
     if (!sample || sample->empty()) return -1;
     auto nt = cloneTrack(*old);
     AudioTake k;

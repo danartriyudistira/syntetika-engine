@@ -1834,6 +1834,13 @@ impl App {
                 return;
             }
         };
+        let target = std::path::Path::new(path);
+        if let Some(media_dir) = target.parent().map(|d| d.join("media")) {
+            let pulled = crate::viz::absorb_media(&mut comp, &media_dir);
+            if pulled > 0 {
+                eprintln!("openVJ: viz save pulled {pulled} external media file(s) into the bundle");
+            }
+        }
         crate::viz::paths_relative(&mut comp, media_dirs);
         let uids = Self::saved_uid_map(uids, &self.layout_uids, self.comp.layers.len());
         eprintln!("openVJ: viz save {} clips, {} layers", self.comp.all_clips().count(), self.comp.layers.len());
@@ -1849,7 +1856,6 @@ impl App {
                 return;
             }
         };
-        let target = std::path::Path::new(path);
         if let Some(dir) = target.parent()
             && let Err(e) = std::fs::create_dir_all(dir)
         {

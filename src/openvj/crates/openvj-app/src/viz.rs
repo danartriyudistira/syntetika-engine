@@ -407,6 +407,38 @@ pub fn assign_live(comp: &mut Composition, layer: usize, col: usize, kind: &str,
 }
 
 /// Turns absolute media paths under the given folders into `media/<file>` before saving.
+/// Copies media files the composition points at outside its bundle into `media_dir` and
+/// rewrites their paths to `media/<name>`. Older edits and Resolume imports can leave
+/// absolute paths to the source image/video; without this a saved project looks complete
+/// but loses those pictures when it is opened on another machine.
+pub fn absorb_media(value: &mut Value, media_dir: &Path) -> usize {
+    let base = media_dir.to_string_lossy().replace('\\', "/");
+    let mut copied = 0;
+    walk_paths(value, &mut |p| {
+        if p.starts_with("media/") || p.starts_with("http://") || p.starts_with("https://") {
+            return;
+        }
+        let normal = p.replace('\\', "/");
+        if normal.starts_with(&format!("{base}/")) {
+            return;
+        }
+        let src = Path::new(p.as_str());
+        if !src.is_file() {
+            return;
+        }
+        let Some(name) = src.file_name().and_then(|n| n.to_str()) else { return };
+        let dest = media_dir.join(name);
+        if !dest.exists() {
+            if std::fs::create_dir_all(media_dir).is_err() || std::fs::copy(src, &dest).is_err() {
+                return;
+            }
+            copied += 1;
+        }
+        *p = format!("media/{name}");
+    });
+    copied
+}
+
 pub fn paths_relative(value: &mut Value, media_dirs: &[String]) {
     walk_paths(value, &mut |p| {
         for dir in media_dirs {
@@ -561,6 +593,28 @@ mod tests {
         assert!(dir.join("kept.png").exists());
         assert!(!dir.join("stale.mp4").exists());
         assert!(!dir.join("notes.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn absorb_media_copies_external_files_and_rewrites_paths() {
+        let dir = std::env::temp_dir().join(format!("openvj-absorb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let source_dir = dir.join("source");
+        let media_dir = dir.join("bundle").join("media");
+        std::fs::create_dir_all(&source_dir).unwrap();
+        std::fs::write(source_dir.join("art.png"), b"picture").unwrap();
+        let source = source_dir.join("art.png");
+        let mut comp = json!({
+            "layers": [{ "clips": [{ "source": {
+                "type": "image",
+                "path": source.to_string_lossy()
+            } }] }],
+        });
+        assert_eq!(absorb_media(&mut comp, &media_dir), 1);
+        assert_eq!(comp["layers"][0]["clips"][0]["source"]["path"], "media/art.png");
+        assert_eq!(std::fs::read(media_dir.join("art.png")).unwrap(), b"picture");
+        assert_eq!(absorb_media(&mut comp, &media_dir), 0, "already inside the bundle");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

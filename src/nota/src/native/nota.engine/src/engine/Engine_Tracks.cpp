@@ -32,6 +32,14 @@
 namespace nota {
 
 // --- audio persistence (M7-6b) ---------------------------------------------
+std::shared_ptr<SampleBuffer> Engine::decodeCachedSample(const std::string& path) {
+    if (path.empty()) return nullptr;
+    if (auto it = sampleCache_.find(path); it != sampleCache_.end()) return it->second;
+    auto sample = decodeAudioFile(path);
+    if (sample && !sample->empty()) sampleCache_.emplace(path, sample);
+    return sample;
+}
+
 std::shared_ptr<SampleBuffer> Engine::findSampleById(int64_t sampleId) const {
     if (sampleId <= 0) return nullptr;
     for (auto& t : authoring_->tracks) {
@@ -268,13 +276,16 @@ bool tempoWarpPlan(const AudioClip& c, const std::shared_ptr<const TempoMap>& ma
 // (drift-free feed) to the end. Gain is 1 (applied at read time). Stops early — returning
 // false — when `cancel` is raised; `done` (optional) tracks progress for a worker build.
 bool renderWarpWindow(const WarpInputs& in, const SampleBuffer& sample, float* out, int64_t frames,
-    const std::atomic<bool>* cancel = nullptr, std::atomic<int64_t>* done = nullptr, bool reverseSource = false) {
+    const std::atomic<bool>* cancel = nullptr, std::atomic<int64_t>* done = nullptr, bool reverseSource = false,
+    bool throttle = false) {
     ClipWarpStream st;
     st.configure(sample.channels, in.mode, in.pitch, sample.sourceSampleRate, in.devSR, reverseSource);
     const double warpOffset = in.playStart * in.spb;
-    // Background builds run beside live audio: smaller slices and a short yield between them
-    // keep the builder from holding a core (and memory bandwidth) for a whole 16k window.
-    const int32_t chunk = done ? 4096 : kWarpBuildChunk;
+    // While audio is playing, background builds use smaller slices and a short yield between
+    // them so the builder cannot hold a core (and memory bandwidth) for a whole 16k window.
+    // With the transport stopped they run at full speed so a large project's caches finish
+    // quickly instead of leaving the builder busy for minutes.
+    const int32_t chunk = done && throttle ? 4096 : kWarpBuildChunk;
     for (int64_t off = 0; off < frames; off += chunk) {
         if (cancel && cancel->load(std::memory_order_relaxed)) return false;
         const int32_t n = static_cast<int32_t>(std::min<int64_t>(chunk, frames - off));
@@ -282,7 +293,7 @@ bool renderWarpWindow(const WarpInputs& in, const SampleBuffer& sample, float* o
             in.devSR, 1.0f);
         if (done) {
             done->store(off + n, std::memory_order_relaxed);
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            if (throttle) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
     return true;
@@ -741,6 +752,7 @@ int64_t Engine::warpBuildPoll() {
     job->tempoMap = ci >= 0 ? authoring_->tempoMap : nullptr; // Session slots: ordinary cache
     job->tempoStartBeat = job->tempoMap ? target->startBeat : -1.0;
     job->reverseSource = job->tempoMap && target->reversed;
+    job->throttle = transport_.isPlaying();
     job->cache = std::make_shared<WarpCache>();
     if (job->tempoMap) tempoWarpPlan(*target, job->tempoMap, devSR, job->renderInputs, job->cache->frames);
     else { job->cache->frames = warpCacheFrames(*target, spb, devSR); job->renderInputs = warpInputsOf(*target, spb, devSR); }
@@ -752,7 +764,8 @@ int64_t Engine::warpBuildPoll() {
         markBackgroundWorker();
         WarpCache& wc = *j->cache;
         wc.samples.assign(static_cast<size_t>(wc.frames) * 2, 0.0f);
-        renderWarpWindow(j->renderInputs, *j->sample, wc.samples.data(), wc.frames, &j->cancel, &j->done, j->reverseSource);
+        renderWarpWindow(j->renderInputs, *j->sample, wc.samples.data(), wc.frames, &j->cancel, &j->done, j->reverseSource,
+                j->throttle);
         j->finished.store(true, std::memory_order_release);
     });
     wj_ = std::move(job);
@@ -1011,7 +1024,7 @@ int32_t Engine::clipWarpMarkers(
 
 int32_t Engine::addAudioClipEx(int32_t trackId, const std::string& path, double startBeat, double sourceOffsetFrames,
     int64_t lengthFrames, float gain) {
-    auto sample = decodeAudioFile(path);
+    auto sample = decodeCachedSample(path);
     if (!sample || sample->empty()) return -1;
     auto old = findTrackAuthoring(trackId);
     if (!old) return -1;
@@ -1212,7 +1225,7 @@ int32_t Engine::addAudioTrack() {
 }
 
 int32_t Engine::addAudioClip(int32_t trackId, const std::string& path, double startBeat) {
-    return addAudioClipBuffer(trackId, decodeAudioFile(path), startBeat);
+    return addAudioClipBuffer(trackId, decodeCachedSample(path), startBeat);
 }
 
 int32_t Engine::addAudioClipBuffer(int32_t trackId, std::shared_ptr<SampleBuffer> sample, double startBeat) {

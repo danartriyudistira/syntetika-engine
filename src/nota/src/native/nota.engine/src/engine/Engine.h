@@ -1820,6 +1820,10 @@ class Engine {
     static bool articulationsCurrent(const Track& t);
     static void settleArticulations(Track& t);
     std::shared_ptr<SampleBuffer> findSampleById(int64_t sampleId) const; // M7-6b
+    // Decode a sample once per project load and share it between every clip/slot using
+    // the same file. A 35-scene project with repeated audio otherwise decoded the same
+    // multi-minute WAV into 7 GB of private buffers on macOS.
+    std::shared_ptr<SampleBuffer> decodeCachedSample(const std::string& path);
     static std::shared_ptr<SampleBuffer> chainSampleById(const RackCore* rack, int64_t sampleId, int depth);
     void publish(std::shared_ptr<Graph> g);                               // checkpoints (undo), then publishRaw
     // Swap live/authoring only, no undo entry. `restored`: the graph holds tracks published
@@ -2167,6 +2171,7 @@ class Engine {
     std::atomic<float> previewScope_[kPreviewScope] = {}; // mono ring, audio thread writes
     std::atomic<int64_t> previewScopeW_{0};               // samples written so far
     std::list<std::pair<std::string, std::shared_ptr<SampleBuffer>>> auditionCache_; // MRU first
+    std::unordered_map<std::string, std::shared_ptr<SampleBuffer>> sampleCache_; // message thread; cleared on load
 
     // Undo/redo stacks (M6-6, specs/009). Entries hold retained Graph snapshots (cheap —
     // sample buffers are shared via shared_ptr) and/or mix value changes.
@@ -3104,6 +3109,7 @@ class Engine {
         std::shared_ptr<const TempoMap> tempoMap;
         double tempoStartBeat = -1.0;
         bool reverseSource = false;
+        bool throttle = false; // yield between slices while audio is playing
         std::atomic<int64_t> done{0};
         std::atomic<bool> cancel{false};
         std::atomic<bool> finished{false};

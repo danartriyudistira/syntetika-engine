@@ -30,7 +30,9 @@ public static class Branding
         if (env is "1" or "true" or "yes") return true;
         string baseDir = AppContext.BaseDirectory;
         return File.Exists(Path.Combine(baseDir, "syntetika-visual.exe"))
-            || File.Exists(Path.Combine(baseDir, "visual", "syntetika-visual.exe"));
+            || File.Exists(Path.Combine(baseDir, "visual", "syntetika-visual.exe"))
+            // macOS bundle: Contents/MacOS/Nota.App + Contents/Helpers/syntetika-visual.
+            || File.Exists(Path.Combine(baseDir, "..", "Helpers", "syntetika-visual"));
     }
 
     /// <summary>Shown in the window title, welcome screen, splash, About and menus.</summary>
