@@ -237,6 +237,21 @@ Tidak berafiliasi dengan/endorse oleh kedua proyek upstream. Detail di `ATTRIBUT
 - DMG: `Syntetika-Engine-1.0.3-arm64.dmg`, **117.498.112 byte**, SHA-256
   `c86d57d0d5f585dcb2be8377431807e8bb6147fbafe7a8f274c13e5e48e9c798`.
 
+### Rilis pre.39 (25 Desember 2026, macOS arm64)
+
+- Snapshot tahap selesai: menggabungkan 8 commit upstream (rebrand komponen, identitas
+  produk, fitur openVJ terbaru) dan perbaikan macOS.
+- Identitas produk macOS diperbaiki; data tetap di `Syntetika Engine`.
+- Optimasi: sample dibagikan per path (footprint uji 35 scene 7,6 GB → ±1,6 GB),
+  warp builder penuh saat idle dan throttle saat play, UI idle 4 Hz.
+- Media visual eksternal diserap ke bundle saat save; `LiveORASIS` 17/17 audio,
+  10/10 media.
+- Pengujian: full smoke **PASSED**, test openVJ viz **2 PASSED**, project dibuka
+  0 warning, 0 xrun.
+- DMG: `Syntetika-Engine-1.0.3-arm64.dmg`, **118.305.921 byte**, SHA-256
+  `58a65ae17ef316f87669cc68378eea995654993cbdf81ebda57414c6a888a55d`.
+- Catatan rilis: [release-1.0.3-pre.39.md](release-1.0.3-pre.39.md).
+
 ---
 
 ## 2. Yang sudah selesai
